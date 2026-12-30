@@ -139,4 +139,10 @@ public sealed class McpToolHandlerTests
             StartLine: 1,
             QualifiedName: $"{ns}.{name}",
             TypeId: $"Test::{ns}.{name}");
+
+    [Fact]
+    public void ToolsList_CanBeBuiltRepeatedly() =>
+        Assert.Equal(
+            McpToolSchemas.BuildToolsList().ToJsonString(),
+            McpToolSchemas.BuildToolsList().ToJsonString());
 }
