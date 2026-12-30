@@ -26,9 +26,7 @@ internal static class LcomCalculator
 
         if (methodBodies.Count <= 1) return null;
 
-        INamedTypeSymbol? containingType = null;
-        if (model is not null)
-            containingType = model.GetDeclaredSymbol(typeDecl) as INamedTypeSymbol;
+        var containingType = model?.GetDeclaredSymbol(typeDecl);
 
         var fieldAccessSets = new List<HashSet<string>>(methodBodies.Count);
         foreach (var body in methodBodies)
@@ -87,26 +85,11 @@ internal static class LcomCalculator
                 // Roslyn internal errors (e.g. NullableWalker NRE) — skip this identifier
                 continue;
             }
-            if (symbol is null) continue;
 
-            switch (symbol)
-            {
-                case IFieldSymbol fieldSymbol
-                    when fields.Contains(fieldSymbol.Name)
-                    && (containingType is null
-                        || SymbolEqualityComparer.Default.Equals(
-                            fieldSymbol.ContainingType, containingType)):
-                    accessed.Add(fieldSymbol.Name);
-                    break;
-
-                case IPropertySymbol propSymbol
-                    when fields.Contains(propSymbol.Name)
-                    && (containingType is null
-                        || SymbolEqualityComparer.Default.Equals(
-                            propSymbol.ContainingType, containingType)):
-                    accessed.Add(propSymbol.Name);
-                    break;
-            }
+            if (symbol is IFieldSymbol field
+                && fields.Contains(field.Name)
+                && SymbolEqualityComparer.Default.Equals(field.ContainingType, containingType))
+                accessed.Add(field.Name);
         }
 
         return accessed;

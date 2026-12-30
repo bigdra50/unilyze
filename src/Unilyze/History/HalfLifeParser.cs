@@ -7,12 +7,6 @@ internal static class HalfLifeParser
         halfLife = default;
         error = null;
 
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            error = "Half-life value is required.";
-            return false;
-        }
-
         var dot = value.LastIndexOf('.');
         if (dot <= 0 || dot == value.Length - 1)
         {

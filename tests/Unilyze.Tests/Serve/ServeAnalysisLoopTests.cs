@@ -58,6 +58,9 @@ public sealed class ServeAnalysisLoopTests
         }
     }
 
+    static ServeStateView State(SnapshotStore store) =>
+        store.WaitForChangeAsync(after: -1, TimeSpan.Zero, CancellationToken.None).Result;
+
     static bool WaitUntil(Func<bool> predicate, int timeoutMs = 3000)
     {
         var sw = Stopwatch.StartNew();
@@ -79,7 +82,7 @@ public sealed class ServeAnalysisLoopTests
 
         coordinator.Start();
 
-        Assert.True(WaitUntil(() => store.GetState().Phase == ServePhase.Ready && store.Current != null));
+        Assert.True(WaitUntil(() => State(store).Phase == ServePhase.Ready && store.Current != null));
         Assert.Equal(1, builder.Count);
     }
 
@@ -92,13 +95,13 @@ public sealed class ServeAnalysisLoopTests
 
         coordinator.Start();
         Assert.True(WaitUntil(() => store.Current != null));
-        var genBefore = store.GetState().Generation;
+        var genBefore = State(store).Generation;
 
         for (var i = 0; i < 25; i++)
             coordinator.RequestAnalysis();
 
         Assert.True(WaitUntil(() =>
-            store.GetState().Generation > genBefore && store.GetState().Phase == ServePhase.Ready));
+            State(store).Generation > genBefore && State(store).Phase == ServePhase.Ready));
 
         // Initial run + exactly one coalesced run for the burst.
         Assert.Equal(2, builder.Count);
@@ -118,14 +121,14 @@ public sealed class ServeAnalysisLoopTests
         builder.SetThrowNext();
         coordinator.RequestAnalysis();
 
-        Assert.True(WaitUntil(() => store.GetState().Phase == ServePhase.Failed));
+        Assert.True(WaitUntil(() => State(store).Phase == ServePhase.Failed));
         Assert.Same(previous, store.Current);
-        Assert.NotNull(store.GetState().LastError);
+        Assert.NotNull(State(store).LastError);
 
         // Recovery: a subsequent successful run replaces the snapshot.
         coordinator.RequestAnalysis();
         Assert.True(WaitUntil(() =>
-            store.GetState().Phase == ServePhase.Ready && !ReferenceEquals(store.Current, previous)));
+            State(store).Phase == ServePhase.Ready && !ReferenceEquals(store.Current, previous)));
     }
 
     [Fact]
@@ -134,7 +137,7 @@ public sealed class ServeAnalysisLoopTests
         var store = new SnapshotStore();
         using var cancellation = new CancellationTokenSource();
         var wait = store.WaitForChangeAsync(
-            store.GetState().Generation,
+            State(store).Generation,
             TimeSpan.FromSeconds(25),
             cancellation.Token);
 
@@ -156,7 +159,7 @@ public sealed class ServeAnalysisLoopTests
         coordinator.RequestAnalysis();
         builder.ReleaseFirstBuild();
 
-        Assert.True(WaitUntil(() => store.GetState().Phase == ServePhase.Ready));
+        Assert.True(WaitUntil(() => State(store).Phase == ServePhase.Ready));
         Assert.Equal(2, builder.Count);
         Assert.Equal("\"etag-2\"", store.Current?.ETag);
     }

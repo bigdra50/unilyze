@@ -10,7 +10,7 @@ public class AssemblyAggregationIndexTests
         => new("From", "To", DependencyKind.Inheritance, fromId, toId);
 
     [Fact]
-    public void InternalRelationCounts_MatchAssemblyMetricsDependencyScan()
+    public void InternalRelationCounts_CountEachPairInsideAnAssemblyOnce()
     {
         var types = new[]
         {
@@ -31,15 +31,9 @@ public class AssemblyAggregationIndexTests
         };
 
         var index = AssemblyAggregationIndex.Build(types, deps);
-        var asm1Types = types.Where(t => t.Assembly == "Asm1").ToList();
-        var asmDeps = deps.Where(d =>
-            d.FromTypeId == aId || d.FromTypeId == bId || d.ToTypeId == aId || d.ToTypeId == bId).ToList();
 
-        var fromIndex = AssemblyMetrics.Compute(
-            "Asm1", asm1Types, couplingMap: null, internalRelationCount: index.InternalRelationCounts["Asm1"]);
-        var fromDeps = AssemblyMetrics.Compute("Asm1", asm1Types, asmDeps);
-
-        Assert.Equal(fromDeps.RelationalCohesion, fromIndex.RelationalCohesion);
+        Assert.Equal(2, index.InternalRelationCounts["Asm1"]);
+        Assert.False(index.InternalRelationCounts.ContainsKey("Asm2"));
     }
 
     [Fact]

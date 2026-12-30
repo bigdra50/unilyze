@@ -34,9 +34,8 @@ internal static class BaselineRunner
                 Path.Combine(projectRoot, output ?? Path.Combine(".unilyze", "baseline.json")));
 
             var config = UnilyzeConfig.LoadMerged(projectRoot);
-            var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
             var result = AnalysisPipeline.Build(
-                AnalysisBuildOptions.FromConfig(projectRoot, config, references) with { RequestedLevel = requestedLevel });
+                AnalysisBuildOptions.FromConfig(projectRoot, config) with { RequestedLevel = requestedLevel });
 
             var baseline = BaselineFile.FromAnalysis(result);
             BaselineFile.Save(outputPath, baseline);

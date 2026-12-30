@@ -1,5 +1,4 @@
 using Unilyze.Output;
-using Unilyze.Detectors;
 using Unilyze.Metrics;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
@@ -9,12 +8,9 @@ namespace Unilyze.Mcp;
 
 internal static class McpAnalyzeSummary
 {
-    internal sealed record SmellCounts(int Warning, int Critical, int Informational);
-
     public static string ToMarkdown(AnalysisResult result)
     {
         var summary = StatuslineFormatter.ComputeSummary(result);
-        var smells = CountSmells(result);
         var sb = new StringBuilder();
         sb.AppendLine("# Analysis Summary");
         sb.AppendLine();
@@ -30,7 +26,8 @@ internal static class McpAnalyzeSummary
             $"Code Health categories: {categories.Healthy} healthy, "
             + $"{categories.Warning} warning, {categories.Alert} alert");
         sb.AppendLine(
-            $"Smells: {smells.Warning} warning, {smells.Critical} critical, {smells.Informational} informational");
+            $"Smells: {summary.WarningCount} warning, {summary.CriticalCount} critical, "
+            + $"{result.TypeMetrics?.Sum(t => t.InformationalCount ?? 0) ?? 0} informational");
         if (result.AnalysisLevel is not null)
             sb.AppendLine($"Level: {result.AnalysisLevel}");
         if (result.Profile is not null)
@@ -43,31 +40,6 @@ internal static class McpAnalyzeSummary
         if (result.SuppressedCount is > 0)
             sb.AppendLine($"suppressedCount: {result.SuppressedCount}");
         return sb.ToString().TrimEnd() + Environment.NewLine;
-    }
-
-    static SmellCounts CountSmells(AnalysisResult result)
-    {
-        var warning = 0;
-        var critical = 0;
-        var informational = 0;
-        foreach (var type in result.TypeMetrics ?? [])
-        {
-            if (type.CodeSmells is { Count: > 0 })
-            {
-                foreach (var smell in type.CodeSmells)
-                {
-                    switch (smell.Severity)
-                    {
-                        case SmellSeverity.Warning: warning++; break;
-                        case SmellSeverity.Critical: critical++; break;
-                    }
-                }
-            }
-
-            informational += type.InformationalCount ?? 0;
-        }
-
-        return new SmellCounts(warning, critical, informational);
     }
 
     static (int Healthy, int Warning, int Alert) CountCategories(AnalysisResult result)

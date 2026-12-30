@@ -87,11 +87,10 @@ internal sealed class SnapshotBuilder
     // baseline or triage file never shows up as a divergence in the shadow verification.
     AnalysisResult RunAnalysis(bool incremental)
     {
-        var config = UnilyzeConfig.LoadMerged(_projectRoot, _options.ExcludeDirs, _options.Profile);
-        var references = ReferenceAnalysisSettings.LoadMerged(
-            _projectRoot, _options.ResolveNuget, _options.IncludeGenerated, _options.TargetFramework);
+        var config = UnilyzeConfig.LoadMerged(_projectRoot, _options.ExcludeDirs, _options.Profile)
+            .WithReferenceOptions(_options.ResolveNuget, _options.IncludeGenerated, _options.TargetFramework);
 
-        return AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(_options.Path, config, references) with
+        return AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(_options.Path, config) with
         {
             Prefix = _options.Prefix,
             AssemblyFilter = _options.Assembly,

@@ -7,10 +7,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal sealed record DIRegistration(
     string ServiceType,
     string ImplementationType,
-    string ContainerType,
-    string? Lifetime,
-    string FilePath,
-    int Line,
     string? ServiceTypeQualified = null,
     string? ImplementationTypeQualified = null);
 
@@ -26,23 +22,22 @@ internal static class DIContainerAnalyzer
         {
             var model = compilation?.GetSemanticModel(tree);
             var root = tree.GetRoot();
-            var filePath = tree.FilePath ?? "";
 
-            CollectInvocationRegistrations(root, model, filePath, results);
-            CollectInjectAttributes(root, model, filePath, results);
+            CollectInvocationRegistrations(root, model, results);
+            CollectInjectAttributes(root, model, results);
         }
 
         return results;
     }
 
     static void CollectInvocationRegistrations(
-        SyntaxNode root, SemanticModel? model, string filePath, List<DIRegistration> results)
+        SyntaxNode root, SemanticModel? model, List<DIRegistration> results)
     {
         foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             var reg = model is not null
-                ? TryResolveSemantic(invocation, model, filePath)
-                : TryResolveSyntactic(invocation, filePath);
+                ? TryResolveSemantic(invocation, model)
+                : TryResolveSyntactic(invocation);
 
             if (reg is not null)
                 results.Add(reg);
@@ -50,7 +45,7 @@ internal static class DIContainerAnalyzer
     }
 
     static DIRegistration? TryResolveSemantic(
-        InvocationExpressionSyntax invocation, SemanticModel model, string filePath)
+        InvocationExpressionSyntax invocation, SemanticModel model)
     {
         var symbolInfo = model.GetSymbolInfo(invocation);
 
@@ -60,14 +55,14 @@ internal static class DIContainerAnalyzer
         // detected. A resolved-but-foreign method symbol is treated as authoritative
         // negative below, preventing false positives from unrelated Register/Bind APIs.
         if (symbolInfo.Symbol is not IMethodSymbol methodSymbol)
-            return TryResolveSyntactic(invocation, filePath);
+            return TryResolveSyntactic(invocation);
 
         var containingNs = GetRootNamespace(methodSymbol.ContainingType);
 
         return containingNs switch
         {
-            "VContainer" => VContainerRegistrationResolver.ResolveSemantic(invocation, methodSymbol, filePath),
-            "Zenject" => ZenjectRegistrationResolver.ResolveSemantic(invocation, methodSymbol, filePath),
+            "VContainer" => VContainerRegistrationResolver.ResolveSemantic(invocation, methodSymbol),
+            "Zenject" => ZenjectRegistrationResolver.ResolveSemantic(invocation, methodSymbol),
             _ => null
         };
     }
@@ -85,7 +80,7 @@ internal static class DIContainerAnalyzer
         return "";
     }
 
-    static DIRegistration? TryResolveSyntactic(InvocationExpressionSyntax invocation, string filePath)
+    static DIRegistration? TryResolveSyntactic(InvocationExpressionSyntax invocation)
     {
         var name = invocation.Expression switch
         {
@@ -99,14 +94,13 @@ internal static class DIContainerAnalyzer
         IReadOnlyList<string> typeArgs = name is GenericNameSyntax generic
             ? generic.TypeArgumentList.Arguments.Select(a => a.ToString()).ToList()
             : [];
-        var line = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 
-        return VContainerRegistrationResolver.ResolveSyntactic(invocation, methodName, typeArgs, filePath, line)
-            ?? ZenjectRegistrationResolver.ResolveSyntactic(invocation, methodName, typeArgs, filePath, line);
+        return VContainerRegistrationResolver.ResolveSyntactic(invocation, methodName, typeArgs)
+            ?? ZenjectRegistrationResolver.ResolveSyntactic(invocation, methodName, typeArgs);
     }
 
     static void CollectInjectAttributes(
-        SyntaxNode root, SemanticModel? model, string filePath, List<DIRegistration> results)
+        SyntaxNode root, SemanticModel? model, List<DIRegistration> results)
     {
         foreach (var attrSyntax in root.DescendantNodes().OfType<AttributeSyntax>())
         {
@@ -114,12 +108,8 @@ internal static class DIContainerAnalyzer
             if (!IsInjectAttribute(attrName, attrSyntax, model))
                 continue;
 
-            var containerType = ResolveInjectContainerType(attrSyntax, model);
-            var line = attrSyntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-
             foreach (var targetType in GetInjectTargetTypes(attrSyntax))
-                results.Add(new DIRegistration(
-                    targetType, targetType, containerType, null, filePath, line));
+                results.Add(new DIRegistration(targetType, targetType));
         }
     }
 
@@ -142,33 +132,6 @@ internal static class DIContainerAnalyzer
         }
 
         return true;
-    }
-
-    static string ResolveInjectContainerType(AttributeSyntax attrSyntax, SemanticModel? model)
-    {
-        return ResolveContainerBySymbol(attrSyntax, model)
-            ?? ResolveContainerByName(attrSyntax.Name.ToString())
-            ?? "Unknown";
-    }
-
-    static string? ResolveContainerBySymbol(AttributeSyntax attrSyntax, SemanticModel? model)
-    {
-        if (model?.GetSymbolInfo(attrSyntax).Symbol is not IMethodSymbol ctorSymbol)
-            return null;
-
-        return GetRootNamespace(ctorSymbol.ContainingType) switch
-        {
-            "VContainer" => "VContainer",
-            "Zenject" => "Zenject",
-            _ => null
-        };
-    }
-
-    static string? ResolveContainerByName(string name)
-    {
-        if (name.StartsWith("VContainer")) return "VContainer";
-        if (name.StartsWith("Zenject")) return "Zenject";
-        return null;
     }
 
     static IEnumerable<string> GetInjectTargetTypes(AttributeSyntax attrSyntax)

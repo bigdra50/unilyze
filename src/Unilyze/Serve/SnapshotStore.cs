@@ -60,22 +60,6 @@ internal sealed class SnapshotStore
         }
     }
 
-    public ServeStateView GetState()
-    {
-        lock (_gate)
-        {
-            return new ServeStateView(
-                _generation,
-                _phase,
-                _snapshot?.Generation,
-                _snapshot?.ETag,
-                _lastSuccessUtc,
-                _lastErrorCode,
-                _lastError,
-                _lastMetrics);
-        }
-    }
-
     public async Task<ServeStateView> WaitForChangeAsync(
         long after,
         TimeSpan timeout,
@@ -119,8 +103,7 @@ internal sealed class SnapshotStore
         _lastSuccessUtc,
         _lastErrorCode,
         _lastError,
-        _lastMetrics,
-        _snapshot?.Content.DeltaScore);
+        _lastMetrics);
 
     static TaskCompletionSource<long> CreateChangeSignal() =>
         new(TaskCreationOptions.RunContinuationsAsynchronously);

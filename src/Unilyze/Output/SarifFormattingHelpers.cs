@@ -63,7 +63,7 @@ static class SarifFormattingHelpers
 
         var relativePath = string.IsNullOrEmpty(typeMetrics.FilePath)
             ? ""
-            : GetRelativePath(projectPath, typeMetrics.FilePath);
+            : FindingFingerprint.GetRelativePath(projectPath, typeMetrics.FilePath);
 
         var fingerprint = smell.Id ?? ComputeFingerprint(
             ruleId, relativePath, smell.TypeName, smell.MethodName, 0);
@@ -130,29 +130,24 @@ static class SarifFormattingHelpers
         string relativePath,
         string typeName,
         string? methodName,
-        int occurrenceIndex)
-    {
-        var payload = string.Join('\0', ruleId, relativePath, typeName, methodName ?? "", occurrenceIndex.ToString());
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
+        int occurrenceIndex) =>
+        Hash(ruleId, relativePath, typeName, methodName ?? "", occurrenceIndex.ToString());
 
     public static string ComputeFingerprint(
         string ruleId,
         string memberId,
-        int occurrenceIndex)
-    {
-        var payload = string.Join('\0', "v2", ruleId, memberId, occurrenceIndex.ToString());
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
+        int occurrenceIndex) =>
+        Hash("v2", ruleId, memberId, occurrenceIndex.ToString());
+
+    static string Hash(params string[] parts) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\0', parts)))).ToLowerInvariant();
 
     static JsonObject? BuildLocation(
         TypeMetrics typeMetrics, CodeSmell smell, string projectPath, string? smellFilePath)
     {
         if (string.IsNullOrEmpty(smellFilePath)) return null;
 
-        var relativePath = GetRelativePath(projectPath, smellFilePath);
+        var relativePath = FindingFingerprint.GetRelativePath(projectPath, smellFilePath);
         var physicalLocation = new JsonObject
         {
             ["artifactLocation"] = new JsonObject
@@ -242,12 +237,5 @@ static class SarifFormattingHelpers
         var overloads = typeMetrics.Methods.Where(m => m.MethodName == smell.MethodName).ToList();
         return overloads.FirstOrDefault(m => smell.Line >= m.StartLine && smell.Line < m.StartLine + Math.Max(1, m.LineCount))
             ?? overloads.FirstOrDefault();
-    }
-
-    static string GetRelativePath(string projectPath, string filePath)
-    {
-        if (string.IsNullOrEmpty(projectPath)) return filePath;
-        var relative = Path.GetRelativePath(projectPath, filePath);
-        return relative.Replace('\\', '/');
     }
 }

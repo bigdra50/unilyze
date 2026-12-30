@@ -23,15 +23,14 @@ internal sealed record AssemblyMetrics(
     public static AssemblyMetrics Compute(
         string assemblyName,
         IReadOnlyList<TypeNodeInfo> types,
-        IReadOnlyList<TypeDependency>? dependencies = null,
         IReadOnlyDictionary<string, CouplingInfo>? couplingMap = null,
         int? internalRelationCount = null)
     {
         var abstractness = ComputeAbstractness(types);
         var instability = ComputeAssemblyInstability(types, couplingMap);
         var dfms = instability.HasValue ? Math.Abs(abstractness + instability.Value - 1.0) : (double?)null;
-        var relCohesion = internalRelationCount.HasValue || dependencies is not null
-            ? ComputeRelationalCohesion(types, internalRelationCount, dependencies)
+        double? relCohesion = internalRelationCount.HasValue && types.Count > 1
+            ? (double)(internalRelationCount.Value + 1) / types.Count
             : null;
         var (burstCoverage, ecsTypeCount) = ComputeEcsMetrics(types);
 
@@ -102,37 +101,5 @@ internal sealed record AssemblyMetrics(
 
         var total = totalCa + totalCe;
         return total > 0 ? (double)totalCe / total : 0.0;
-    }
-
-    static double? ComputeRelationalCohesion(
-        IReadOnlyList<TypeNodeInfo> types,
-        int? internalRelationCount,
-        IReadOnlyList<TypeDependency>? dependencies)
-    {
-        var n = types.Count;
-        if (n <= 1) return null;
-
-        var r = internalRelationCount ?? CountInternalRelations(types, dependencies!);
-        return (double)(r + 1) / n;
-    }
-
-    static int CountInternalRelations(
-        IReadOnlyList<TypeNodeInfo> types,
-        IReadOnlyList<TypeDependency> dependencies)
-    {
-        var assemblyTypeIds = new HashSet<string>(types.Select(TypeIdentity.GetTypeId));
-
-        var seen = new HashSet<(string, string)>();
-        var r = 0;
-        foreach (var dep in dependencies)
-        {
-            if (dep.FromTypeId is null || dep.ToTypeId is null) continue;
-            if (dep.FromTypeId == dep.ToTypeId) continue;
-            if (!assemblyTypeIds.Contains(dep.FromTypeId) || !assemblyTypeIds.Contains(dep.ToTypeId)) continue;
-            if (seen.Add((dep.FromTypeId, dep.ToTypeId)))
-                r++;
-        }
-
-        return r;
     }
 }

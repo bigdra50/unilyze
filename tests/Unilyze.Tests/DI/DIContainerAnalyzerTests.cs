@@ -40,9 +40,6 @@ public class DIContainerAnalyzerTests
         var reg = Assert.Single(regs);
         Assert.Equal("IService", reg.ServiceType);
         Assert.Equal("ServiceImpl", reg.ImplementationType);
-        Assert.Equal("VContainer", reg.ContainerType);
-        Assert.Equal("Singleton", reg.Lifetime);
-        Assert.Equal(6, reg.Line);
     }
 
     [Fact]
@@ -61,26 +58,24 @@ public class DIContainerAnalyzerTests
         var reg = Assert.Single(regs);
         Assert.Equal("MyService", reg.ServiceType);
         Assert.Equal("MyService", reg.ImplementationType);
-        Assert.Equal("VContainer", reg.ContainerType);
-        Assert.Equal("Transient", reg.Lifetime);
     }
 
-    [Fact]
-    public void VContainer_RegisterInstance_Syntactic()
+    [Theory]
+    [InlineData("builder.RegisterInstance(myInstance)", "myInstance")]
+    [InlineData("RegisterInstance<IFoo>(myInstance)", "IFoo")]
+    public void VContainer_RegisterInstance_Syntactic(string call, string expected)
     {
-        var code = """
+        var code = $$"""
             class Installer {
                 void Configure(object builder) {
-                    builder.RegisterInstance(myInstance);
+                    {{call}};
                 }
             }
             """;
         var regs = AnalyzeSyntactic(code);
         var reg = Assert.Single(regs);
-        Assert.Equal("myInstance", reg.ServiceType);
-        Assert.Equal("myInstance", reg.ImplementationType);
-        Assert.Equal("VContainer", reg.ContainerType);
-        Assert.Equal("Singleton", reg.Lifetime);
+        Assert.Equal(expected, reg.ServiceType);
+        Assert.Equal(expected, reg.ImplementationType);
     }
 
     [Fact]
@@ -98,8 +93,6 @@ public class DIContainerAnalyzerTests
         var reg = Assert.Single(regs);
         Assert.Equal("Enemy", reg.ServiceType);
         Assert.Equal("Enemy", reg.ImplementationType);
-        Assert.Equal("VContainer", reg.ContainerType);
-        Assert.Equal("Transient", reg.Lifetime);
     }
 
     [Fact]
@@ -120,17 +113,15 @@ public class DIContainerAnalyzerTests
 
     // --- Zenject: Syntactic ---
 
-    [Theory]
-    [InlineData("AsSingle", "Singleton")]
-    [InlineData("AsTransient", "Transient")]
-    public void Zenject_Bind_To_Syntactic(string scopeMethod, string lifetime)
+    [Fact]
+    public void Zenject_Bind_To_Syntactic()
     {
-        var code = $$"""
+        var code = """
             class IService { }
             class ServiceImpl { }
             class Installer {
                 void Configure(object container) {
-                    container.Bind<IService>().To<ServiceImpl>().{{scopeMethod}}();
+                    container.Bind<IService>().To<ServiceImpl>().AsSingle();
                 }
             }
             """;
@@ -138,20 +129,18 @@ public class DIContainerAnalyzerTests
         var reg = Assert.Single(regs);
         Assert.Equal("IService", reg.ServiceType);
         Assert.Equal("ServiceImpl", reg.ImplementationType);
-        Assert.Equal("Zenject", reg.ContainerType);
-        Assert.Equal(lifetime, reg.Lifetime);
     }
 
     [Theory]
-    [InlineData("BindInterfacesTo", "AsSingle", "Singleton")]
-    [InlineData("BindInterfacesAndSelfTo", "AsCached", "Scoped")]
-    public void Zenject_BindInterfaces_Syntactic(string bindMethod, string scopeMethod, string lifetime)
+    [InlineData("BindInterfacesTo")]
+    [InlineData("BindInterfacesAndSelfTo")]
+    public void Zenject_BindInterfaces_Syntactic(string bindMethod)
     {
         var code = $$"""
             class ServiceImpl { }
             class Installer {
                 void Configure(object container) {
-                    container.{{bindMethod}}<ServiceImpl>().{{scopeMethod}}();
+                    container.{{bindMethod}}<ServiceImpl>().AsSingle();
                 }
             }
             """;
@@ -159,8 +148,6 @@ public class DIContainerAnalyzerTests
         var reg = Assert.Single(regs);
         Assert.Equal("ServiceImpl", reg.ServiceType);
         Assert.Equal("ServiceImpl", reg.ImplementationType);
-        Assert.Equal("Zenject", reg.ContainerType);
-        Assert.Equal(lifetime, reg.Lifetime);
     }
 
     // --- Common ---

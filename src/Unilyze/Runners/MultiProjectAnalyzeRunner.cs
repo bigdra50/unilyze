@@ -55,9 +55,9 @@ internal static class MultiProjectAnalyzeRunner
     static ProjectWorkResult? AnalyzeProject(AnalyzeRunContext context, ProjectMatch match)
     {
         var (name, projectRoot) = match;
-        var config = UnilyzeConfig.LoadMerged(projectRoot, context.CliExcludeDirs, context.CliProfile);
-        var references = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, context.Cli.Opts);
-        var options = AnalysisBuildOptions.FromConfig(projectRoot, config, references) with
+        var config = UnilyzeConfig.LoadMerged(projectRoot, context.CliExcludeDirs, context.CliProfile)
+            .WithReferenceOptions(context.Cli.Opts);
+        var options = AnalysisBuildOptions.FromConfig(projectRoot, config) with
         {
             Prefix = context.Prefix,
             AssemblyFilter = context.Assembly,

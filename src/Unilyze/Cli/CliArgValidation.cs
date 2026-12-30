@@ -133,6 +133,14 @@ internal static class CliArgValidation
         "-h", "--help", "--no-open", "--resolve-nuget", "--include-generated",
     };
 
+    /// <summary>Options without a value, for <see cref="ProgramHelpers.ParseOptions"/>.</summary>
+    internal static readonly HashSet<string> BooleanOptions =
+    [
+        .. AnalyzeBooleanOptions, .. DiffBooleanOptions, .. HotspotBooleanOptions, .. DupBooleanOptions,
+        .. QueryBooleanOptions, .. TrendBooleanOptions, .. StatuslineBooleanOptions, .. BadgeBooleanOptions,
+        .. ServeBooleanOptions,
+    ];
+
     static readonly HashSet<string> BaselineCreateValueOptions = new(StringComparer.Ordinal)
     {
         "-p", "--path", "-o", "--output", "--level",

@@ -19,8 +19,6 @@ internal sealed record ServeAnalysisMetrics(
     double SanitizeMillis,
     double SerializeMillis);
 
-internal sealed record ServeDeltaScore(double Score, int LowRiskCount, int HighRiskCount);
-
 /// <summary>
 /// The heavy, generation-independent product of one successful analysis. The store wraps
 /// it with a generation number when it is published, producing a <see cref="ServeSnapshot"/>.
@@ -33,7 +31,6 @@ internal sealed record ServeSnapshotContent(
     IReadOnlyDictionary<string, string> FileIdToAbsolutePath,
     IReadOnlyDictionary<string, string> FileIdToDisplayPath,
     IReadOnlyList<string> AllowedSourceRoots,
-    ServeDeltaScore? DeltaScore = null,
     // Opaque fileIds whose source the user edited since the previous snapshot, so the live
     // viewer can pan/highlight the changed blocks. Empty on the first snapshot (no baseline).
     IReadOnlyList<string>? ChangedFileIds = null);
@@ -59,5 +56,4 @@ internal sealed record ServeStateView(
     DateTimeOffset? LastSuccessUtc,
     string? LastErrorCode,
     string? LastError,
-    ServeAnalysisMetrics? LastMetrics,
-    ServeDeltaScore? DeltaScore = null);
+    ServeAnalysisMetrics? LastMetrics);

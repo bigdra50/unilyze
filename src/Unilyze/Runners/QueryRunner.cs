@@ -95,9 +95,8 @@ internal static class QueryRunner
         {
             projectRoot = ProgramHelpers.ResolveProjectRoot(path);
             var config = UnilyzeConfig.LoadMerged(projectRoot, excludeDirs);
-            var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
             result = AnalysisPipeline.Build(
-                AnalysisBuildOptions.FromConfig(path, config, references) with { IncludeApiSurface = includeApiSurface });
+                AnalysisBuildOptions.FromConfig(path, config) with { IncludeApiSurface = includeApiSurface });
         }
 
         if (Directory.Exists(projectRoot))

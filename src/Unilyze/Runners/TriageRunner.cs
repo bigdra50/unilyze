@@ -159,9 +159,8 @@ internal static class TriageRunner
         }
 
         var config = UnilyzeConfig.LoadMerged(projectRoot);
-        var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
         var result = AnalysisPipeline.Build(
-            AnalysisBuildOptions.FromConfig(projectRoot, config, references) with { RequestedLevel = requestedLevel });
+            AnalysisBuildOptions.FromConfig(projectRoot, config) with { RequestedLevel = requestedLevel });
         return TriageMatcher.CollectCurrentIds(result);
     }
 

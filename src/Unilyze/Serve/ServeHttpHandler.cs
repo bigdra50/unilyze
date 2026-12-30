@@ -126,9 +126,6 @@ internal sealed class ServeHttpHandler
             case "/api/diff":
                 HandleDiff(context, cancellationToken);
                 break;
-            case "/api/metrics":
-                WriteJson(context, 200, ServeStateJson.Build(_store.GetState()));
-                break;
             default:
                 WriteStatus(context, 404, "Not found");
                 break;
@@ -164,32 +161,21 @@ internal sealed class ServeHttpHandler
 
             var waitTask = _store.WaitForChangeAsync(
                 after, LongPollTimeout, pollCancellation.Token);
-            try
+            while (!waitTask.IsCompleted)
             {
-                while (!waitTask.IsCompleted)
-                {
-                    var heartbeat = Task.Delay(LongPollHeartbeat, pollCancellation.Token);
-                    if (await Task.WhenAny(waitTask, heartbeat) == waitTask)
-                        break;
+                var heartbeat = Task.Delay(LongPollHeartbeat, pollCancellation.Token);
+                if (await Task.WhenAny(waitTask, heartbeat) == waitTask)
+                    break;
 
-                    await response.OutputStream.WriteAsync(
-                        JsonWhitespace, pollCancellation.Token);
-                    await response.OutputStream.FlushAsync(pollCancellation.Token);
-                }
+                await response.OutputStream.WriteAsync(
+                    JsonWhitespace, pollCancellation.Token);
+                await response.OutputStream.FlushAsync(pollCancellation.Token);
+            }
 
-                var state = await waitTask;
-                var body = Encoding.UTF8.GetBytes(ServeStateJson.Build(state));
-                await response.OutputStream.WriteAsync(body, cancellationToken);
-                response.OutputStream.Close();
-            }
-            catch (Exception ex) when (ex is IOException
-                or HttpListenerException
-                or ObjectDisposedException)
-            {
-                pollCancellation.Cancel();
-                try { await waitTask; } catch (OperationCanceledException) { }
-                throw;
-            }
+            var state = await waitTask;
+            var body = Encoding.UTF8.GetBytes(ServeStateJson.Build(state));
+            await response.OutputStream.WriteAsync(body, cancellationToken);
+            response.OutputStream.Close();
         }
         finally
         {
@@ -198,6 +184,7 @@ internal sealed class ServeHttpHandler
                 if (pollNode.List is not null)
                     _activeLongPolls.Remove(pollNode);
             }
+            pollCancellation.Cancel();
             pollCancellation.Dispose();
         }
     }

@@ -115,9 +115,8 @@ try
     else
     {
         var projectRoot = ProgramHelpers.ResolveProjectRoot(path);
-        var config = UnilyzeConfig.LoadMerged(projectRoot, cliExcludeDirs, cliProfile);
-        var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, opts);
-        var options = AnalysisBuildOptions.FromConfig(path, config, referenceSettings) with
+        var config = UnilyzeConfig.LoadMerged(projectRoot, cliExcludeDirs, cliProfile).WithReferenceOptions(opts);
+        var options = AnalysisBuildOptions.FromConfig(path, config) with
         {
             Prefix = prefix,
             AssemblyFilter = assembly,

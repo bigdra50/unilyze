@@ -54,26 +54,33 @@ internal sealed record AsmdefInfo(
         return results;
     }
 
-    static bool HasLooseFiles(
-        string assetsDir,
-        IReadOnlyList<AsmdefInfo> asmdefs,
+    internal static bool HasLooseFiles(
+        string rootDirectory,
+        IReadOnlyList<AsmdefInfo> assemblies,
         IReadOnlyList<string>? excludeDirectories,
         bool excludeGeneratedCode,
         bool applyAnyDepthExcludes)
     {
-        var asmdefDirs = asmdefs
+        var assemblyDirs = assemblies
             .Select(a => Path.GetFullPath(a.Directory) + Path.DirectorySeparatorChar)
             .ToList();
 
-        foreach (var csFile in System.IO.Directory.EnumerateFiles(assetsDir, "*.cs", SearchOption.AllDirectories))
+        try
         {
-            if (DefaultExcludes.ShouldExcludeSourceFile(
-                    csFile, excludeDirectories, excludeGeneratedCode, assetsDir, applyAnyDepthExcludes))
-                continue;
+            foreach (var csFile in System.IO.Directory.EnumerateFiles(rootDirectory, "*.cs", SearchOption.AllDirectories))
+            {
+                if (DefaultExcludes.ShouldExcludeSourceFile(
+                        csFile, excludeDirectories, excludeGeneratedCode, rootDirectory, applyAnyDepthExcludes))
+                    continue;
 
-            var fullPath = Path.GetFullPath(csFile);
-            if (!asmdefDirs.Any(ad => fullPath.StartsWith(ad, StringComparison.OrdinalIgnoreCase)))
-                return true;
+                var fullPath = Path.GetFullPath(csFile);
+                if (!assemblyDirs.Any(dir => fullPath.StartsWith(dir, StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
         }
 
         return false;

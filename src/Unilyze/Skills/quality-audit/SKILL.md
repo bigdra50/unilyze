@@ -212,7 +212,7 @@ Recommendation: {改善案}
 ```
 
 各 Finding には「メトリクス値」か「blind spot」のいずれかの根拠を必ず付ける。
-メトリクス閾値は `unilyze metrics` または [references/metrics-thresholds.md](references/metrics-thresholds.md) を参照。
+メトリクス閾値は `unilyze metrics` を参照。
 
 ### Phase 6: スナップショット保持
 

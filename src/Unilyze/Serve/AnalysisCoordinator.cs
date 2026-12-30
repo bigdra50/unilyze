@@ -98,14 +98,8 @@ internal sealed class AnalysisCoordinator : IDisposable
         }
         finally
         {
-            bool rerun;
             lock (_generationGate)
-            {
                 _consumedGeneration = requestedGeneration;
-                rerun = _requestedGeneration > requestedGeneration;
-            }
-            if (rerun)
-                _wake.Set();
         }
     }
 

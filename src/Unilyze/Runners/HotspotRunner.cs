@@ -65,8 +65,7 @@ internal static class HotspotRunner
             {
                 var hotspotRoot = ProgramHelpers.ResolveProjectRoot(path);
                 var hotspotConfig = UnilyzeConfig.LoadMerged(hotspotRoot, hotspotExcludeDirs);
-                var references = ReferenceAnalysisSettings.LoadMerged(hotspotRoot);
-                var result = AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(path, hotspotConfig, references));
+                var result = AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(path, hotspotConfig));
                 typeMetrics = result.TypeMetrics ?? [];
             }
 

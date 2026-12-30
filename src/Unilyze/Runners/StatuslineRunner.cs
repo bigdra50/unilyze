@@ -359,8 +359,7 @@ internal static class StatuslineRunner
         StatuslineRequest request)
     {
         var config = UnilyzeConfig.LoadMerged(fullPath);
-        var references = ReferenceAnalysisSettings.LoadMerged(fullPath);
-        var result = AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(fullPath, config, references) with
+        var result = AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(fullPath, config) with
         {
             RequestedLevel = request.RequestedLevel,
             LogSink = new ConsoleAnalysisLogSink(request.Quiet),
