@@ -20,7 +20,8 @@ internal static class DupAnalyzer
 
         var discover = AnalysisPipelineDiscovery.Discover(buildOptions);
         var (_, trees) = AnalysisPipelineDiscovery.CollectTypes(discover, buildOptions);
-        var files = CloneTokenizer.Tokenize(trees);
+        // Several projects may include the same file
+        var files = CloneTokenizer.Tokenize(trees.DistinctBy(t => t.FilePath, StringComparer.Ordinal).ToList());
         var rawClasses = CloneDetector.Detect(files, options.MinTokens);
         var (classes, suppressedPairCount) = ThirdPartyCloneFilter.Apply(
             rawClasses,
