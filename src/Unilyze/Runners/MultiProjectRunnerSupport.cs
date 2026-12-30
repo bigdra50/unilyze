@@ -1,6 +1,5 @@
 using Unilyze.Findings;
 using Unilyze.Discovery;
-using Unilyze.Output;
 using Unilyze.Config;
 using Unilyze.Cli;
 using Unilyze.Pipeline;

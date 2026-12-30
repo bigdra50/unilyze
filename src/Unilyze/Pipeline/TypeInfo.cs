@@ -1,6 +1,5 @@
 using Unilyze.Discovery;
 using Unilyze.Config;
-using Unilyze.Incremental;
 using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

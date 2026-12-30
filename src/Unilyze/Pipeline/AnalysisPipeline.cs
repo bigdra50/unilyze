@@ -1,5 +1,4 @@
 using Unilyze.Findings;
-using Unilyze.Discovery;
 using Unilyze.Config;
 using Unilyze.Detectors;
 using Unilyze.Metrics;

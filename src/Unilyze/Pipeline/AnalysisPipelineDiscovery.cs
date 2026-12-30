@@ -1,5 +1,4 @@
 using Unilyze.Discovery;
-using Unilyze.Incremental;
 using Unilyze.Cli;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
