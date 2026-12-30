@@ -14,7 +14,11 @@ internal static class ApiSurfaceExtractor
         IReadOnlyList<TypeNodeInfo> types)
     {
         var fileToAssembly = types
-            .GroupBy(t => t.FilePath, StringComparer.Ordinal)
+            .SelectMany(t => (t.Declarations ?? [])
+                .Select(d => d.SourceFile ?? t.FilePath)
+                .Prepend(t.FilePath)
+                .Select(file => (File: file, t.Assembly)))
+            .GroupBy(t => t.File, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Assembly, StringComparer.Ordinal);
 
         var surfaces = new List<TypeApiSurface>();
@@ -39,8 +43,29 @@ internal static class ApiSurfaceExtractor
         }
 
         return surfaces
+            .GroupBy(s => s.TypeId, StringComparer.Ordinal)
+            .Select(MergePartialDeclarations)
             .OrderBy(s => s.TypeId, StringComparer.Ordinal)
             .ToList();
+    }
+
+    static TypeApiSurface MergePartialDeclarations(IGrouping<string, TypeApiSurface> declarations)
+    {
+        var parts = declarations.ToList();
+        return parts.Count == 1
+            ? parts[0]
+            : parts[0] with
+            {
+                HasDocComment = parts.Any(p => p.HasDocComment),
+                DocSummary = parts.Select(p => p.DocSummary).FirstOrDefault(s => s is not null),
+                PublicSignatures = parts.SelectMany(p => p.PublicSignatures).Distinct(StringComparer.Ordinal).ToList(),
+                Identifiers = parts.SelectMany(p => p.Identifiers)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal)
+                    .ToList(),
+                DocumentedPublicMemberCount = parts.Sum(p => p.DocumentedPublicMemberCount),
+                PublicMemberCount = parts.Sum(p => p.PublicMemberCount)
+            };
     }
 
     static TypeApiSurface ExtractTypeSurface(TypeDeclarationSyntax typeDecl, string assembly)

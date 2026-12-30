@@ -128,4 +128,33 @@ public sealed class ApiSurfaceExtractorTests
         File.WriteAllText(filePath, source);
         return CSharpSyntaxTree.ParseText(source, path: filePath);
     }
+
+    [Fact]
+    public void Extract_PartialType_IsOneSurfaceInTheTypesOwnAssembly()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"unilyze-api-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "A.cs"),
+                "public partial class P { public void A1(int a) { } } partial class P { public void A2() { } }");
+            File.WriteAllText(Path.Combine(dir, "B.cs"),
+                "/// <summary>Doc</summary>\npublic partial class P { /// <summary>x</summary>\n public void B1() { } }");
+            var analyzed = TypeAnalyzer.AnalyzeDirectoryWithTrees(dir, "Asm");
+
+            var surface = Assert.Single(ApiSurfaceExtractor.Extract(analyzed.SyntaxTrees, analyzed.Types));
+
+            Assert.Equal(TypeIdentity.GetTypeId(analyzed.Types.Single()), surface.TypeId);
+            Assert.Equal("Doc", surface.DocSummary);
+            Assert.Equal(3, surface.PublicMemberCount);
+            Assert.Equal(1, surface.DocumentedPublicMemberCount);
+            Assert.Equal(["A1", "A2", "B1", "P", "a"], surface.Identifiers);
+            foreach (var method in new[] { "A1", "A2", "B1" })
+                Assert.Single(surface.PublicSignatures, s => s.Contains(method));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
