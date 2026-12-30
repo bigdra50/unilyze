@@ -24,7 +24,7 @@ public sealed class DotnetSemanticPipelineTests : TempDirectoryTest
             }
             """);
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
 
         Assert.Equal("dotnet", result.ProjectKind);
         Assert.Equal("Complete", result.AnalysisLevel);
@@ -51,7 +51,7 @@ public sealed class DotnetSemanticPipelineTests : TempDirectoryTest
             public class Base { }
             """);
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null, requestedLevel: AnalysisLevel.Syntax);
+        var result = AnalysisPipeline.Build(new(_tempDir, RequestedLevel: AnalysisLevel.Syntax));
 
         Assert.Equal("SyntaxOnly", result.AnalysisLevel);
         Assert.All(result.TypeMetrics ?? [], m => Assert.Null(m.BoxingCount));

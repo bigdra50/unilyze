@@ -13,11 +13,6 @@ internal static class MetricsRunner
 
         var opts = ProgramHelpers.ParseOptions(args);
         var profile = opts.GetValueOrDefault("--profile");
-        return PrintMetrics(profile);
-    }
-
-    static int PrintMetrics(string? profile)
-    {
         var text = EmbeddedCliText.Metrics
             .Replace("{{SMELL_THRESHOLDS}}", SmellThresholdProfiles.FormatMetricsCliHelp(profile));
         Console.Write(text);

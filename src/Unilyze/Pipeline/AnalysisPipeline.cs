@@ -11,33 +11,11 @@ namespace Unilyze.Pipeline;
 
 internal static class AnalysisPipeline
 {
-    // requestedLevel pins the analysis level (issue 17):
+    // RequestedLevel pins the analysis level (issue 17):
     //   - resolved level above the request is capped down deterministically
     //   - resolved level below the request fails (the pipeline does not silently degrade)
-    // When null the level is auto-resolved as before, so existing callers are unaffected.
-    public static AnalysisResult Build(
-        string path, string? prefix, string? assemblyFilter,
-        IReadOnlyList<string>? excludeDirectories = null,
-        AnalysisLevel? requestedLevel = null,
-        bool excludeGeneratedCode = true,
-        bool applyAnyDepthExcludes = true,
-        bool includeApiSurface = false,
-        IAnalysisLogSink? logSink = null,
-        ResolvedAnalysisConfig? analysisConfig = null,
-        int? maxParallelism = null,
-        bool resolveNuget = false,
-        bool includeGenerated = false,
-        string? targetFramework = null,
-        bool incremental = false)
-    {
-        var options = new AnalysisBuildOptions(
-            path, prefix, assemblyFilter, excludeDirectories, requestedLevel,
-            excludeGeneratedCode, applyAnyDepthExcludes, includeApiSurface, logSink, analysisConfig,
-            maxParallelism, resolveNuget, includeGenerated, targetFramework, incremental);
-        return Build(options);
-    }
-
-    static AnalysisResult Build(AnalysisBuildOptions options)
+    // When null the level is auto-resolved.
+    public static AnalysisResult Build(AnalysisBuildOptions options)
     {
         var config = options.EffectiveAnalysisConfig;
         var log = options.EffectiveLog;

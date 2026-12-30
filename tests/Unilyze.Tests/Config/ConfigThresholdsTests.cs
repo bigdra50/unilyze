@@ -149,11 +149,11 @@ public sealed class ConfigThresholdsTests : TempDirectoryTest
 
         var config = UnilyzeConfig.LoadMerged(_tempDir);
         var resolved = config.ResolveAnalysisConfig();
-        var result = AnalysisPipeline.Build(
-            _tempDir, null, null, config.ExcludeDirs,
-            excludeGeneratedCode: false,
-            applyAnyDepthExcludes: false,
-            analysisConfig: resolved);
+        var result = AnalysisPipeline.Build(new(
+            _tempDir, ExcludeDirectories: config.ExcludeDirs,
+            ExcludeGeneratedCode: false,
+            ApplyAnyDepthExcludes: false,
+            AnalysisConfig: resolved));
 
         Assert.Null(result.CyclicDependencies);
     }
@@ -167,9 +167,9 @@ public sealed class ConfigThresholdsTests : TempDirectoryTest
 
         var config = UnilyzeConfig.LoadMerged(_tempDir);
         var resolved = config.ResolveAnalysisConfig();
-        var result = AnalysisPipeline.Build(
-            _tempDir, null, null, config.ExcludeDirs,
-            analysisConfig: resolved);
+        var result = AnalysisPipeline.Build(new(
+            _tempDir, ExcludeDirectories: config.ExcludeDirs,
+            AnalysisConfig: resolved));
 
         Assert.Equal(AnalysisResult.CurrentMetricsVersion, result.MetricsVersion);
         Assert.Equal(EffectiveSmellThresholds.Default, resolved.Thresholds);

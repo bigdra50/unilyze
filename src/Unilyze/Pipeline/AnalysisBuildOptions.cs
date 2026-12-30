@@ -28,6 +28,18 @@ internal sealed record AnalysisBuildOptions(
         InformationalSmellKinds: new HashSet<CodeSmellKind>(),
         SmellOverrides: null);
 
+    public static AnalysisBuildOptions FromConfig(
+        string path, UnilyzeConfig config, ReferenceAnalysisSettings references = default) =>
+        new(path,
+            ExcludeDirectories: config.ExcludeDirs,
+            ExcludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
+            ApplyAnyDepthExcludes: !config.DisableDefaultExcludes,
+            AnalysisConfig: config.ResolveAnalysisConfig(),
+            MaxParallelism: config.MaxParallelism,
+            ResolveNuget: references.ResolveNuget,
+            IncludeGenerated: references.IncludeGenerated,
+            TargetFramework: references.TargetFramework);
+
     public ResolvedAnalysisConfig EffectiveAnalysisConfig => AnalysisConfig ?? DefaultAnalysisConfig;
 
     public IAnalysisLogSink EffectiveLog => LogSink ?? new ConsoleAnalysisLogSink(quiet: false);

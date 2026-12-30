@@ -55,9 +55,7 @@ internal static class HotspotRunner
             IReadOnlyList<TypeMetrics> typeMetrics;
             if (input != null)
             {
-                var json = File.ReadAllText(input);
-                var result = JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)
-                             ?? throw new InvalidOperationException($"Failed to parse: {input}");
+                var result = AnalysisResult.Load(input);
                 typeMetrics = HotspotSnapshotPaths.Resolve(
                     result.TypeMetrics ?? [], result.ProjectPath, path, ProgramHelpers.ResolveProjectRoot(path));
                 if (typeMetrics.Count > 0 && !typeMetrics.Any(t => HotspotSnapshotPaths.ExistsUnder(t.FilePath, path)))
@@ -67,17 +65,8 @@ internal static class HotspotRunner
             {
                 var hotspotRoot = ProgramHelpers.ResolveProjectRoot(path);
                 var hotspotConfig = UnilyzeConfig.LoadMerged(hotspotRoot, hotspotExcludeDirs);
-                var referenceSettings = ReferenceAnalysisSettings.LoadMerged(hotspotRoot);
-                var resolved = hotspotConfig.ResolveAnalysisConfig();
-                var result = AnalysisPipeline.Build(
-                    path, null, null, hotspotConfig.ExcludeDirs,
-                    excludeGeneratedCode: !hotspotConfig.DisableGeneratedCodeExcludes,
-                    applyAnyDepthExcludes: !hotspotConfig.DisableDefaultExcludes,
-                    analysisConfig: resolved,
-                    maxParallelism: hotspotConfig.MaxParallelism,
-                    resolveNuget: referenceSettings.ResolveNuget,
-                    includeGenerated: referenceSettings.IncludeGenerated,
-                    targetFramework: referenceSettings.TargetFramework);
+                var references = ReferenceAnalysisSettings.LoadMerged(hotspotRoot);
+                var result = AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(path, hotspotConfig, references));
                 typeMetrics = result.TypeMetrics ?? [];
             }
 
@@ -86,13 +75,6 @@ internal static class HotspotRunner
             var (includedCommits, botExcluded) = HotspotChurnAggregator.ApplyBotFilter(
                 allCommits, matcher, !noBotFilter);
             var changeFrequencies = HotspotChurnAggregator.AggregateFileChanges(includedCommits, halfLife);
-
-            IReadOnlyList<MethodHotspot>? methodHotspots = null;
-            if (methodsFile is not null)
-            {
-                methodHotspots = HotspotMethodAnalyzer.Analyze(
-                    path, methodsFile, typeMetrics, since, matcher, !noBotFilter, halfLife);
-            }
 
             var context = new HotspotAnalysisContext(
                 path,
@@ -104,9 +86,13 @@ internal static class HotspotRunner
                 HalfLifeSpan: halfLife);
             var hotspot = HotspotAnalyzer.Analyze(typeMetrics, changeFrequencies, context);
 
-            if (methodHotspots is not null)
+            if (methodsFile is not null)
             {
-                hotspot = hotspot with { MethodHotspots = methodHotspots };
+                hotspot = hotspot with
+                {
+                    MethodHotspots = HotspotMethodAnalyzer.Analyze(
+                        path, methodsFile, typeMetrics, since, matcher, !noBotFilter, halfLife)
+                };
             }
 
             var hotspotJson = JsonSerializer.Serialize(hotspot, AnalysisJsonContext.Default.HotspotResult);

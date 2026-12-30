@@ -1,4 +1,3 @@
-using Unilyze.Discovery;
 using Unilyze.Output;
 using Unilyze.Config;
 using Unilyze.Cli;
@@ -10,7 +9,7 @@ internal static class MultiProjectBadgeRunner
     public static int Run(string[] args, IReadOnlyDictionary<string, string> opts, IReadOnlyList<string> projectGlobs)
     {
         var cli = new MultiProjectCliContext(opts, projectGlobs);
-        var validation = MultiProjectRunnerSupport.ValidateCommon(cli.Opts, cli.ProjectGlobs);
+        var validation = MultiProjectRunnerSupport.ValidateCommon(cli.Opts);
         if (validation is not null)
             return MultiProjectRunnerSupport.Fail(validation, MultiProjectRunnerSupport.ExitUsageError);
 
@@ -25,104 +24,80 @@ internal static class MultiProjectBadgeRunner
 
         try
         {
-            return ExecuteMatches(new BadgeRunContext(cli, setup), matches);
+            return ExecuteMatches(cli, setup, matches);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            return MultiProjectRunnerSupport.HandleIoException(ex);
+            return MultiProjectRunnerSupport.Fail(ex.Message, MultiProjectRunnerSupport.ExitUsageError);
         }
     }
 
-    static int ExecuteMatches(BadgeRunContext context, IReadOnlyList<ProjectMatch> matches)
+    static int ExecuteMatches(MultiProjectCliContext cli, BadgeSetup setup, IReadOnlyList<ProjectMatch> matches)
     {
-        var state = ProcessMatches(context, matches);
-        if (state.ErrorExit is int exit)
-            return exit;
-
-        MultiProjectRunnerSupport.WriteSummaryIfNeeded(
-            context.Cli.OutputDir, MultiProjectRunnerSupport.ToolVersion(), state.Entries);
-
-        if (matches.Count > 1 || context.Cli.OutputDir is not null)
-            MultiProjectSummary.PrintBadgeTable(state.TableRows);
-
-        if (!state.AnyFailed)
-            return 0;
-
-        foreach (var (entry, _) in state.TableRows.Where(r => r.Entry.Gate == "fail"))
-            Console.Error.WriteLine($"gate failed: project {entry.Name}");
-        return MultiProjectRunnerSupport.ExitGateFailed;
-    }
-
-    static BadgeLoopStateResult ProcessMatches(
-        BadgeRunContext context,
-        IReadOnlyList<ProjectMatch> matches)
-    {
-        var entries = new List<MultiProjectSummaryEntry>();
         var tableRows = new List<(MultiProjectSummaryEntry Entry, string MetricValue)>();
-        var anyFailed = false;
-
         foreach (var match in matches)
         {
-            var request = new BadgeProjectRequest(context, match);
-            var badgeResult = BuildProject(request);
-            if (badgeResult.ErrorExit is int exit)
-                return new BadgeLoopStateResult(entries, tableRows, anyFailed, exit);
+            if (BuildProject(cli, setup, match) is not { } work)
+                return MultiProjectRunnerSupport.ExitUsageError;
 
-            var work = badgeResult.Work!;
-            if (work.GateLabel == "fail")
-                anyFailed = true;
-
-            var entry = MultiProjectSummary.FromAnalysis(
-                work.Name, work.ProjectRoot, work.Result, work.Summary, work.GateLabel);
-            entries.Add(entry);
-            tableRows.Add((entry, MultiProjectSummary.FormatBadgeMetricValue(
-                context.Setup.Metric, work.Summary, work.DuplicationPercent)));
-            WriteOutput(work, context.Setup, context.Cli.OutputDir, matches.Count);
+            var badge = BadgeFormatter.Build(setup.Metric, work.Summary, work.DuplicationPercent);
+            tableRows.Add((
+                MultiProjectSummary.FromAnalysis(
+                    work.Name, work.ProjectRoot, work.Result, work.Summary, work.GateLabel),
+                badge.Message));
+            WriteOutput(badge, work.Name, setup, cli.OutputDir, matches.Count);
         }
 
-        return new BadgeLoopStateResult(entries, tableRows, anyFailed);
+        MultiProjectRunnerSupport.WriteSummaryIfNeeded(cli.OutputDir, tableRows.Select(r => r.Entry).ToList());
+
+        if (matches.Count > 1 || cli.OutputDir is not null)
+            MultiProjectSummary.PrintBadgeTable(tableRows);
+
+        var failed = tableRows.Where(r => r.Entry.Gate == "fail").ToList();
+        foreach (var (entry, _) in failed)
+            Console.Error.WriteLine($"gate failed: project {entry.Name}");
+        return failed.Count > 0 ? MultiProjectRunnerSupport.ExitGateFailed : 0;
     }
 
-    static (ProjectWorkResult? Work, int? ErrorExit) BuildProject(BadgeProjectRequest request)
+    static ProjectWorkResult? BuildProject(MultiProjectCliContext cli, BadgeSetup setup, ProjectMatch match)
     {
-        var context = request.Run;
-        var (name, projectRoot) = request.Match;
+        var (name, projectRoot) = match;
         var config = UnilyzeConfig.LoadMerged(projectRoot);
-        var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, context.Cli.Opts);
-        var resolved = config.ResolveAnalysisConfig();
-        var result = AnalysisPipeline.Build(
-            projectRoot, null, null, config.ExcludeDirs, context.Setup.RequestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            analysisConfig: resolved,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework);
+        var references = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, cli.Opts);
+        var options = AnalysisBuildOptions.FromConfig(projectRoot, config, references) with
+        {
+            RequestedLevel = setup.RequestedLevel
+        };
+        var result = AnalysisPipeline.Build(options);
 
-        var effectiveBaseline = context.Setup.BaselinePath ?? config.Baseline;
+        var effectiveBaseline = setup.BaselinePath ?? config.Baseline;
         if (!MultiProjectRunnerSupport.TryApplyPostProcessing(
-                context.Cli.Opts, config, projectRoot, ref result, effectiveBaseline))
-            return (null, MultiProjectRunnerSupport.ExitUsageError);
+                cli.Opts, config, projectRoot, ref result, effectiveBaseline))
+            return null;
 
         var summary = StatuslineFormatter.ComputeSummary(
             result,
             effectiveBaseline is not null,
-            context.Setup.UseCodeHealthV1);
-        double? duplicationPercent = context.Setup.Metric == BadgeMetric.Dup
+            setup.UseCodeHealthV1);
+        double? duplicationPercent = setup.Metric == BadgeMetric.Dup
             ? BadgeDupRunner.Analyze(projectRoot, config).DuplicationPercent
             : null;
         var gate = BadgeGate.Evaluate(
-            context.Setup.Metric, summary, context.Setup.FailUnder, context.Setup.FailOver, duplicationPercent);
+            setup.Metric, summary, setup.FailUnder, setup.FailOver, duplicationPercent);
         if (gate.Outcome == GateOutcome.UsageError)
-            return (null, MultiProjectRunnerSupport.Fail(gate.Message, MultiProjectRunnerSupport.ExitUsageError));
+        {
+            Console.Error.WriteLine(gate.Message);
+            return null;
+        }
 
-        var gateLabel = MultiProjectSummary.FormatGateOutcome(gate);
-        return (new ProjectWorkResult(name, projectRoot, result, summary, resolved, gateLabel, duplicationPercent), null);
+        var gateLabel = gate.Outcome == GateOutcome.Fail ? "fail" : "pass";
+        return new ProjectWorkResult(
+            name, projectRoot, result, summary, options.EffectiveAnalysisConfig, gateLabel, duplicationPercent);
     }
 
-    static void WriteOutput(ProjectWorkResult work, BadgeSetup setup, string? outputDir, int matchCount)
+    static void WriteOutput(
+        ShieldsBadge badge, string name, BadgeSetup setup, string? outputDir, int matchCount)
     {
-        var badge = BadgeFormatter.Build(setup.Metric, work.Summary, work.DuplicationPercent);
         var content = setup.Format == BadgeFormat.Svg
             ? BadgeSvgRenderer.Render(badge)
             : BadgeFormatter.Serialize(badge);
@@ -136,7 +111,7 @@ internal static class MultiProjectBadgeRunner
 
         var extension = setup.Format == BadgeFormat.Svg ? ".svg" : ".json";
         MultiProjectRunnerSupport.WriteProjectOutput(
-            outputDir, $"{work.Name}-{setup.MetricSlug}", extension, content);
+            outputDir, $"{name}-{setup.Metric.ToString().ToLowerInvariant()}", extension, content);
     }
 
     static int TryParseSetup(string[] args, IReadOnlyDictionary<string, string> opts, out BadgeSetup setup)
@@ -150,7 +125,6 @@ internal static class MultiProjectBadgeRunner
 
         var metricStr = opts.GetValueOrDefault("--metric");
         var formatStr = opts.GetValueOrDefault("--format");
-        var levelStr = opts.GetValueOrDefault("--level");
 
         if (!BadgeFormatter.TryParseMetric(metricStr, out var metric))
         {
@@ -164,16 +138,8 @@ internal static class MultiProjectBadgeRunner
             return MultiProjectRunnerSupport.ExitUsageError;
         }
 
-        AnalysisLevel? requestedLevel = null;
-        if (levelStr is not null)
-        {
-            if (!AnalysisLevelOption.TryParse(levelStr, out var lvl))
-            {
-                Console.Error.WriteLine($"Unknown level: '{levelStr}'. Valid levels: syntax, core, full, complete");
-                return MultiProjectRunnerSupport.ExitUsageError;
-            }
-            requestedLevel = lvl;
-        }
+        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
+            return MultiProjectRunnerSupport.ExitUsageError;
 
         var optionCheck = BadgeGate.ValidateOptions(
             metric, opts.GetValueOrDefault("--fail-under"), opts.GetValueOrDefault("--fail-over"));
@@ -187,8 +153,7 @@ internal static class MultiProjectBadgeRunner
             opts.GetValueOrDefault("--fail-under"),
             opts.GetValueOrDefault("--fail-over"),
             opts.GetValueOrDefault("--baseline"),
-            opts.ContainsKey("--codehealth-v1"),
-            MultiProjectRunnerSupport.MetricSlug(metric));
+            opts.ContainsKey("--codehealth-v1"));
         return 0;
     }
 }

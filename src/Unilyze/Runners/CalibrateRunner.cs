@@ -61,12 +61,6 @@ internal static class CalibrateRunner
                 snapshots.Add((Path.GetFileName(file), result));
             }
 
-            if (snapshots.Count < 2)
-            {
-                Console.Error.WriteLine("At least two valid analysis snapshots are required.");
-                return 1;
-            }
-
             var calibrated = ThresholdCalibrator.Calibrate(snapshots);
             var calibratedJson = JsonSerializer.Serialize(calibrated, CalibrateJsonContext.Default.CalibrateResult);
 

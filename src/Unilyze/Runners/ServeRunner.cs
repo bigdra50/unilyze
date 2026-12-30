@@ -1,5 +1,4 @@
 using Unilyze.Cli;
-using Unilyze.Discovery;
 using Unilyze.Pipeline;
 using Unilyze.Serve;
 
@@ -18,17 +17,8 @@ internal static class ServeRunner
 
         var opts = ProgramHelpers.ParseOptions(args);
 
-        AnalysisLevel? requestedLevel = null;
-        var levelStr = opts.GetValueOrDefault("--level");
-        if (levelStr != null)
-        {
-            if (!AnalysisLevelOption.TryParse(levelStr, out var lvl))
-            {
-                Console.Error.WriteLine($"Unknown level: '{levelStr}'. Valid levels: syntax, core, full, complete");
-                return 1;
-            }
-            requestedLevel = lvl;
-        }
+        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
+            return 1;
 
         int? port = null;
         var portStr = opts.GetValueOrDefault("--port");

@@ -28,6 +28,23 @@ internal static class AnalysisLevelOption
         }
     }
 
+    /// <summary>Parses an optional --level value; an unknown one is reported to stderr.</summary>
+    public static bool TryParseRequested(string? value, out AnalysisLevel? requestedLevel)
+    {
+        requestedLevel = null;
+        if (value is null)
+            return true;
+
+        if (!TryParse(value, out var level))
+        {
+            Console.Error.WriteLine($"Unknown level: '{value}'. Valid levels: syntax, core, full, complete");
+            return false;
+        }
+
+        requestedLevel = level;
+        return true;
+    }
+
     // External JSON/badge/statusline vocabulary (issue 16/72/84): keep legacy names stable.
     // Non-Unity projects must not be labeled Engine-flavored levels (issue 72/84).
     public static string ToExternalName(AnalysisLevel level, string? projectKind = null)

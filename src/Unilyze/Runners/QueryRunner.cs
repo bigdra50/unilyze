@@ -68,12 +68,7 @@ internal static class QueryRunner
             PrintSummary(queryResult, typeName != null ? "type" : "worst", worstCount);
             return ProgramHelpers.WriteOutput(content, output);
         }
-        catch (ArgumentException ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -91,9 +86,7 @@ internal static class QueryRunner
 
         if (input != null)
         {
-            var json = File.ReadAllText(input);
-            result = JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)
-                     ?? throw new InvalidOperationException($"Failed to parse: {input}");
+            result = AnalysisResult.Load(input);
             projectRoot = Directory.Exists(result.ProjectPath)
                 ? ProgramHelpers.ResolveProjectRoot(result.ProjectPath)
                 : result.ProjectPath;
@@ -102,18 +95,9 @@ internal static class QueryRunner
         {
             projectRoot = ProgramHelpers.ResolveProjectRoot(path);
             var config = UnilyzeConfig.LoadMerged(projectRoot, excludeDirs);
-            var referenceSettings = ReferenceAnalysisSettings.LoadMerged(projectRoot);
-            var resolved = config.ResolveAnalysisConfig();
+            var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
             result = AnalysisPipeline.Build(
-                path, null, null, config.ExcludeDirs,
-                excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-                applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-                includeApiSurface: includeApiSurface,
-                analysisConfig: resolved,
-                maxParallelism: config.MaxParallelism,
-                resolveNuget: referenceSettings.ResolveNuget,
-                includeGenerated: referenceSettings.IncludeGenerated,
-                targetFramework: referenceSettings.TargetFramework);
+                AnalysisBuildOptions.FromConfig(path, config, references) with { IncludeApiSurface = includeApiSurface });
         }
 
         if (Directory.Exists(projectRoot))

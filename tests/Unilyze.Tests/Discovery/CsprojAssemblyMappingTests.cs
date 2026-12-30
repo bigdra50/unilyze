@@ -159,7 +159,7 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
 
         WriteFile("LooseType.cs", "namespace Root; public class LooseType { }");
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
 
         Assert.Equal(8, result.Assemblies.Count);
         Assert.Contains(result.Assemblies, a => a.Name == "AppA" && a.References.Contains("AppB"));
@@ -194,11 +194,11 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
         WriteCsproj("Other", "Other");
         WriteFile("Other/OtherType.cs", "namespace Other; public class OtherType { }");
 
-        var filtered = AnalysisPipeline.Build(_tempDir, prefix: "Prefix.", assemblyFilter: null);
+        var filtered = AnalysisPipeline.Build(new(_tempDir, Prefix: "Prefix."));
         Assert.Equal(2, filtered.Assemblies.Count);
         Assert.All(filtered.Assemblies, a => Assert.StartsWith("Prefix.", a.Name));
 
-        var single = AnalysisPipeline.Build(_tempDir, prefix: null, assemblyFilter: "Other");
+        var single = AnalysisPipeline.Build(new(_tempDir, AssemblyFilter: "Other"));
         Assert.Single(single.Assemblies);
         Assert.Equal("Other", single.Assemblies[0].Name);
     }
@@ -259,7 +259,7 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
         WriteUnityStyleCsproj("unity", "Assembly-CSharp-Editor", @"Assets\Editor\Tool.cs");
         WriteUnityStyleCsproj("unity", "Example.Pkg", @"Library\PackageCache\com.example.pkg\Runtime\PkgType.cs");
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
 
         Assert.Equal(["Assembly-CSharp", "Assembly-CSharp-Editor"], result.Assemblies.Select(a => a.Name).OrderBy(n => n));
         Assert.Equal(["Player", "Tool"], result.Types.Select(t => t.Name).OrderBy(n => n));
@@ -276,7 +276,7 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
         for (var i = 1; i <= 20; i++)
             WriteCsproj("unity", $"Assembly{i}");
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
 
         Assert.Equal("Assembly1", Assert.Single(result.Assemblies).Name);
         Assert.Equal("Player", Assert.Single(result.Types).Name);
@@ -292,8 +292,8 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
         WriteUnityStyleCsproj("unity", "Example.Pkg", @"Library\PackageCache\com.example.pkg\Runtime\PkgType.cs");
         WriteFile("docs/Sample.cs", "namespace Docs; public class NotPartOfTheProject { }");
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
-        var direct = AnalysisPipeline.Build(UnityPath(), null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
+        var direct = AnalysisPipeline.Build(new(UnityPath()));
 
         Assert.Equal("unity", result.ProjectKind);
         Assert.Equal("Player", Assert.Single(result.Types).Name);

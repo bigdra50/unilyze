@@ -200,26 +200,10 @@ internal sealed class McpToolHandlers
 
         var projectPath = args.GetString("path") ?? after.ProjectPath;
         using var session = GitWorktreeSession.Create(projectPath, baseRef);
-        var baseProjectPath = ResolveBaseProjectPath(session, projectPath);
+        var baseProjectPath = session.ResolveProjectPath(projectPath);
         var projectRoot = ProgramHelpers.ResolveProjectRoot(baseProjectPath);
         var config = UnilyzeConfig.LoadMerged(projectRoot, []);
-        return AnalysisPipeline.Build(
-            baseProjectPath,
-            null,
-            null,
-            config.ExcludeDirs,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            analysisConfig: config.ResolveAnalysisConfig(),
-            maxParallelism: config.MaxParallelism);
-    }
-
-    static string ResolveBaseProjectPath(GitWorktreeSession session, string projectPath)
-    {
-        var relative = GitWorktreeSession.GetRepoRelativePath(projectPath);
-        return string.IsNullOrEmpty(relative)
-            ? session.WorktreePath
-            : Path.GetFullPath(Path.Combine(session.WorktreePath, relative));
+        return AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(baseProjectPath, config));
     }
 
     static string FormatHotspots(HotspotResult hotspot)

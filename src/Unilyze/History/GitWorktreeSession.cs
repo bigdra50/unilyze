@@ -58,6 +58,10 @@ internal sealed class GitWorktreeSession : IDisposable
         return new GitWorktreeSession(repoRoot, Path.GetFullPath(worktreePath));
     }
 
+    /// <summary>Where <paramref name="projectPath"/> of the repository is in this worktree.</summary>
+    public string ResolveProjectPath(string projectPath) =>
+        Path.GetFullPath(Path.Combine(WorktreePath, GetRepoRelativePath(projectPath)));
+
     public void Dispose()
     {
         if (_disposed)

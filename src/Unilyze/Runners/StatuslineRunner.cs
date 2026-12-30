@@ -5,7 +5,6 @@ using Unilyze.Config;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
 using System.Diagnostics;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -27,10 +26,7 @@ internal static class StatuslineRunner
         string Path,
         int RefreshSeconds,
         string? BaselinePath,
-        AnalysisLevel? RequestedLevel)
-    {
-        public ConsoleAnalysisLogSink CreateLogSink() => new(quiet: Quiet);
-    }
+        AnalysisLevel? RequestedLevel);
 
     sealed record StatuslineCachePaths(string TxtPath, string LockPath);
 
@@ -84,7 +80,7 @@ internal static class StatuslineRunner
             return false;
         }
 
-        if (!TryParseRequestedLevel(opts.GetValueOrDefault("--level"), out var requestedLevel))
+        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
         {
             request = null!;
             return false;
@@ -114,7 +110,7 @@ internal static class StatuslineRunner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException)
         {
             if (verbose)
-                PrintVerboseException(ex);
+                Console.Error.WriteLine(ex);
             fullPath = null!;
             return false;
         }
@@ -195,26 +191,23 @@ internal static class StatuslineRunner
             return 0;
         }
 
-        var log = request.CreateLogSink();
         try
         {
-            var built = BuildAnalysisResult(fullPath, request, log);
+            var built = BuildAnalysisResult(fullPath, request);
             if (built is null)
                 return 1;
 
-            var formatted = FormatStatusline(
-                built.Value.Result,
-                built.Value.ExcludeBaselined,
-                request.UseCodeHealthV1,
-                request.ShowMi);
+            var summary = StatuslineFormatter.ComputeSummary(
+                built.Value.Result, built.Value.ExcludeBaselined, request.UseCodeHealthV1);
+            var formatted = StatuslineFormatter.Format(summary, request.ShowMi);
             AtomicWriteCache(paths.TxtPath, formatted);
             TryWriteStdout(formatted);
             return 0;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException or JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
         {
             if (request.Verbose)
-                PrintVerboseException(ex);
+                Console.Error.WriteLine(ex);
             return 1;
         }
         finally
@@ -237,8 +230,7 @@ internal static class StatuslineRunner
     // the rename atomic (same volume).
     static void AtomicWriteCache(string cacheTxtPath, string content)
     {
-        var dir = Path.GetDirectoryName(cacheTxtPath) ?? Path.GetTempPath();
-        var tmp = Path.Combine(dir, $"{Path.GetFileName(cacheTxtPath)}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
+        var tmp = $"{cacheTxtPath}.{Guid.NewGuid():N}.tmp";
         File.WriteAllText(tmp, content);
         try
         {
@@ -262,29 +254,6 @@ internal static class StatuslineRunner
             // Detached background child: the parent's pipe is already gone. The cache is
             // written regardless, so a broken stdout is harmless.
         }
-    }
-
-    static bool TryParseRequestedLevel(string? levelStr, out AnalysisLevel? requestedLevel)
-    {
-        requestedLevel = null;
-        if (levelStr == null)
-            return true;
-
-        if (!AnalysisLevelOption.TryParse(levelStr, out var lvl))
-        {
-            Console.Error.WriteLine($"Unknown level: '{levelStr}'. Valid levels: syntax, core, full, complete");
-            return false;
-        }
-
-        requestedLevel = lvl;
-        return true;
-    }
-
-    static void PrintVerboseException(Exception ex)
-    {
-        Console.Error.WriteLine($"{ex.GetType().Name}: {ex.Message}");
-        if (ex.StackTrace is not null)
-            Console.Error.WriteLine(ex.StackTrace);
     }
 
     static void TrySpawnBackgroundRefresh(string fullPath, StatuslineRequest request, StatuslineCachePaths paths)
@@ -326,7 +295,7 @@ internal static class StatuslineRunner
         if (request.RequestedLevel is { } level)
         {
             childArgs.Add("--level");
-            childArgs.Add(LevelToCliToken(level));
+            childArgs.Add(level.ToString().ToLowerInvariant());
         }
 
         if (request.BaselinePath is not null)
@@ -388,63 +357,27 @@ internal static class StatuslineRunner
         if (!string.IsNullOrEmpty(processPath) && !IsDotnetHost(processPath))
             return (processPath, args);
 
-        return ResolveDotnetSelfInvocation(processPath, args);
-    }
-
-    static (string Host, IReadOnlyList<string> Args) ResolveDotnetSelfInvocation(
-        string? processPath,
-        IReadOnlyList<string> args)
-    {
-        // Single-file binaries never reach this method: ResolveSelfInvocation returns
-        // Environment.ProcessPath directly for non-dotnet hosts, and Location is only
-        // consulted when running under the dotnet host where it is populated.
+        // Single-file binaries never reach this point, so Location is populated.
         #pragma warning disable IL3000
-        var entryAssembly = Assembly.GetEntryAssembly()?.Location;
-        if (string.IsNullOrEmpty(entryAssembly))
-            entryAssembly = typeof(StatuslineRunner).Assembly.Location;
+        return ("dotnet", [typeof(StatuslineRunner).Assembly.Location, .. args]);
         #pragma warning restore IL3000
-
-        var dotnetHost = string.IsNullOrEmpty(processPath) || IsDotnetHost(processPath)
-            ? "dotnet"
-            : processPath;
-
-        var dotnetArgs = new List<string> { entryAssembly };
-        dotnetArgs.AddRange(args);
-        return (dotnetHost, dotnetArgs);
     }
 
     static bool IsDotnetHost(string path) =>
         Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
 
-    static string LevelToCliToken(AnalysisLevel level) =>
-        level switch
-        {
-            AnalysisLevel.Syntax => "syntax",
-            AnalysisLevel.Core => "core",
-            AnalysisLevel.Full => "full",
-            AnalysisLevel.Complete => "complete",
-            _ => "complete",
-        };
-
     static (AnalysisResult Result, bool ExcludeBaselined)? BuildAnalysisResult(
         string fullPath,
-        StatuslineRequest request,
-        ConsoleAnalysisLogSink log)
+        StatuslineRequest request)
     {
         var config = UnilyzeConfig.LoadMerged(fullPath);
-        var referenceSettings = ReferenceAnalysisSettings.LoadMerged(fullPath);
-        var resolved = config.ResolveAnalysisConfig();
-        var result = AnalysisPipeline.Build(
-            fullPath, null, null, config.ExcludeDirs, request.RequestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            logSink: log,
-            analysisConfig: resolved,
-            maxParallelism: config.MaxParallelism,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework,
-            incremental: request.Incremental);
+        var references = ReferenceAnalysisSettings.LoadMerged(fullPath);
+        var result = AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(fullPath, config, references) with
+        {
+            RequestedLevel = request.RequestedLevel,
+            LogSink = new ConsoleAnalysisLogSink(request.Quiet),
+            Incremental = request.Incremental,
+        });
 
         var effectiveBaseline = request.BaselinePath ?? config.Baseline;
         var baselineError = ProgramHelpers.TryApplyBaseline(result, fullPath, effectiveBaseline, out result);
@@ -454,16 +387,6 @@ internal static class StatuslineRunner
         var triagePath = TriageApplication.ResolvePath(new Dictionary<string, string>(), config, fullPath);
         var triageError = TriageApplication.TryApply(result, triagePath, out result);
         return triageError is 1 ? null : (result, effectiveBaseline is not null);
-    }
-
-    static string FormatStatusline(
-        AnalysisResult result,
-        bool excludeBaselined,
-        bool useCodeHealthV1,
-        bool showMi)
-    {
-        var summary = StatuslineFormatter.ComputeSummary(result, excludeBaselined, useCodeHealthV1);
-        return StatuslineFormatter.Format(summary, showMi);
     }
 
     static string ComputePathHash(string path)
@@ -478,99 +401,69 @@ internal static class StatuslineRunner
     {
         var tempDir = Path.GetTempPath();
         return $$"""
-            {{BuildUsageHeader()}}
+            unilyze statusline - Output compact code health for status line display
 
-            {{BuildUsageOptionsSection()}}
+            Never blocks: it prints the cached line immediately (nothing on a cold cache)
+            and refreshes a stale or missing cache in a detached background process.
 
-            {{BuildUsageProgressSection()}}
+            Usage:
+              unilyze statusline                         Current directory (non-blocking)
+              unilyze statusline -p <path>               Specified project (non-blocking)
+              unilyze statusline -p <path> --refresh 30  Custom cache interval (seconds)
 
-            {{BuildUsageOutputSection()}}
+            Options:
+              -p, --path     Project root (default: .)
+              --refresh      Cache refresh interval in seconds (default: 60)
+              --level        Pin analysis level: syntax, core, full, complete
+              --baseline     Suppress known smells from a baseline file in smell counts
+              --incremental  Reuse syntax-level parse cache in <project>/.unilyze/cache/ (requires --level syntax)
+              --codehealth-v1
+                             Display legacy CodeHealth v1 during the one-release migration window
+              --show-mi      Append the reference Maintainability Index metric to the output
+              --verbose      Print diagnostics (swallowed exceptions, stale-cache notes) to stderr
+              --quiet        Suppress info lines on stderr (warnings still shown)
+              --background-refresh
+                             Accepted for compatibility; non-blocking refresh is now the default
+              -h, --help     Show this help
 
-            {{BuildUsageColorSection()}}
+            Progress:
+              Per-phase progress is shown on stderr when stderr is a TTY.
 
-            {{BuildUsageCacheSection(tempDir)}}
+            Output format: CH:9.4/3.2 W:9.1 T:7.8 87smells 🔴5 📦12 ♻3 [core]
+              CH:<avg>/<min> = Code Health average and minimum (1.0-10.0), always shown
+              <n>smells      = Warning code smells count, always shown
+              🔴<n>          = Critical code smells count (hidden if 0)
+              📦<n>          = Boxing allocation count (hidden if 0)
+              ♻<n>           = Cyclic dependency count (hidden if 0)
+              [level]        = Analysis level marker, shown only below Complete
+                               ([syntax] / [core] / [full])
+
+            With --show-mi:
+              MI:<n>         = Average Maintainability Index (integer reference metric)
+
+            Color coding:
+              Code Health (avg and min): green (>=8.0), yellow (>=5.0), red (<5.0)
+              Warnings (smells): yellow
+              Criticals: red
+              Boxing: cyan
+              Cyclic dependencies: red
+              Level marker: yellow
+
+            With --show-mi:
+              Maintainability Index: green (>=80), yellow (>=60), red (<60)
+
+            Cache:
+              Formatted statusline output is cached in {{tempDir}}unilyze-sl-{hash}.txt
+              Use --refresh to control cache lifetime (default: 60 seconds)
+              A missing cache prints nothing (one empty status line render) and exits
+              immediately while analysis runs in the background; the next render shows it
+              A refresh lock ({{tempDir}}unilyze-sl-{hash}.lock) records the refreshing process;
+              no second refresh starts while that process is alive, and a lock left behind by
+              a process that died is reclaimed on the next render
+              Syntax-level parse cache (--incremental with --level syntax) is stored in
+              <project>/.unilyze/cache/syntax/v1/ (auto-created; .gitignore contains *)
             """;
     }
-
-    static string BuildUsageHeader() =>
-        """
-        unilyze statusline - Output compact code health for status line display
-
-        Never blocks: it prints the cached line immediately (nothing on a cold cache)
-        and refreshes a stale or missing cache in a detached background process.
-
-        Usage:
-          unilyze statusline                         Current directory (non-blocking)
-          unilyze statusline -p <path>               Specified project (non-blocking)
-          unilyze statusline -p <path> --refresh 30  Custom cache interval (seconds)
-        """;
-
-    static string BuildUsageOptionsSection() =>
-        """
-        Options:
-          -p, --path     Project root (default: .)
-          --refresh      Cache refresh interval in seconds (default: 60)
-          --level        Pin analysis level: syntax, core, full, complete
-          --baseline     Suppress known smells from a baseline file in smell counts
-          --incremental  Reuse syntax-level parse cache in <project>/.unilyze/cache/ (requires --level syntax)
-          --codehealth-v1
-                         Display legacy CodeHealth v1 during the one-release migration window
-          --show-mi      Append the reference Maintainability Index metric to the output
-          --verbose      Print diagnostics (swallowed exceptions, stale-cache notes) to stderr
-          --quiet        Suppress info lines on stderr (warnings still shown)
-          --background-refresh
-                         Accepted for compatibility; non-blocking refresh is now the default
-          -h, --help     Show this help
-        """;
-
-    static string BuildUsageProgressSection() =>
-        """
-        Progress:
-          Per-phase progress is shown on stderr when stderr is a TTY.
-        """;
-
-    static string BuildUsageOutputSection() =>
-        """
-        Output format: CH:9.4/3.2 W:9.1 T:7.8 87smells 🔴5 📦12 ♻3 [core]
-          CH:<avg>/<min> = Code Health average and minimum (1.0-10.0), always shown
-          <n>smells      = Warning code smells count, always shown
-          🔴<n>          = Critical code smells count (hidden if 0)
-          📦<n>          = Boxing allocation count (hidden if 0)
-          ♻<n>           = Cyclic dependency count (hidden if 0)
-          [level]        = Analysis level marker, shown only below Complete
-                           ([syntax] / [core] / [full])
-
-        With --show-mi:
-          MI:<n>         = Average Maintainability Index (integer reference metric)
-        """;
-
-    static string BuildUsageColorSection() =>
-        """
-        Color coding:
-          Code Health (avg and min): green (>=8.0), yellow (>=5.0), red (<5.0)
-          Warnings (smells): yellow
-          Criticals: red
-          Boxing: cyan
-          Cyclic dependencies: red
-          Level marker: yellow
-
-        With --show-mi:
-          Maintainability Index: green (>=80), yellow (>=60), red (<60)
-        """;
-
-    static string BuildUsageCacheSection(string tempDir) =>
-        $$"""
-        Cache:
-          Formatted statusline output is cached in {{tempDir}}unilyze-sl-{hash}.txt
-          Use --refresh to control cache lifetime (default: 60 seconds)
-          A missing cache prints nothing (one empty status line render) and exits
-          immediately while analysis runs in the background; the next render shows it
-          A refresh lock ({{tempDir}}unilyze-sl-{hash}.lock) records the refreshing process;
-          no second refresh starts while that process is alive, and a lock left behind by
-          a process that died is reclaimed on the next render
-          Syntax-level parse cache (--incremental with --level syntax) is stored in
-          <project>/.unilyze/cache/syntax/v1/ (auto-created; .gitignore contains *)
-        """;
 
     static int PrintUsage()
     {

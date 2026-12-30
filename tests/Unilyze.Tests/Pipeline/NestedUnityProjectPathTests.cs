@@ -26,7 +26,7 @@ public sealed class NestedUnityProjectPathTests : TempDirectoryTest
     [InlineData("unity/")]
     public void Build_RelativePathToTheProjectItself_KeepsFilePathsRelativeAsGiven(string path)
     {
-        var result = AnalysisPipeline.Build(path, null, null);
+        var result = AnalysisPipeline.Build(new(path));
 
         Assert.Equal("unity", result.ProjectKind);
         Assert.Equal(Path.GetFullPath(path), result.ProjectPath);
@@ -39,7 +39,7 @@ public sealed class NestedUnityProjectPathTests : TempDirectoryTest
     [Fact]
     public void Build_CurrentDirectoryAboveOneUnityProject_ResolvesIntoIt()
     {
-        var result = AnalysisPipeline.Build(".", null, null);
+        var result = AnalysisPipeline.Build(new("."));
 
         Assert.Equal("unity", result.ProjectKind);
         Assert.Equal(Path.GetFullPath("unity"), result.ProjectPath);

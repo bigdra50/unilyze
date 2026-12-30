@@ -143,8 +143,7 @@ internal static class StatuslineRefreshLock
     {
         try
         {
-            var holder = ParseHolder(TryReadStamp(lockPath));
-            if (!IsAbandoned(holder, LastWriteTime(lockPath), DateTimeOffset.UtcNow, Probe))
+            if (IsHeldByLiveProcess(lockPath, out _))
                 return false;
 
             File.Delete(lockPath);
