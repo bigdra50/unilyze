@@ -38,7 +38,8 @@ internal static class ParamsArrayDetector
                 continue;
 
             var lastParam = parameters[^1];
-            if (!lastParam.IsParams)
+            // params of a span or another collection type does not allocate an array
+            if (!lastParam.IsParams || lastParam.Type is not IArrayTypeSymbol)
                 continue;
 
             var fixedParamCount = parameters.Length - 1;

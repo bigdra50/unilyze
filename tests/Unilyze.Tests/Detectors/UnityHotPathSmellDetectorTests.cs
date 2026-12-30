@@ -353,4 +353,21 @@ public class UnityHotPathSmellDetectorTests
         Assert.Single(smells);
         Assert.Equal("Update", smells[0].MethodName);
     }
+
+    [Theory]
+    [InlineData("\"a\" + n + \"b\" + n", 1)]
+    [InlineData("\"a\" + (n + \"b\") + n", 1)]
+    [InlineData("\"a\" + F(\"b\" + n)", 2)]
+    public void Detect_ConcatChain_ReportsOncePerConcatCall(string expression, int expected)
+    {
+        var smells = Filter(DetectSmells($$"""
+            class Player : UnityEngine.MonoBehaviour
+            {
+                static string F(string s) => s;
+                void Update() { int n = 1; var s = {{expression}}; }
+            }
+            """), CodeSmellKind.StringConcatenationInHotPath);
+
+        Assert.Equal(expected, smells.Count);
+    }
 }

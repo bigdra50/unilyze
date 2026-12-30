@@ -47,11 +47,20 @@ internal sealed class StringConcatenationInHotPathDetector : ISmellDetector
             return false;
         if (ShouldSkipBinaryAdd(binary, ctx.Scan.Model))
             return true;
-        if (!ctx.ReportedNodes.Add(binary))
+        if (!ctx.ReportedNodes.Add(binary) || IsPartOfReportedConcat(binary, ctx.ReportedNodes))
             return true;
 
         ReportStringConcat(ctx.Scan, binary, "String concatenation");
         return true;
+    }
+
+    // The compiler turns a chain of + into a single string.Concat call
+    static bool IsPartOfReportedConcat(BinaryExpressionSyntax binary, HashSet<SyntaxNode> reportedNodes)
+    {
+        var parent = binary.Parent;
+        while (parent is ParenthesizedExpressionSyntax)
+            parent = parent.Parent;
+        return parent is BinaryExpressionSyntax && reportedNodes.Contains(parent);
     }
 
     static bool ShouldSkipBinaryAdd(BinaryExpressionSyntax binary, SemanticModel? model) =>

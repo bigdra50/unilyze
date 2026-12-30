@@ -155,4 +155,16 @@ public class ParamsArrayDetectorTests
         Assert.Equal("Foo.Local", results[0].MethodName);
         Assert.Equal(2, results[0].ArgCount);
     }
+
+    [Fact]
+    public void ParamsSpan_DoesNotAllocateArray_NotDetected()
+    {
+        var results = Detect("""
+            class C {
+                static void P(params System.ReadOnlySpan<int> a) { }
+                void Foo() { P(1, 2); }
+            }
+            """);
+        Assert.Empty(results);
+    }
 }
