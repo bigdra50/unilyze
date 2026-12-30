@@ -129,8 +129,12 @@ internal static class VContainerRegistrationResolver
         // Fall back to argument expression type name
         if (invocation.ArgumentList.Arguments.Count > 0)
         {
-            var argExpr = invocation.ArgumentList.Arguments[0].Expression.ToString();
-            return argExpr;
+            return invocation.ArgumentList.Arguments[0].Expression switch
+            {
+                ObjectCreationExpressionSyntax creation => creation.Type.ToString(),
+                CastExpressionSyntax cast => cast.Type.ToString(),
+                var expression => expression.ToString()
+            };
         }
 
         return "Unknown";
