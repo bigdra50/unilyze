@@ -10,23 +10,14 @@ public sealed class ThresholdCalibratorTests
         var typeMetrics = types.Select((t, i) =>
         {
             var methods = t.Methods;
-            var maxNest = methods.Count > 0 ? methods.Max(m => m.Nest) : 0;
-            var avgCog = methods.Count > 0 ? methods.Average(m => (double)m.Cog) : 0;
-            var maxCog = methods.Count > 0 ? methods.Max(m => m.Cog) : 0;
-            var avgCyc = methods.Count > 0 ? methods.Average(m => (double)m.Cyc) : 0;
-            var maxCyc = methods.Count > 0 ? methods.Max(m => m.Cyc) : 0;
             return new TypeMetrics(
                 $"Type{i}",
                 "Ns",
                 "Asm",
                 t.TypeLoc,
                 t.MethodCount,
-                maxNest,
-                avgCog,
-                maxCog,
-                avgCyc,
-                maxCyc,
-                methods.Count(m => m.Params > 5),
+                // The calibrator reads the methods, not these type-level aggregates.
+                0, 0, 0, 0, 0, 0,
                 8.0,
                 methods.Select((m, j) => new MethodMetrics(
                     $"M{j}",

@@ -3,23 +3,13 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Unilyze.Tests.Pipeline;
 
-public sealed class SemanticEnricherFallbackTests : IDisposable
+public sealed class SemanticEnricherFallbackTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public SemanticEnricherFallbackTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-enricher-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
+    public override void Dispose()
     {
         SemanticEnricher.TestSimulateRoslynFailureInCohesion = null;
         SemanticEnricher.TestSimulateRoslynFailureInFeatureDetect = null;
-
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
+        base.Dispose();
     }
 
     [Fact]

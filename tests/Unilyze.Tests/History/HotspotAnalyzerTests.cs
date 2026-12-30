@@ -6,17 +6,13 @@ public class HotspotAnalyzerTests
 {
     static TypeMetrics MakeTypeMetrics(
         string typeName = "TestClass",
-        string ns = "TestNs",
-        string assembly = "TestAssembly",
         double codeHealth = 8.0,
-        double avgCogCC = 3.0,
-        int maxCogCC = 5,
         string? filePath = null)
     {
         return new TypeMetrics(
-            typeName, ns, assembly,
+            typeName, "TestNs", "TestAssembly",
             100, 5, 2,
-            avgCogCC, maxCogCC, 3.0, 5,
+            3.0, 5, 3.0, 5,
             0, codeHealth,
             [],
             FilePath: filePath);
@@ -29,8 +25,6 @@ public class HotspotAnalyzerTests
     }
 
     static HotspotAnalysisContext MakeContext(
-        string projectPath = "/project",
-        string since = "12.month",
         int topN = 20,
         string? halfLife = null)
     {
@@ -38,7 +32,7 @@ public class HotspotAnalyzerTests
         if (halfLife is not null && HalfLifeParser.TryParse(halfLife, out var parsed, out _))
             span = parsed;
 
-        return new HotspotAnalysisContext(projectPath, since, topN, true, 0, halfLife, span);
+        return new HotspotAnalysisContext("/project", "12.month", topN, true, 0, halfLife, span);
     }
 
     // --- ParseCommitLog ---

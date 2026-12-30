@@ -18,8 +18,7 @@ public sealed class ApiSurfaceExtractorTests
             public class DocTarget { }
             """;
 
-        var tree = Parse(source);
-        var typeDecl = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>().Single();
+        var typeDecl = RoslynTestHelper.GetType(source, "DocTarget");
         var (hasDoc, summary) = ApiSurfaceExtractor.ExtractDocSummary(typeDecl);
 
         Assert.True(hasDoc);
@@ -36,8 +35,7 @@ public sealed class ApiSurfaceExtractorTests
             public class InheritDocTarget { }
             """;
 
-        var tree = Parse(source);
-        var typeDecl = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>().Single();
+        var typeDecl = RoslynTestHelper.GetType(source, "InheritDocTarget");
         var (hasDoc, summary) = ApiSurfaceExtractor.ExtractDocSummary(typeDecl);
 
         Assert.True(hasDoc);
@@ -56,8 +54,7 @@ public sealed class ApiSurfaceExtractorTests
             }
             """;
 
-        var tree = Parse(source);
-        var typeDecl = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>().Single();
+        var typeDecl = RoslynTestHelper.GetType(source, "PlainTarget");
         var (hasDoc, summary) = ApiSurfaceExtractor.ExtractDocSummary(typeDecl);
 
         Assert.False(hasDoc);
@@ -111,8 +108,7 @@ public sealed class ApiSurfaceExtractorTests
             public class LongDoc { }
             """;
 
-        var tree = Parse(source);
-        var typeDecl = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>().Single();
+        var typeDecl = RoslynTestHelper.GetType(source, "LongDoc");
         var (_, summary) = ApiSurfaceExtractor.ExtractDocSummary(typeDecl);
 
         Assert.NotNull(summary);

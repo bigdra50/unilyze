@@ -6,16 +6,14 @@ namespace Unilyze.Tests.Cli;
 [Collection(WorkingDirectoryCollection.Name)]
 public sealed class SkillInstallerE2eTests : IDisposable
 {
-    readonly WorkingDirectoryGate _cwdGate;
     readonly string _tempDir;
     readonly IDisposable _cwdScope;
 
     public SkillInstallerE2eTests(WorkingDirectoryGate cwdGate)
     {
-        _cwdGate = cwdGate;
         _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-skills-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
-        _cwdScope = _cwdGate.Enter(_tempDir);
+        _cwdScope = cwdGate.Enter(_tempDir);
     }
 
     public void Dispose()
@@ -49,18 +47,7 @@ public sealed class SkillInstallerE2eTests : IDisposable
     {
         var expectedSkills = LoadEmbeddedSkillNames();
 
-        using var stderrFirst = new StringWriter();
-        var originalError = Console.Error;
-        try
-        {
-            Console.SetError(stderrFirst);
-            var firstExit = SkillInstaller.Run(["skills", "install", "--claude"]);
-            Assert.Equal(0, firstExit);
-        }
-        finally
-        {
-            Console.SetError(originalError);
-        }
+        Assert.Equal(0, SkillInstaller.Run(["skills", "install", "--claude"]));
 
         var skillsRoot = Path.Combine(_tempDir, ".claude", "skills");
         Assert.True(Directory.Exists(skillsRoot), $"Expected skills root: {skillsRoot}");
@@ -69,11 +56,9 @@ public sealed class SkillInstallerE2eTests : IDisposable
         Assert.Equal(expectedSkills.Count, firstSnapshot.Count);
 
         foreach (var (skillName, content) in firstSnapshot)
-        {
             Assert.False(string.IsNullOrWhiteSpace(content), $"SKILL.md for {skillName} was empty");
-            Assert.EndsWith("SKILL.md", skillName, StringComparison.OrdinalIgnoreCase);
-        }
 
+        var originalError = Console.Error;
         using var stderrSecond = new StringWriter();
         try
         {

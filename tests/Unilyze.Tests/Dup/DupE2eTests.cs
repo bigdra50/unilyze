@@ -2,24 +2,11 @@ using System.Text.Json;
 
 namespace Unilyze.Tests.Dup;
 
-public sealed class DupE2eTests : IDisposable
+public sealed class DupE2eTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
     public DupE2eTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-dup-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
         WriteCloneFixture(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
     }
 
     static void WriteCloneFixture(string root)
@@ -45,7 +32,7 @@ public sealed class DupE2eTests : IDisposable
     }
 
     static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-        => CliE2eTestsHelper.Run(args);
+        => IncrementalCliHelper.Run(args);
 
     [Fact]
     public void DupJson_DetectsCrossFileClone()

@@ -6,7 +6,7 @@ namespace Unilyze.Tests.Detectors;
 
 public class EcsSmellDetectorTests
 {
-    const string EcsStub = """
+    internal const string EcsStub = """
         namespace Unity.Entities
         {
             public interface ISystem

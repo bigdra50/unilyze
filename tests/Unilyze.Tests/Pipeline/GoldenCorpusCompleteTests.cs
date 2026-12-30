@@ -30,7 +30,7 @@ public sealed class GoldenCorpusCompleteTests
                 $"{Path.DirectorySeparatorChar}Library{Path.DirectorySeparatorChar}ScriptAssemblies{Path.DirectorySeparatorChar}",
                 StringComparison.Ordinal));
 
-        var (exitCode, stdout, stderr) = GoldenCorpusTestSupport.Run(
+        var (exitCode, stdout, stderr) = IncrementalCliHelper.Run(
             "-p",
             GoldenCorpusTestSupport.FixtureRoot,
             "--level",

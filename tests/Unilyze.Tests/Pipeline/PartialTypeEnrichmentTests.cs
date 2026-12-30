@@ -2,21 +2,14 @@ using System.Text.Json.Nodes;
 
 namespace Unilyze.Tests.Pipeline;
 
-public sealed class PartialTypeEnrichmentTests : IDisposable
+public sealed class PartialTypeEnrichmentTests : TempDirectoryTest
 {
-    readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-partial-{Guid.NewGuid():N}");
-
     public PartialTypeEnrichmentTests()
     {
-        Directory.CreateDirectory(_tempDir);
         WriteFile("App.csproj", """
             <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>
             """);
     }
-
-    public void Dispose() => Directory.Delete(_tempDir, recursive: true);
-
-    void WriteFile(string name, string content) => File.WriteAllText(Path.Combine(_tempDir, name), content);
 
     AnalysisResult Analyze() => AnalysisPipeline.Build(_tempDir, null, null);
 

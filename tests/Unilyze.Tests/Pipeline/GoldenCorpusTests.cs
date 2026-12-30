@@ -9,7 +9,7 @@ public sealed class GoldenCorpusTests
     {
         EnsureCsprojWithCoreEngineReference();
 
-        var (exitCode, stdout, _) = GoldenCorpusTestSupport.Run(
+        var (exitCode, stdout, _) = IncrementalCliHelper.Run(
             "-p",
             GoldenCorpusTestSupport.FixtureRoot,
             "-f",
@@ -34,7 +34,7 @@ public sealed class GoldenCorpusTests
         }
 
         Assert.True(File.Exists(GoldenCorpusTestSupport.ExpectedPath),
-            $"Missing {GoldenCorpusTestSupport.ExpectedPath}. Regenerate with: UNILYZE_GOLDEN_UPDATE=1 dotnet test tests/Unilyze.Tests -f {GoldenCorpusTestSupport.CurrentTargetFramework} --filter GoldenCorpus");
+            $"Missing {GoldenCorpusTestSupport.ExpectedPath}. Regenerate with: UNILYZE_GOLDEN_UPDATE=1 dotnet test tests/Unilyze.Tests -f {IncrementalCliHelper.CurrentTargetFramework} --filter GoldenCorpus");
 
         var expected = File.ReadAllText(GoldenCorpusTestSupport.ExpectedPath);
         Assert.Equal(expected, actual);

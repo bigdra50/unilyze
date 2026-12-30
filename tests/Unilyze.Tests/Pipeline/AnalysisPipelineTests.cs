@@ -3,29 +3,8 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Unilyze.Tests.Pipeline;
 
-public sealed class AnalysisPipelineTests : IDisposable
+public sealed class AnalysisPipelineTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public AnalysisPipelineTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_AnalysisPipelineTests_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
-
     [Fact]
     public void ResolveTypeRelationships_UsesSemanticModelToKeepClassLikeIBuilderAsBaseType()
     {

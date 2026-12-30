@@ -1,73 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Xml.Linq;
+using static Unilyze.Tests.Helpers.IncrementalCliHelper;
 
 namespace Unilyze.Tests.Cli;
 
-public sealed class CliE2eTests : IDisposable
+public sealed class CliE2eTests : TempDirectoryTest
 {
-    private readonly string _tempDir;
-    private static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
-    private static readonly string DotnetHostPath = ResolveDotnetHostPath();
-    private static readonly string AppDllPath = ResolveAppDllPath();
-
-    public CliE2eTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        // git marks object files read-only; Windows refuses to recursively delete them.
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
-    }
-
-    private static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            // Reuse the SDK-selected host to avoid apphost/runtime lookup mismatches in CI and local dev.
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        return TestProcessRunner.Run(psi, 60_000);
-    }
-
-    private static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var tfm = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(tfm) || !tfm.StartsWith("net", StringComparison.Ordinal))
-            throw new InvalidOperationException($"Could not infer target framework from base directory: {AppContext.BaseDirectory}");
-        return tfm;
-    }
-
-    private static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    private static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
-
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-
-        return path;
-    }
-
     [Fact]
     public void Help_ExitsZero()
     {
@@ -209,13 +148,8 @@ public sealed class CliE2eTests : IDisposable
     {
         var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 1);
         var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 2);
-        var beforeJson = JsonSerializer.Serialize(before, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var afterJson = JsonSerializer.Serialize(after, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, beforeJson);
-        File.WriteAllText(afterFile, afterJson);
+        var beforeFile = WriteSnapshot("before.json", before);
+        var afterFile = WriteSnapshot("after.json", after);
 
         var (exitCode, _, stderr) = Run(["diff", beforeFile, afterFile, .. flags]);
         Assert.Equal(expectedExitCode, exitCode);
@@ -423,13 +357,8 @@ public sealed class CliE2eTests : IDisposable
     {
         var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "Complete");
         var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly");
-        var beforeJson = JsonSerializer.Serialize(before, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var afterJson = JsonSerializer.Serialize(after, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, beforeJson);
-        File.WriteAllText(afterFile, afterJson);
+        var beforeFile = WriteSnapshot("before.json", before);
+        var afterFile = WriteSnapshot("after.json", after);
 
         var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
         Assert.Equal(0, exitCode);
@@ -580,15 +509,8 @@ public sealed class CliE2eTests : IDisposable
     {
         var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly",
             MetricsVersion: AnalysisResult.CurrentMetricsVersion);
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, json);
-        File.WriteAllText(afterFile, json);
+        var beforeFile = WriteSnapshot("before.json", result);
+        var afterFile = WriteSnapshot("after.json", result);
 
         var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile);
         Assert.Equal(0, exitCode);
@@ -609,13 +531,10 @@ public sealed class CliE2eTests : IDisposable
             100, 5, 2, 3.0, 5, 3.0, 5, 0, 9.0, [], CodeSmells: []);
         var degradedAfter = degradedBefore with { CodeHealth = 6.0 };
 
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedBefore]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedAfter]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedBefore]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedAfter]));
 
         var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile, "--changed-only");
         Assert.Equal(0, exitCode);
@@ -632,10 +551,8 @@ public sealed class CliE2eTests : IDisposable
         var metrics = new TypeMetrics(
             "StableClass", "TestNs", "TestAssembly",
             50, 2, 1, 2.0, 3, 2.0, 3, 0, 9.0, [], CodeSmells: []);
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var snapshotFile = Path.Combine(_tempDir, "snapshot.json");
-        File.WriteAllText(snapshotFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [metrics]), jsonOpts));
+        var snapshotFile = WriteSnapshot("snapshot.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [metrics]));
 
         var (exitCode, stdout, _) = Run("diff", snapshotFile, snapshotFile, "--changed-only");
         Assert.Equal(0, exitCode);
@@ -659,13 +576,10 @@ public sealed class CliE2eTests : IDisposable
             100, 5, 2, 10.0, 15, 3.0, 5, 0, 6.0, [],
             CodeSmells: [warning]);
 
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]));
 
         var (exitCode, stdout, _) = Run("diff", beforeFile, afterFile, "-f", "markdown");
         Assert.Equal(0, exitCode);
@@ -690,13 +604,10 @@ public sealed class CliE2eTests : IDisposable
             MaxCognitiveComplexity = 15,
             Methods = [new MethodMetrics("Run", 15, 8, 4, 0, 80)],
         };
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]));
 
         var (exitCode, stdout, stderr) = Run(
             "diff", beforeFile, afterFile, "-f", "markdown", "--fail-on-delta-below", "0.5");
@@ -737,13 +648,10 @@ public sealed class CliE2eTests : IDisposable
             100, 5, 2, 3.0, 5, 3.0, 5, 0, 9.0, [], CodeSmells: []);
         var afterMetrics = beforeMetrics with { CodeHealth = 6.0 };
 
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]));
 
         var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile, "-f", "markdown", "--fail-on-regression");
         Assert.Equal(2, exitCode);
@@ -1261,10 +1169,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Trend_HappyPath_ExitsZero()
     {
-        var snapshot = JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        File.WriteAllText(Path.Combine(_tempDir, "snapshot.json"), snapshot);
+        WriteSnapshot("snapshot.json", new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []));
 
         var (exitCode, stdout, _) = Run("trend", _tempDir);
         Assert.Equal(0, exitCode);
@@ -1274,10 +1179,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Trend_HtmlOutput_WritesSelfContainedFile()
     {
-        var snapshot = JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        File.WriteAllText(Path.Combine(_tempDir, "snapshot.json"), snapshot);
+        WriteSnapshot("snapshot.json", new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []));
 
         var htmlPath = Path.Combine(_tempDir, "trend.html");
         var (exitCode, _, stderr) = Run("trend", _tempDir, "-o", htmlPath, "--no-open");
@@ -1293,10 +1195,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Trend_UnsupportedFormat_ExitsUsageError()
     {
-        var snapshot = JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        File.WriteAllText(Path.Combine(_tempDir, "snapshot.json"), snapshot);
+        WriteSnapshot("snapshot.json", new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []));
 
         var (exitCode, _, stderr) = Run("trend", _tempDir, "-f", "sarif");
         Assert.Equal(1, exitCode);
@@ -1386,11 +1285,7 @@ public sealed class CliE2eTests : IDisposable
             MetricsVersion: metricsVersion,
             ToolVersion: "test");
 
-        var json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        });
-        File.WriteAllText(Path.Combine(_tempDir, fileName), json);
+        WriteSnapshot(fileName, snapshot);
     }
 
     [Fact]
@@ -1446,7 +1341,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void JsonOutput_WithIncludeApiSurface_EmitsApiSurface()
     {
-        WriteDocCommentProject();
+        WriteSimpleProject();
         var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json", "--include-api-surface");
         Assert.Equal(0, exitCode);
 
@@ -1477,7 +1372,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Query_IncludeApiSurface_FromProject_IncludesApiSurfaceSection()
     {
-        WriteDocCommentProject();
+        WriteSimpleProject();
         var (exitCode, stdout, _) = Run("query", "--worst", "1", "-p", _tempDir, "--include-api-surface");
         Assert.Equal(0, exitCode);
         Assert.Contains("### API Surface", stdout);
@@ -1658,6 +1553,9 @@ public sealed class CliE2eTests : IDisposable
         return monoRoot;
     }
 
+    private string WriteSnapshot(string name, AnalysisResult result) => WriteFile(
+        name, JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+
     private void WriteSimpleProject()
     {
         var csFile = Path.Combine(_tempDir, "Sample.cs");
@@ -1665,21 +1563,6 @@ public sealed class CliE2eTests : IDisposable
             namespace Sample;
             public class Greeter
             {
-                public string Greet(string name) => $"Hello, {name}!";
-            }
-            """);
-    }
-
-    private void WriteDocCommentProject()
-    {
-        var csFile = Path.Combine(_tempDir, "Sample.cs");
-        File.WriteAllText(csFile, """
-            namespace Sample;
-
-            /// <summary>Greets callers.</summary>
-            public class Greeter
-            {
-                /// <summary>Says hello.</summary>
                 public string Greet(string name) => $"Hello, {name}!";
             }
             """);

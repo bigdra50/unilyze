@@ -1,28 +1,7 @@
 namespace Unilyze.Tests.Pipeline;
 
-public class TypeAnalyzerTests : IDisposable
+public class TypeAnalyzerTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public TypeAnalyzerTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_TypeAnalyzerTests_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
-
     // --- 1. Empty directory ---
 
     [Fact]

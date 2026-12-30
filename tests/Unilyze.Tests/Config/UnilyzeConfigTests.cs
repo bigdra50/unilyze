@@ -4,18 +4,8 @@ using System.Text.Json.Nodes;
 
 namespace Unilyze.Tests.Config;
 
-public sealed class UnilyzeConfigTests : IDisposable
+public sealed class UnilyzeConfigTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public UnilyzeConfigTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-config-test-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose() => Directory.Delete(_tempDir, true);
-
     string WriteTempFile(string relativePath, string content)
     {
         var fullPath = Path.Combine(_tempDir, relativePath);

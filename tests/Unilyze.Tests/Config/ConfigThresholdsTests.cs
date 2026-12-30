@@ -4,26 +4,22 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Unilyze.Tests.Config;
 
-public sealed class ConfigThresholdsTests : IDisposable
+public sealed class ConfigThresholdsTests : TempDirectoryTest
 {
-    readonly string _tempDir;
     readonly StringWriter _stderr;
     readonly TextWriter _originalStderr;
 
     public ConfigThresholdsTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-thresholds-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
         _stderr = new StringWriter();
         _originalStderr = Console.Error;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         Console.SetError(_originalStderr);
         _stderr.Dispose();
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
+        base.Dispose();
     }
 
     void CaptureStderr()
@@ -224,12 +220,5 @@ public sealed class ConfigThresholdsTests : IDisposable
         return SemanticEnricher.Enrich(
             typeMetrics, allTypes, analyzed.SyntaxTrees, compilationResult,
             disabledRuleKinds: disabledRuleKinds);
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
     }
 }

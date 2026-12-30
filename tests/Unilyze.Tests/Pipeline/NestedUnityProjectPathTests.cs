@@ -4,32 +4,21 @@ namespace Unilyze.Tests.Pipeline;
 // that keeps its Unity project in a subfolder. Runs with the working directory set to
 // the repository root, because only a relative -p shows the difference.
 [Collection(WorkingDirectoryCollection.Name)]
-public sealed class NestedUnityProjectPathTests : IDisposable
+public sealed class NestedUnityProjectPathTests : TempDirectoryTest
 {
-    readonly string _tempDir;
     readonly IDisposable _cwdScope;
 
     public NestedUnityProjectPathTests(WorkingDirectoryGate cwdGate)
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_NestedUnityPath_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
         WriteFile("unity/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.0f1");
         WriteFile("unity/Assets/Scripts/Player.cs", "namespace Game; public class Player { }");
         _cwdScope = cwdGate.Enter(_tempDir);
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         _cwdScope.Dispose();
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
+        base.Dispose();
     }
 
     [Theory]

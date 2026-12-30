@@ -2,29 +2,8 @@ namespace Unilyze.Tests.Findings;
 
 public sealed class TriageMatcherTests
 {
-    static AnalysisResult CreateResult(params CodeSmell[] smells)
-    {
-        var metrics = new List<TypeMetrics>
-        {
-            new(
-                TypeName: "Greeter",
-                Namespace: "",
-                Assembly: "App",
-                LineCount: 100,
-                MethodCount: 1,
-                MaxNestingDepth: 1,
-                AverageCognitiveComplexity: 1,
-                MaxCognitiveComplexity: 1,
-                AverageCyclomaticComplexity: 1,
-                MaxCyclomaticComplexity: 1,
-                ExcessiveParameterMethodCount: 0,
-                CodeHealth: 5,
-                Methods: [],
-                CodeSmells: smells,
-                TypeId: "App::Greeter")
-        };
-        return new AnalysisResult("/", DateTimeOffset.UtcNow, [], [], [], metrics);
-    }
+    static AnalysisResult CreateResult(params CodeSmell[] smells) =>
+        BaselineMatcherTests.CreateResult(("App::Greeter", smells));
 
     static CodeSmell Smell(string id, CodeSmellKind kind = CodeSmellKind.LongMethod)
         => new(kind, SmellSeverity.Warning, "Greeter", "Run", "msg", Id: id);

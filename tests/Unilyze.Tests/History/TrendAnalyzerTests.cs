@@ -6,11 +6,10 @@ public class TrendAnalyzerTests
 {
     static AnalysisResult MakeResult(
         DateTimeOffset analyzedAt,
-        string projectPath = "/project",
         IReadOnlyList<TypeMetrics>? typeMetrics = null)
     {
         return new AnalysisResult(
-            projectPath,
+            "/project",
             analyzedAt,
             [],
             [],
@@ -20,15 +19,13 @@ public class TrendAnalyzerTests
 
     static TypeMetrics MakeTypeMetrics(
         string typeName = "TestClass",
-        string ns = "TestNs",
-        string assembly = "TestAssembly",
         double codeHealth = 8.0,
         double avgCogCC = 3.0,
         IReadOnlyList<CodeSmell>? smells = null,
         int? hotPathMethodCount = null)
     {
         return new TypeMetrics(
-            typeName, ns, assembly,
+            typeName, "TestNs", "TestAssembly",
             100, 5, 2,
             avgCogCC, 5, 3.0, 5,
             0, codeHealth,

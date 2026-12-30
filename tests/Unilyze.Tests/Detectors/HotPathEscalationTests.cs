@@ -4,28 +4,14 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Unilyze.Tests.Detectors;
 
-public sealed class HotPathEscalationTests : IDisposable
+public sealed class HotPathEscalationTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
     const string UnityStub = """
         namespace UnityEngine
         {
             public class MonoBehaviour { }
         }
         """;
-
-    public HotPathEscalationTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-hotpath-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
-    }
 
     const string BoxingInUpdate = UnityStub + """
         using UnityEngine;

@@ -10,10 +10,6 @@ namespace Unilyze.Tests.Serve;
 /// </summary>
 internal sealed class ServeProcess : IDisposable
 {
-    static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
-    static readonly string DotnetHostPath = ResolveDotnetHostPath();
-    static readonly string AppDllPath = ResolveAppDllPath();
-
     readonly Process _process;
     readonly List<string> _stderr;
 
@@ -32,13 +28,13 @@ internal sealed class ServeProcess : IDisposable
     {
         var psi = new ProcessStartInfo
         {
-            FileName = DotnetHostPath,
+            FileName = IncrementalCliHelper.DotnetHostPath,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        psi.ArgumentList.Add(AppDllPath);
+        psi.ArgumentList.Add(IncrementalCliHelper.AppDllPath);
         psi.ArgumentList.Add("serve");
         psi.ArgumentList.Add("-p");
         psi.ArgumentList.Add(projectDir);
@@ -90,30 +86,5 @@ internal sealed class ServeProcess : IDisposable
         try { _process.WaitForExit(5000); } catch { /* ignore */ }
         _process.Dispose();
         Client.Dispose();
-    }
-
-    static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var tfm = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(tfm) || !tfm.StartsWith("net", StringComparison.Ordinal))
-            throw new InvalidOperationException($"Could not infer target framework from: {AppContext.BaseDirectory}");
-        return tfm;
-    }
-
-    static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-        return path;
     }
 }

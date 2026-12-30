@@ -1,21 +1,7 @@
 namespace Unilyze.Tests.Pipeline;
 
-public sealed class DotnetSemanticPipelineTests : IDisposable
+public sealed class DotnetSemanticPipelineTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public DotnetSemanticPipelineTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_DotnetSemantic_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
     [Fact]
     public void Build_NonUnityFixture_ProducesSemanticMetrics()
     {

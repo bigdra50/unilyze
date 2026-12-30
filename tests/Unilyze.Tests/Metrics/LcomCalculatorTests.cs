@@ -8,16 +8,6 @@ public class LcomCalculatorTests
         return LcomCalculator.Calculate(typeDecl, model: null);
     }
 
-    static double? CalcWithSemantic(string classCode)
-    {
-        var model = RoslynTestHelper.CreateSemanticModel(classCode);
-        var typeDecl = model.SyntaxTree.GetRoot()
-            .DescendantNodes()
-            .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>()
-            .First(td => td.Identifier.Text == "C");
-        return LcomCalculator.Calculate(typeDecl, model);
-    }
-
     [Fact]
     public void NoFields_ReturnsNull()
     {

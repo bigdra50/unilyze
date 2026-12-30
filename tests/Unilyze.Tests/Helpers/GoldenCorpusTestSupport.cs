@@ -13,10 +13,6 @@ internal static class GoldenCorpusTestSupport
 
     internal static readonly string ExpectedPath = Path.Combine(FixtureRoot, "expected.json");
     internal static readonly string CsprojPath = Path.Combine(FixtureRoot, "Golden.csproj");
-    internal static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
-
-    static readonly string DotnetHostPath = ResolveDotnetHostPath();
-    static readonly string AppDllPath = ResolveAppDllPath();
 
     internal static JsonObject ParseNormalized(string json)
         => JsonNode.Parse(NormalizeForComparison(json))?.AsObject()
@@ -41,18 +37,18 @@ internal static class GoldenCorpusTestSupport
     internal static string Serialize(JsonNode node)
         => node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine;
 
-    internal static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
+    internal static AnalysisResult LoadGoldenAnalysis() =>
+        JsonSerializer.Deserialize(File.ReadAllText(ExpectedPath), AnalysisJsonContext.Default.AnalysisResult)
+        ?? throw new InvalidOperationException("Failed to load golden fixture");
 
-        return TestProcessRunner.Run(psi, 120_000);
-    }
+    internal static TypeMetrics CreateType(string name, string ns, double codeHealth) =>
+        new(
+            name, ns, "Test", 10, 1, 0, 0, 0, 0, 0, 0, codeHealth,
+            [],
+            FilePath: $"{ns}/{name}.cs",
+            StartLine: 1,
+            QualifiedName: $"{ns}.{name}",
+            TypeId: $"Test::{ns}.{name}");
 
     static void NormalizePaths(JsonNode? node, string fixtureRoot)
     {
@@ -88,50 +84,5 @@ internal static class GoldenCorpusTestSupport
             return GoldenProjectPath + value[fixtureRoot.Length..].Replace('\\', '/');
 
         return value;
-    }
-
-    static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar);
-        var targetFramework = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(targetFramework)
-            || !targetFramework.StartsWith("net", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"Could not infer target framework from base directory: {AppContext.BaseDirectory}");
-        }
-
-        return targetFramework;
-    }
-
-    static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(
-            Path.Combine(
-                AppContext.BaseDirectory,
-                "..",
-                "..",
-                "..",
-                "..",
-                "..",
-                "src",
-                "Unilyze",
-                "bin",
-                IncrementalCliHelper.Configuration,
-                CurrentTargetFramework,
-                "Unilyze.dll"));
-
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-
-        return path;
     }
 }

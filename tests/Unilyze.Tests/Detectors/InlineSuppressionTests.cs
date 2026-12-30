@@ -2,26 +2,8 @@ using System.Text.Json.Nodes;
 
 namespace Unilyze.Tests.Detectors;
 
-public sealed class InlineSuppressionTests : IDisposable
+public sealed class InlineSuppressionTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public InlineSuppressionTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-inline-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
-    }
-
     [Fact]
     public void Build_NoDirectives_LeavesSuppressedCountAbsent()
     {

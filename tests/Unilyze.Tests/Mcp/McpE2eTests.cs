@@ -4,20 +4,17 @@ namespace Unilyze.Tests.Mcp;
 
 public sealed class McpE2eTests
 {
-    static readonly string GoldenFixturePath = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "fixtures", "golden", "expected.json"));
-
     [Fact]
     public void BogusOption_ExitsOne()
     {
-        var (exitCode, _, _) = CliE2eTestsHelper.Run("mcp", "--bogus");
+        var (exitCode, _, _) = IncrementalCliHelper.Run("mcp", "--bogus");
         Assert.Equal(1, exitCode);
     }
 
     [Fact]
     public void Help_ListsMcpSubcommand()
     {
-        var (exitCode, stdout, _) = CliE2eTestsHelper.Run("--help");
+        var (exitCode, stdout, _) = IncrementalCliHelper.Run("--help");
         Assert.Equal(0, exitCode);
         Assert.Contains("mcp", stdout);
     }
@@ -25,7 +22,7 @@ public sealed class McpE2eTests
     [Fact]
     public void McpHelp_ListsTools()
     {
-        var (exitCode, stdout, _) = CliE2eTestsHelper.Run("mcp", "--help");
+        var (exitCode, stdout, _) = IncrementalCliHelper.Run("mcp", "--help");
         Assert.Equal(0, exitCode);
         Assert.Contains("get_summary", stdout);
         Assert.Contains("worst_types", stdout);
@@ -35,14 +32,14 @@ public sealed class McpE2eTests
     public void JsonRpc_InitializeToolsListAndGetSummary()
     {
         var getSummaryCall = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get_summary\",\"arguments\":{\"input\":\"" +
-            GoldenFixturePath.Replace("\\", "\\\\") + "\"}}}";
+            GoldenCorpusTestSupport.ExpectedPath.Replace("\\", "\\\\") + "\"}}}";
         var stdin = string.Join('\n',
             """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"0.0.0"}}}""",
             """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
             """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""",
             getSummaryCall);
 
-        var (exitCode, stdout, stderr) = CliE2eTestsHelper.RunWithInput(stdin, "mcp");
+        var (exitCode, stdout, stderr) = IncrementalCliHelper.RunWithInput(stdin, "mcp");
         Assert.Equal(0, exitCode);
 
         var lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -77,7 +74,7 @@ public sealed class McpE2eTests
             """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":5}}""",
             """{"jsonrpc":"2.0","id":3,"method":"ping"}""");
 
-        var (exitCode, stdout, _) = CliE2eTestsHelper.RunWithInput(stdin, "mcp");
+        var (exitCode, stdout, _) = IncrementalCliHelper.RunWithInput(stdin, "mcp");
         Assert.Equal(0, exitCode);
 
         var responses = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)

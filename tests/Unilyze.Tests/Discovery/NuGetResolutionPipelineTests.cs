@@ -1,21 +1,7 @@
 namespace Unilyze.Tests.Discovery;
 
-public sealed class NuGetResolutionPipelineTests : IDisposable
+public sealed class NuGetResolutionPipelineTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public NuGetResolutionPipelineTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_NuGetPipeline_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
     [Fact]
     public void Build_WithPackageAssets_ResolvesNuGetDllsWhenEnabled()
     {

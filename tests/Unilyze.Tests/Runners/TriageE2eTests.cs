@@ -2,28 +2,10 @@ using System.Text.Json;
 
 namespace Unilyze.Tests.Runners;
 
-public sealed class TriageE2eTests : IDisposable
+public sealed class TriageE2eTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public TriageE2eTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-triage-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
-    }
-
     static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-        => CliE2eTestsHelper.Run(args);
+        => IncrementalCliHelper.Run(args);
 
     [Fact]
     public void Triage_SetThenAnalyze_AppliesFalsePositive()

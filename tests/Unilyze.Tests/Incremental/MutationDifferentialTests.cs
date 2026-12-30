@@ -29,23 +29,14 @@ namespace Unilyze.Tests.Incremental;
 //
 // To add a mutation: append a MutationStep to MutationSequence with a Name and an
 // Apply(projectRoot) file-rewrite, and any needed fixture files in WriteBaselineFixture.
-public sealed class MutationDifferentialTests : IDisposable
+public sealed class MutationDifferentialTests : TempDirectoryTest
 {
-    readonly string _projectRoot;
     readonly ITestOutputHelper _output;
 
     public MutationDifferentialTests(ITestOutputHelper output)
     {
         _output = output;
-        _projectRoot = Path.Combine(Path.GetTempPath(), $"unilyze-mut-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_projectRoot);
         WriteBaselineFixture();
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_projectRoot))
-            Directory.Delete(_projectRoot, true);
     }
 
     sealed record MutationStep(string Name, Action<string> Apply);
@@ -264,7 +255,7 @@ public sealed class MutationDifferentialTests : IDisposable
         foreach (var mutation in MutationSequence)
         {
             _output.WriteLine($"[mutation] applying {mutation.Name}");
-            mutation.Apply(_projectRoot);
+            mutation.Apply(_tempDir);
 
             var incremental = Analyze(incremental: true);
             var full = Analyze(incremental: false); // plain runs never touch the incremental cache
@@ -274,14 +265,14 @@ public sealed class MutationDifferentialTests : IDisposable
 
     void WriteBaselineFixture()
     {
-        File.WriteAllText(Path.Combine(_projectRoot, "App.csproj"), """
+        File.WriteAllText(Path.Combine(_tempDir, "App.csproj"), """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net8.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Widget.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Widget.cs"), """
             namespace Sample;
 
             public class Widget
@@ -289,7 +280,7 @@ public sealed class MutationDifferentialTests : IDisposable
                 public int Value { get; set; }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "OperatorHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "OperatorHost.cs"), """
             namespace Sample;
 
             public class OperatorHost
@@ -297,14 +288,14 @@ public sealed class MutationDifferentialTests : IDisposable
                 public int Value { get; set; }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "ExtensionHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "ExtensionHost.cs"), """
             namespace Sample;
 
             public static class Extensions
             {
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "BaseHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "BaseHost.cs"), """
             namespace Sample;
 
             public class BaseA { }
@@ -313,7 +304,7 @@ public sealed class MutationDifferentialTests : IDisposable
 
             public class Changeling : BaseA { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "AliasBases.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "AliasBases.cs"), """
             namespace Sample.Ns1
             {
                 public class Bar { }
@@ -326,14 +317,14 @@ public sealed class MutationDifferentialTests : IDisposable
                 public class Qux : QuxBase { }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "AliasHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "AliasHost.cs"), """
             using A = Sample.Ns1.Bar;
 
             namespace Sample;
 
             public class AliasX : A { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "ConversionHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "ConversionHost.cs"), """
             namespace Sample;
 
             public class ConversionHost
@@ -341,7 +332,7 @@ public sealed class MutationDifferentialTests : IDisposable
                 public int Value { get; set; }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Consumer.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Consumer.cs"), """
             namespace Sample;
 
             public static class Consumer
@@ -354,7 +345,7 @@ public sealed class MutationDifferentialTests : IDisposable
             """);
 
         // ---- Phase B hazard fixtures (paired with the mutation steps above). ----
-        File.WriteAllText(Path.Combine(_projectRoot, "CapCaptureHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "CapCaptureHost.cs"), """
             namespace Sample;
 
             public class CapBase { }
@@ -366,7 +357,7 @@ public sealed class MutationDifferentialTests : IDisposable
                 public static int Widen(this CapDerived d) => 1;
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "CapCaptureCaller.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "CapCaptureCaller.cs"), """
             namespace Sample;
 
             public class CapCaptureCaller
@@ -375,7 +366,7 @@ public sealed class MutationDifferentialTests : IDisposable
             }
             """);
 
-        File.WriteAllText(Path.Combine(_projectRoot, "DimHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "DimHost.cs"), """
             namespace Sample;
 
             public interface IDim
@@ -388,7 +379,7 @@ public sealed class MutationDifferentialTests : IDisposable
                 public int Existing() => 1;
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "DimCaller.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "DimCaller.cs"), """
             namespace Sample;
 
             public class DimCaller
@@ -398,7 +389,7 @@ public sealed class MutationDifferentialTests : IDisposable
             }
             """);
 
-        File.WriteAllText(Path.Combine(_projectRoot, "HideHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "HideHost.cs"), """
             namespace Sample;
 
             public class HideBase
@@ -408,7 +399,7 @@ public sealed class MutationDifferentialTests : IDisposable
 
             public class HideDerived : HideBase { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "HideCaller.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "HideCaller.cs"), """
             namespace Sample;
 
             public class HideCaller
@@ -418,7 +409,7 @@ public sealed class MutationDifferentialTests : IDisposable
             }
             """);
 
-        File.WriteAllText(Path.Combine(_projectRoot, "OverloadShiftBase.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "OverloadShiftBase.cs"), """
             namespace Sample;
 
             public class OverloadShiftBase
@@ -428,7 +419,7 @@ public sealed class MutationDifferentialTests : IDisposable
 
             public class OverloadShiftDerived : OverloadShiftBase { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "OverloadShiftConsumer.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "OverloadShiftConsumer.cs"), """
             namespace Sample;
 
             public static class OverloadShiftConsumer
@@ -441,7 +432,7 @@ public sealed class MutationDifferentialTests : IDisposable
             }
             """);
 
-        File.WriteAllText(Path.Combine(_projectRoot, "CollHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "CollHost.cs"), """
             namespace Sample;
 
             using System.Collections;
@@ -454,7 +445,7 @@ public sealed class MutationDifferentialTests : IDisposable
                 public IEnumerator GetEnumerator() => _items.GetEnumerator();
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "CollCaller.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "CollCaller.cs"), """
             namespace Sample;
 
             public class CollCaller
@@ -463,7 +454,7 @@ public sealed class MutationDifferentialTests : IDisposable
             }
             """);
 
-        File.WriteAllText(Path.Combine(_projectRoot, "FePatternHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "FePatternHost.cs"), """
             namespace Sample;
 
             using System.Collections.Generic;
@@ -478,7 +469,7 @@ public sealed class MutationDifferentialTests : IDisposable
                 public static IEnumerator<int> GetEnumerator(this FeBag bag) => bag.Items.GetEnumerator();
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "FeCaller.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "FeCaller.cs"), """
             namespace Sample;
 
             public class FeCaller
@@ -495,7 +486,7 @@ public sealed class MutationDifferentialTests : IDisposable
 
     string Analyze(bool incremental)
     {
-        var args = new List<string> { "-p", _projectRoot, "--level", "core", "-f", "json" };
+        var args = new List<string> { "-p", _tempDir, "--level", "core", "-f", "json" };
         if (incremental)
             args.Add("--incremental");
         var (exitCode, stdout, stderr) = IncrementalCliHelper.Run(args.ToArray());

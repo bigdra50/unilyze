@@ -6,19 +6,7 @@ namespace Unilyze.Tests.Detectors;
 
 public class EcsContextClassifierTests
 {
-    const string EcsStub = """
-        namespace Unity.Entities
-        {
-            public interface ISystem
-            {
-                void OnCreate(ref SystemState state);
-                void OnUpdate(ref SystemState state);
-            }
-            public interface IJobEntity { }
-            public interface IComponentData { }
-            public struct SystemState { }
-        }
-        """;
+    const string EcsStub = EcsSmellDetectorTests.EcsStub;
 
     [Fact]
     public void ClassifyEcsRole_ISystem_ReturnsEcsSystem()

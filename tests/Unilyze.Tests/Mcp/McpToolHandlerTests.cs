@@ -1,15 +1,13 @@
 using System.Text.Json;
+using static Unilyze.Tests.Helpers.GoldenCorpusTestSupport;
 
 namespace Unilyze.Tests.Mcp;
 
 public sealed class McpToolHandlerTests
 {
-    static readonly string GoldenFixturePath = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "fixtures", "golden", "expected.json"));
-
     static McpToolArgs Args(params (string Key, object Value)[] pairs)
     {
-        var obj = new Dictionary<string, object> { ["input"] = GoldenFixturePath };
+        var obj = new Dictionary<string, object> { ["input"] = ExpectedPath };
         foreach (var (key, value) in pairs)
             obj[key] = value;
         var json = JsonSerializer.Serialize(obj);
@@ -34,8 +32,7 @@ public sealed class McpToolHandlerTests
         var handlers = new McpToolHandlers();
         var mcpResult = handlers.Call("worst_types", Args(("count", 5)));
 
-        var json = File.ReadAllText(GoldenFixturePath);
-        var analysis = JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)!;
+        var analysis = LoadGoldenAnalysis();
         var selection = QuerySelector.SelectWorst(analysis.TypeMetrics!, 5);
         var queryResult = QueryEvidenceAssembler.Build(analysis, selection.Types);
         var expected = QueryEvidenceFormatter.ToMarkdown(queryResult);
@@ -118,27 +115,12 @@ public sealed class McpToolHandlerTests
         Assert.Contains("truncated", trimmed);
     }
 
-    static AnalysisResult LoadGoldenAnalysis()
-    {
-        var json = File.ReadAllText(GoldenFixturePath);
-        return JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)!;
-    }
-
     static void WriteTempSnapshot(AnalysisResult analysis, out string path)
     {
         path = Path.Combine(Path.GetTempPath(), $"unilyze-mcp-snap-{Guid.NewGuid():N}.json");
         var json = JsonSerializer.Serialize(analysis, AnalysisJsonContext.Default.AnalysisResult);
         File.WriteAllText(path, json);
     }
-
-    static TypeMetrics CreateType(string name, string ns, double codeHealth) =>
-        new(
-            name, ns, "Test", 10, 1, 0, 0, 0, 0, 0, 0, codeHealth,
-            [],
-            FilePath: $"{ns}/{name}.cs",
-            StartLine: 1,
-            QualifiedName: $"{ns}.{name}",
-            TypeId: $"Test::{ns}.{name}");
 
     [Fact]
     public void ToolsList_CanBeBuiltRepeatedly() =>
