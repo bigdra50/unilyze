@@ -595,4 +595,31 @@ public class SarifFormatterTests
             Assert.True(region["endLine"]!.GetValue<int>() >= region["startLine"]!.GetValue<int>());
         }
     }
+
+    [Fact]
+    public void OverloadSmell_PointsAtTheOverloadThatHasIt()
+    {
+        var root = Directory.CreateTempSubdirectory("unilyze-sarif-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "C.cs"), """
+                class C
+                {
+                    void Ov(int a) { }
+                    void Ov(int a, int b, int c, int d, int e, int f, int g, int h) { }
+                }
+                """);
+            var result = AnalysisPipeline.Build(root, null, null, requestedLevel: AnalysisLevel.Syntax);
+
+            var smell = JsonNode.Parse(SarifFormatter.Generate(result))!["runs"]![0]!["results"]!.AsArray()
+                .Single(r => r!["message"]!["text"]!.GetValue<string>().Contains("8 parameters"))!;
+
+            Assert.Equal(4, smell["locations"]![0]!["physicalLocation"]!["region"]!["startLine"]!.GetValue<int>());
+            Assert.Equal(8, smell["properties"]!["parameterCount"]!.GetValue<int>());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

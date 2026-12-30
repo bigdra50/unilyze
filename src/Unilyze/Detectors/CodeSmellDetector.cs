@@ -132,7 +132,8 @@ internal static class CodeSmellDetector
 
         smells.Add(new CodeSmell(
             CodeSmellKind.LongMethod, severity, typeName, method.MethodName,
-            string.Join(", ", parts)));
+            string.Join(", ", parts),
+            Line: method.StartLine));
     }
 
     static void DetectExcessiveParameters(
@@ -144,7 +145,8 @@ internal static class CodeSmellDetector
         smells.Add(new CodeSmell(
             CodeSmellKind.ExcessiveParameters, SmellSeverity.Warning,
             typeName, method.MethodName,
-            $"{method.ParameterCount} parameters (threshold: {thresholds.ExcessiveParametersMax})"));
+            $"{method.ParameterCount} parameters (threshold: {thresholds.ExcessiveParametersMax})",
+            Line: method.StartLine));
     }
 
     static void DetectHighComplexity(
@@ -162,7 +164,8 @@ internal static class CodeSmellDetector
             smells.Add(new CodeSmell(
                 CodeSmellKind.HighComplexity, SmellSeverity.Warning,
                 typeName, method.MethodName,
-                string.Join(", ", parts)));
+                string.Join(", ", parts),
+                Line: method.StartLine));
         }
     }
 
@@ -177,7 +180,8 @@ internal static class CodeSmellDetector
             : SmellSeverity.Warning;
         smells.Add(new CodeSmell(
             CodeSmellKind.DeepNesting, severity, typeName, method.MethodName,
-            $"nesting depth {method.MaxNestingDepth} (threshold: {thresholds.DeepNestingDepthWarning})"));
+            $"nesting depth {method.MaxNestingDepth} (threshold: {thresholds.DeepNestingDepthWarning})",
+            Line: method.StartLine));
     }
 
     static void DetectLowMaintainability(
@@ -189,7 +193,8 @@ internal static class CodeSmellDetector
         smells.Add(new CodeSmell(
             CodeSmellKind.LowMaintainability, SmellSeverity.Warning,
             typeName, method.MethodName,
-            $"MI {method.MaintainabilityIndex:F0} (threshold: {thresholds.LowMaintainabilityMiWarning:0})"));
+            $"MI {method.MaintainabilityIndex:F0} (threshold: {thresholds.LowMaintainabilityMiWarning:0})",
+            Line: method.StartLine));
     }
 
     static void DetectLowCohesion(

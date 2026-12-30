@@ -172,7 +172,10 @@ static class SarifFormattingHelpers
 
     static JsonObject? BuildRegion(TypeMetrics typeMetrics, CodeSmell smell)
     {
-        if (smell.Line is > 0)
+        var method = FindMethod(typeMetrics, smell);
+
+        // A method metric applies to the whole method, any other smell to the line it is on.
+        if (smell.Line is > 0 && !(IsMethodMetric(smell.Kind) && method is not null))
         {
             return new JsonObject
             {
@@ -180,10 +183,6 @@ static class SarifFormattingHelpers
                 ["endLine"] = smell.Line.Value,
             };
         }
-
-        MethodMetrics? method = null;
-        if (smell.MethodName is not null)
-            method = FindMethod(typeMetrics, smell.MethodName);
 
         int? startLine = method?.StartLine ?? typeMetrics.StartLine;
         if (startLine is not > 0) return null;
@@ -217,7 +216,7 @@ static class SarifFormattingHelpers
         }
 
         props["methodName"] = smell.MethodName;
-        var method = FindMethod(typeMetrics, smell.MethodName);
+        var method = FindMethod(typeMetrics, smell);
         if (method is null) return props;
 
         props["cognitiveComplexity"] = method.CognitiveComplexity;
@@ -228,15 +227,22 @@ static class SarifFormattingHelpers
         return props;
     }
 
-    static MethodMetrics? FindMethod(TypeMetrics typeMetrics, string methodName)
-    {
-        foreach (var method in typeMetrics.Methods)
-        {
-            if (method.MethodName == methodName)
-                return method;
-        }
+    static bool IsMethodMetric(CodeSmellKind kind) => kind
+        is CodeSmellKind.LongMethod
+        or CodeSmellKind.ExcessiveParameters
+        or CodeSmellKind.HighComplexity
+        or CodeSmellKind.DeepNesting
+        or CodeSmellKind.LowMaintainability;
 
-        return null;
+    // The line tells overloads apart. Snapshots written before it was recorded only have the name.
+    static MethodMetrics? FindMethod(TypeMetrics typeMetrics, CodeSmell smell)
+    {
+        if (smell.MethodName is null)
+            return null;
+
+        var overloads = typeMetrics.Methods.Where(m => m.MethodName == smell.MethodName).ToList();
+        return overloads.FirstOrDefault(m => smell.Line >= m.StartLine && smell.Line < m.StartLine + Math.Max(1, m.LineCount))
+            ?? overloads.FirstOrDefault();
     }
 
     static string GetRelativePath(string projectPath, string filePath)
