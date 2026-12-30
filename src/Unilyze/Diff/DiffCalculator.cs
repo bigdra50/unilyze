@@ -183,7 +183,7 @@ internal static class DiffCalculator
 
         return new TypeDiff(
             key, after.TypeName, after.Namespace, after.Assembly,
-            status, doubleDeltas, intDeltas, methodDiffs, smellChanges);
+            status, doubleDeltas, intDeltas, methodDiffs, smellChanges, TypeIdentity.GetTypeId(after));
     }
 
     static List<MetricDelta<double>> BuildDoubleDeltas(TypeMetrics b, TypeMetrics a)
@@ -420,7 +420,7 @@ internal static class DiffCalculator
         var key = BuildDisplayTypeKey(metrics);
         return new TypeDiff(
             key, metrics.TypeName, metrics.Namespace, metrics.Assembly,
-            status, [], [], [], null);
+            status, [], [], [], null, TypeIdentity.GetTypeId(metrics));
     }
 
     static string BuildDisplayTypeKey(TypeMetrics metrics)

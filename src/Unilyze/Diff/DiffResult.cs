@@ -26,7 +26,8 @@ internal sealed record TypeDiff(
     IReadOnlyList<MetricDelta<double>> DoubleDeltas,
     IReadOnlyList<MetricDelta<int>> IntDeltas,
     IReadOnlyList<MethodDiff> MethodDiffs,
-    IReadOnlyList<SmellChange>? SmellChanges);
+    IReadOnlyList<SmellChange>? SmellChanges,
+    string? TypeId = null);
 
 internal sealed record DiffSummary(
     int ImprovedCount,

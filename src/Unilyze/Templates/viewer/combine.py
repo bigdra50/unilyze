@@ -8,8 +8,8 @@ import pathlib
 import sys
 
 here = pathlib.Path(__file__).parent
-shell = (here / "index.html").read_text()
-css = (here / "styles.css").read_text()
-js = (here / "main.js").read_text()
+shell = (here / "index.html").read_text(encoding="utf-8")
+css = (here / "styles.css").read_text(encoding="utf-8")
+js = (here / "main.js").read_text(encoding="utf-8")
 out = shell.replace("/*__VIEWER_STYLES__*/", css).replace("//__VIEWER_MAIN_JS__", js)
-pathlib.Path(sys.argv[1]).write_text(out)
+pathlib.Path(sys.argv[1]).write_text(out, encoding="utf-8")
