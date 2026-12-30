@@ -260,8 +260,11 @@ internal static class HalsteadCalculator
     static bool IsKeywordLikeIdentifier(SyntaxToken token)
     {
         var parent = token.Parent;
-        return parent is TypeSyntax
-            or BaseTypeSyntax
+        // IdentifierNameSyntax derives from TypeSyntax even for a variable, so ask where the name is used
+        if (parent is SimpleNameSyntax name)
+            return SyntaxFacts.IsInNamespaceOrTypeContext(name);
+
+        return parent is BaseTypeSyntax
             or TypeParameterSyntax
             or ParameterSyntax
             or TypeParameterConstraintSyntax;

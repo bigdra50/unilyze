@@ -30,80 +30,85 @@ internal static class CognitiveComplexity
     static void Walk(SyntaxNode node, State state, int nesting)
     {
         foreach (var child in node.ChildNodes())
+            Visit(child, state, nesting);
+    }
+
+    // Counts the node itself, then its children. Nodes that hold one statement without braces
+    // must be passed here: Walk would skip the statement and count only what is inside it.
+    static void Visit(SyntaxNode node, State state, int nesting)
+    {
+        // Reset operator tracking between sibling nodes
+        // so independent statements don't share LastBinaryOp state
+        state.LastBinaryOp = SyntaxKind.None;
+
+        switch (node)
         {
-            // Reset operator tracking between sibling nodes
-            // so independent statements don't share LastBinaryOp state
-            state.LastBinaryOp = SyntaxKind.None;
+            case IfStatementSyntax ifStmt:
+                HandleIf(ifStmt, state, nesting);
+                break;
 
-            switch (child)
-            {
-                case IfStatementSyntax ifStmt:
-                    HandleIf(ifStmt, state, nesting);
-                    break;
+            case SwitchStatementSyntax:
+            case SwitchExpressionSyntax:
+                state.Total += 1 + nesting; // structural + nesting
+                Walk(node, state, nesting + 1);
+                break;
 
-                case SwitchStatementSyntax:
-                case SwitchExpressionSyntax:
-                    state.Total += 1 + nesting; // structural + nesting
-                    Walk(child, state, nesting + 1);
-                    break;
+            case ForStatementSyntax:
+            case CommonForEachStatementSyntax:
+            case WhileStatementSyntax:
+            case DoStatementSyntax:
+                state.Total += 1 + nesting;
+                Walk(node, state, nesting + 1);
+                break;
 
-                case ForStatementSyntax:
-                case CommonForEachStatementSyntax:
-                case WhileStatementSyntax:
-                case DoStatementSyntax:
-                    state.Total += 1 + nesting;
-                    Walk(child, state, nesting + 1);
-                    break;
+            case CatchClauseSyntax:
+                state.Total += 1 + nesting;
+                Walk(node, state, nesting + 1);
+                break;
 
-                case CatchClauseSyntax:
-                    state.Total += 1 + nesting;
-                    Walk(child, state, nesting + 1);
-                    break;
+            case GotoStatementSyntax:
+                state.Total += 1;
+                Walk(node, state, nesting);
+                break;
 
-                case GotoStatementSyntax:
-                    state.Total += 1;
-                    Walk(child, state, nesting);
-                    break;
+            case ConditionalExpressionSyntax:
+                state.Total += 1 + nesting;
+                Walk(node, state, nesting + 1);
+                break;
 
-                case ConditionalExpressionSyntax:
-                    state.Total += 1 + nesting;
-                    Walk(child, state, nesting + 1);
-                    break;
+            case BinaryExpressionSyntax binary:
+                HandleBinaryExpression(binary, state, nesting);
+                break;
 
-                case BinaryExpressionSyntax binary:
-                    HandleBinaryExpression(binary, state, nesting);
-                    break;
+            case IsPatternExpressionSyntax isPattern:
+                VisitWithinSequence(isPattern.Expression, state, nesting);
+                WalkPattern(isPattern.Pattern, state, nesting);
+                break;
 
-                case IsPatternExpressionSyntax isPattern:
-                    WalkExpression(isPattern.Expression, state, nesting);
-                    WalkPattern(isPattern.Pattern, state, nesting);
-                    break;
+            case LocalFunctionStatementSyntax localFunc:
+                if (localFunc.Modifiers.Any(SyntaxKind.StaticKeyword))
+                {
+                    // static local functions are calculated independently
+                    // They don't contribute to the parent method's complexity
+                    // (their own complexity is tracked separately)
+                    var independentState = new State();
+                    Walk(localFunc.Body ?? (SyntaxNode?)localFunc.ExpressionBody ?? node, independentState, nesting: 0);
+                }
+                else
+                {
+                    Walk(node, state, nesting);
+                }
+                break;
 
-                case LocalFunctionStatementSyntax localFunc:
-                    if (localFunc.Modifiers.Any(SyntaxKind.StaticKeyword))
-                    {
-                        // static local functions are calculated independently
-                        // They don't contribute to the parent method's complexity
-                        // (their own complexity is tracked separately)
-                        var independentState = new State();
-                        Walk(localFunc.Body ?? (SyntaxNode?)localFunc.ExpressionBody ?? child, independentState, nesting: 0);
-                    }
-                    else
-                    {
-                        Walk(child, state, nesting);
-                    }
-                    break;
+            // Nesting increasers without structural increment
+            case LambdaExpressionSyntax:
+            case AnonymousMethodExpressionSyntax:
+                Walk(node, state, nesting + 1);
+                break;
 
-                // Nesting increasers without structural increment
-                case LambdaExpressionSyntax:
-                case AnonymousMethodExpressionSyntax:
-                    Walk(child, state, nesting + 1);
-                    break;
-
-                default:
-                    Walk(child, state, nesting);
-                    break;
-            }
+            default:
+                Walk(node, state, nesting);
+                break;
         }
     }
 
@@ -114,9 +119,9 @@ internal static class CognitiveComplexity
 
         // Walk condition and statement (but not Else, we handle it separately)
         if (ifStmt.Condition != null)
-            WalkExpression(ifStmt.Condition, state, nesting + 1);
+            Visit(ifStmt.Condition, state, nesting + 1);
         if (ifStmt.Statement != null)
-            Walk(ifStmt.Statement, state, nesting + 1);
+            Visit(ifStmt.Statement, state, nesting + 1);
 
         // Handle else / else if chain
         var elseClause = ifStmt.Else;
@@ -125,41 +130,29 @@ internal static class CognitiveComplexity
             if (elseClause.Statement is IfStatementSyntax elseIf)
             {
                 // else if: +1 structural only (no nesting increment)
-                state.LastBinaryOp = SyntaxKind.None;
                 state.Total += 1;
                 if (elseIf.Condition != null)
-                    WalkExpression(elseIf.Condition, state, nesting + 1);
+                    Visit(elseIf.Condition, state, nesting + 1);
                 if (elseIf.Statement != null)
-                    Walk(elseIf.Statement, state, nesting + 1);
+                    Visit(elseIf.Statement, state, nesting + 1);
                 elseClause = elseIf.Else;
             }
             else
             {
                 // else: +1 structural only
                 state.Total += 1;
-                Walk(elseClause.Statement!, state, nesting + 1);
+                Visit(elseClause.Statement!, state, nesting + 1);
                 elseClause = null;
             }
         }
     }
 
-    static void WalkExpression(SyntaxNode node, State state, int nesting)
+    // Visits an operand without ending the operator sequence around it
+    static void VisitWithinSequence(SyntaxNode operand, State state, int nesting)
     {
-        if (node is BinaryExpressionSyntax binary)
-        {
-            HandleBinaryExpression(binary, state, nesting);
-            return;
-        }
-
-        if (node is IsPatternExpressionSyntax isPattern)
-        {
-            WalkExpression(isPattern.Expression, state, nesting);
-            WalkPattern(isPattern.Pattern, state, nesting);
-            return;
-        }
-
-        foreach (var child in node.ChildNodes())
-            WalkExpression(child, state, nesting);
+        var saved = state.LastBinaryOp;
+        Visit(operand, state, nesting);
+        state.LastBinaryOp = saved;
     }
 
     static void HandleBinaryExpression(BinaryExpressionSyntax binary, State state, int nesting)
@@ -206,16 +199,12 @@ internal static class CognitiveComplexity
 
         if (operand is IsPatternExpressionSyntax isPattern)
         {
-            WalkExpression(isPattern.Expression, state, nesting);
+            VisitWithinSequence(isPattern.Expression, state, nesting);
             WalkPattern(isPattern.Pattern, state, nesting);
             return;
         }
 
-        // Reset operator tracking after non-logical expression
-        var saved = state.LastBinaryOp;
-        state.LastBinaryOp = SyntaxKind.None;
-        Walk(operand, state, nesting);
-        state.LastBinaryOp = saved;
+        VisitWithinSequence(operand, state, nesting);
     }
 
     static void WalkPattern(PatternSyntax pattern, State state, int nesting)

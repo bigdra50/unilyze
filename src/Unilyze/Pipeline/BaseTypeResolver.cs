@@ -29,33 +29,37 @@ internal static class BaseTypeResolver
                 continue;
             }
 
-            if (!typeDeclLookup.TryGetValue(TypeIdentity.GetTypeId(type), out var typeDecl))
+            if (!typeDeclLookup.TryGetValue(TypeIdentity.GetTypeId(type), out var typeDecls))
             {
                 resolved.Add(type);
                 continue;
             }
 
-            var model = modelCache.GetOrAdd(typeDecl.SyntaxTree, static (t, c) => c.GetSemanticModel(t), compilationResult.Compilation);
-            resolved.Add(ResolveExplicitBaseList(type, typeDecl, model));
+            resolved.Add(ResolveExplicitBaseList(type, typeDecls, GetModel));
         }
 
         return resolved;
+
+        SemanticModel GetModel(SyntaxTree tree) =>
+            modelCache.GetOrAdd(tree, static (t, c) => c.GetSemanticModel(t), compilationResult.Compilation);
     }
 
     static TypeNodeInfo ResolveExplicitBaseList(
         TypeNodeInfo type,
-        TypeDeclarationSyntax typeDecl,
-        SemanticModel model)
+        IReadOnlyList<TypeDeclarationSyntax> typeDecls,
+        Func<SyntaxTree, SemanticModel> getModel)
     {
-        if (typeDecl.BaseList is null)
+        // Any declaration of a partial type may name the base class
+        var baseTypes = typeDecls.SelectMany(td => td.BaseList?.Types ?? default).ToList();
+        if (baseTypes.Count == 0)
             return type;
 
         string? baseType = null;
         var interfaces = new List<string>();
 
-        foreach (var baseTypeSyntax in typeDecl.BaseList.Types)
+        foreach (var baseTypeSyntax in baseTypes)
         {
-            var typeSymbol = model.GetTypeInfo(baseTypeSyntax.Type).Type as INamedTypeSymbol;
+            var typeSymbol = getModel(baseTypeSyntax.SyntaxTree).GetTypeInfo(baseTypeSyntax.Type).Type as INamedTypeSymbol;
             var displayName = typeSymbol?.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
                 ?? baseTypeSyntax.Type.ToString();
 

@@ -7,73 +7,121 @@ internal static class CloneClassGrouper
         IReadOnlyList<(string FilePath, IReadOnlyList<NormalizedToken> Tokens)> files)
     {
         var fileLookup = files.ToDictionary(f => f.FilePath, f => f.Tokens, StringComparer.Ordinal);
-        var bySequence = new Dictionary<string, List<CloneTokenRange>>(StringComparer.Ordinal);
-
-        foreach (var range in ranges)
-        {
-            var key = SequenceKey(fileLookup[range.FilePath], range.StartIndex, range.EndIndexExclusive);
-            if (!bySequence.TryGetValue(key, out var group))
-            {
-                group = [];
-                bySequence[key] = group;
-            }
-
-            group.Add(range);
-        }
+        var groups = ranges
+            .GroupBy(r => r, new SameTokensComparer(fileLookup))
+            .Select(g => g.ToList())
+            .OrderByDescending(g => g[0].Length);
 
         var classes = new List<CloneClass>();
-        var id = 1;
-        foreach (var group in bySequence.Values)
+        foreach (var group in KeepUncovered(groups))
         {
-            if (!ShouldReportGroup(group))
-                continue;
-
-            var distinctRanges = group
-                .GroupBy(r => (r.FilePath, r.StartIndex, r.EndIndexExclusive))
-                .Select(g => g.First())
+            var occurrences = MergeOverlappingOccurrences(group)
+                .Select(range => BuildOccurrence(range, fileLookup[range.FilePath]))
                 .ToList();
+            classes.Add(new CloneClass(classes.Count + 1, group[0].Length, occurrences));
+        }
 
-            if (distinctRanges.Count < 2)
+        return classes;
+    }
+
+    // Skips a group when each of its ranges lies inside a range of one longer group:
+    // it would only repeat a part of that clone.
+    static IEnumerable<List<CloneTokenRange>> KeepUncovered(IEnumerable<List<CloneTokenRange>> longestFirst)
+    {
+        var keptByFile = new Dictionary<string, List<(CloneTokenRange Range, int Group)>>(StringComparer.Ordinal);
+        var keptCount = 0;
+
+        foreach (var group in longestFirst)
+        {
+            HashSet<int>? covering = null;
+            foreach (var range in group)
+            {
+                var containing = keptByFile.GetValueOrDefault(range.FilePath, [])
+                    .Where(kept => kept.Range.Contains(range))
+                    .Select(kept => kept.Group);
+                if (covering is null)
+                    covering = containing.ToHashSet();
+                else
+                    covering.IntersectWith(containing);
+                if (covering.Count == 0)
+                    break;
+            }
+
+            if (covering is { Count: > 0 })
                 continue;
 
-            var tokenCount = distinctRanges[0].EndIndexExclusive - distinctRanges[0].StartIndex;
-            var occurrences = BuildOccurrences(distinctRanges, fileLookup);
-            classes.Add(new CloneClass(id++, tokenCount, occurrences));
-        }
+            foreach (var range in group)
+            {
+                if (!keptByFile.TryGetValue(range.FilePath, out var kept))
+                    keptByFile[range.FilePath] = kept = [];
+                kept.Add((range, keptCount));
+            }
 
-        return classes.OrderByDescending(c => c.TokenCount).ThenBy(c => c.Id).ToList();
+            keptCount++;
+            yield return group;
+        }
     }
 
-    static bool ShouldReportGroup(IReadOnlyList<CloneTokenRange> group)
+    // Repeating text (a data table) matches at many shifted positions. Show such a run as one
+    // occurrence, unless the clone lies entirely within it: then show the parts that repeat.
+    static List<CloneTokenRange> MergeOverlappingOccurrences(List<CloneTokenRange> group)
     {
-        if (group.Count >= 2)
-            return true;
-
-        return group.Select(r => r.FilePath).Distinct(StringComparer.Ordinal).Count() >= 2;
-    }
-
-    static List<CloneOccurrence> BuildOccurrences(
-        IReadOnlyList<CloneTokenRange> ranges,
-        IReadOnlyDictionary<string, IReadOnlyList<NormalizedToken>> fileLookup)
-    {
-        var occurrences = new List<CloneOccurrence>(ranges.Count);
-        foreach (var range in ranges)
-        {
-            var tokens = fileLookup[range.FilePath];
-            occurrences.Add(new CloneOccurrence(
-                range.FilePath,
-                tokens[range.StartIndex].StartLine,
-                tokens[range.EndIndexExclusive - 1].EndLine));
-        }
-
-        return occurrences
-            .OrderBy(o => o.File, StringComparer.Ordinal)
-            .ThenBy(o => o.StartLine)
+        var sorted = group
+            .OrderBy(r => r.FilePath, StringComparer.Ordinal)
+            .ThenBy(r => r.StartIndex)
             .ToList();
+        var merged = new List<CloneTokenRange>();
+        var separate = new List<CloneTokenRange>();
+
+        foreach (var range in sorted)
+        {
+            if (merged.Count > 0 && Overlaps(merged[^1], range))
+                merged[^1] = merged[^1] with { EndIndexExclusive = range.EndIndexExclusive };
+            else
+                merged.Add(range);
+
+            if (separate.Count == 0 || !Overlaps(separate[^1], range))
+                separate.Add(range);
+        }
+
+        return merged.Count >= 2 ? merged : separate;
     }
 
-    static string SequenceKey(IReadOnlyList<NormalizedToken> tokens, int start, int endExclusive)
+    static bool Overlaps(CloneTokenRange previous, CloneTokenRange next) =>
+        previous.FilePath == next.FilePath && next.StartIndex < previous.EndIndexExclusive;
+
+    static CloneOccurrence BuildOccurrence(CloneTokenRange range, IReadOnlyList<NormalizedToken> tokens) =>
+        new(range.FilePath,
+            tokens[range.StartIndex].StartLine,
+            tokens[range.EndIndexExclusive - 1].EndLine,
+            range);
+
+    sealed class SameTokensComparer(IReadOnlyDictionary<string, IReadOnlyList<NormalizedToken>> files)
+        : IEqualityComparer<CloneTokenRange>
     {
-        return string.Join('\u001f', tokens.Skip(start).Take(endExclusive - start).Select(t => t.Text));
+        public bool Equals(CloneTokenRange x, CloneTokenRange y)
+        {
+            if (x.Length != y.Length)
+                return false;
+
+            var left = files[x.FilePath];
+            var right = files[y.FilePath];
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (left[x.StartIndex + i].Text != right[y.StartIndex + i].Text)
+                    return false;
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(CloneTokenRange range)
+        {
+            var hash = new HashCode();
+            var tokens = files[range.FilePath];
+            for (var i = range.StartIndex; i < range.EndIndexExclusive; i++)
+                hash.Add(tokens[i].Text);
+            return hash.ToHashCode();
+        }
     }
 }

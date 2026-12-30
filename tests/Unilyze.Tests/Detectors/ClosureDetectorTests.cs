@@ -151,4 +151,37 @@ public class ClosureDetectorTests
         Assert.Equal("Foo.Local", results[0].MethodName);
         Assert.Contains("count", results[0].CapturedVariables);
     }
+
+    [Theory]
+    [InlineData("x => x.Name", "")]
+    [InlineData("x => x.GetName()", "")]
+    [InlineData("x => new D { Name = x.Name }.Name", "")]
+    [InlineData("x => x?.Name", "")]
+    [InlineData("x => Make()", "")]
+    [InlineData("x => nameof(Field)", "")]
+    [InlineData("x => Do()", "this")]
+    [InlineData("x => this.Do()", "this")]
+    [InlineData("x => Field", "this")]
+    [InlineData("x => this.Field", "this")]
+    [InlineData("x => base.ToString()", "this")]
+    [InlineData("x => Other.Name", "this")]
+    [InlineData("x => outer.Name", "outer")]
+    [InlineData("x => x is { Name: \"\" } ? \"\" : Make()", "")]
+    [InlineData("x => Missing(outer, Field)", "outer,this")]
+    [InlineData("x => { Missing m = null; Func<string> g = () => x.Name + m; return g(); }", "m,x")]
+    public void MemberAccess_CapturesOnlyWhatTheReceiverNeeds(string lambda, string expected)
+    {
+        var results = DetectSemantic($$"""
+            using System;
+            class D { public string Name = ""; public string GetName() => Name; }
+            class C {
+                string Field = "";
+                D Other = new D();
+                string Do() => "";
+                static string Make() => "";
+                void Foo(D outer) { Func<D, string> f = {{lambda}}; }
+            }
+            """);
+        Assert.Equal(expected, string.Join(",", results.SelectMany(r => r.CapturedVariables)));
+    }
 }

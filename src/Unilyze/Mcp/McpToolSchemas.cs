@@ -22,7 +22,7 @@ internal static class McpToolSchemas
     {
         ["name"] = name,
         ["description"] = Descriptions[name],
-        ["inputSchema"] = Schemas[name],
+        ["inputSchema"] = Schemas[name].DeepClone(), // a JsonNode can have only one parent
     };
 
     static readonly Dictionary<string, string> Descriptions = new(StringComparer.Ordinal)

@@ -35,9 +35,13 @@ internal sealed record AnalysisResult(
     /// Metric definition version written to JSON as <c>metricsVersion</c>.
     /// Increment when any change alters measured values (requires minor bump + CHANGELOG [metrics] entry).
     /// </summary>
-    public const int CurrentMetricsVersion = 5;
+    public const int CurrentMetricsVersion = 6;
 
     public const int CurrentSchemaVersion = 1;
+
+    /// <summary>File that <paramref name="smell"/> is in; partial types span several files.</summary>
+    public string? GetFilePath(TypeMetrics type, CodeSmell smell) =>
+        smell.FileRef is { } index && index < SourceTable?.Count ? SourceTable[index] : type.FilePath;
 }
 
 internal sealed record AssemblyInfo(

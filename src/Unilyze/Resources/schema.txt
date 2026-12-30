@@ -116,6 +116,7 @@ typeMetrics[]:
     .message                           string   Human-readable description
     .methodName                        string?  Affected method (null for type-level)
     .line                              int?     Source line of the occurrence (optional; null for type-level smells)
+    .fileRef                           int?     Index into sourceTable when the smell is in another file of a partial type
     .baselined                         bool?    true when suppressed by --baseline (optional; omitted when absent)
     .id                                string?  Stable finding identity (unilyzeFingerprint/v1; optional on legacy snapshots)
     .triage                            string?  Verdict from .unilyze/triage.json: confirmed, false-positive, wontfix
@@ -216,13 +217,13 @@ trend (unilyze trend):
 dup (unilyze dup):
   .projectPath                         string   Analyzed project path
   .toolVersion                         string   unilyze assembly version
-  .metricsVersion                      int      Dup metric definition version (currently 3; independent of analysis)
+  .metricsVersion                      int      Dup metric definition version (currently 4; independent of analysis)
   .summary                             object
     .analyzedFiles                     int      Number of .cs files tokenized
     .totalLines                        int      Sum of physical lines in analyzed files
     .totalTokens                       int      Normalized token count across all files
     .duplicatedLines                   int      Union of clone-covered lines
-    .duplicatedTokens                  int      Sum(tokenCount × occurrenceCount) across clone classes
+    .duplicatedTokens                  int      Tokens covered by at least one clone occurrence, each counted once
     .duplicationPercent                float    duplicatedLines / totalLines × 100
     .cloneClassCount                   int      Reported clone classes after third-party filtering
     .suppressedPairCount               int      Same-third-party pairs suppressed by default

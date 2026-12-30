@@ -55,7 +55,7 @@ public sealed class DupE2eTests : IDisposable
 
         var doc = JsonDocument.Parse(stdout);
         var root = doc.RootElement;
-        Assert.Equal(3, root.GetProperty("metricsVersion").GetInt32());
+        Assert.Equal(4, root.GetProperty("metricsVersion").GetInt32());
         Assert.True(root.GetProperty("summary").GetProperty("cloneClassCount").GetInt32() >= 1);
 
         var firstClass = root.GetProperty("cloneClasses")[0];

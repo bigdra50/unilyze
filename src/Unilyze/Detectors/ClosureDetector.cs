@@ -2,6 +2,7 @@ using Unilyze.Pipeline;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Unilyze.Detectors;
 
@@ -77,33 +78,37 @@ internal static class ClosureDetector
     static IReadOnlyList<string> GetCapturedVariablesSemantic(SyntaxNode lambda, SemanticModel model)
     {
         var captured = new HashSet<string>(StringComparer.Ordinal);
-        var lambdaParams = CollectLambdaParameters(lambda);
-
-        foreach (var identifier in lambda.DescendantNodes().OfType<IdentifierNameSyntax>())
-        {
-            var name = identifier.Identifier.Text;
-            if (lambdaParams.Contains(name))
-                continue;
-
-            var capturedName = ResolveCapturedName(lambda, model.GetSymbolInfo(identifier).Symbol, name);
-            if (capturedName is not null)
-                captured.Add(capturedName);
-        }
-
+        if (model.GetOperation(lambda) is { } operation)
+            CollectCaptures(operation, lambda, captured);
         return captured.Order().ToList();
     }
 
-    // Locals/parameters count as captures when declared outside the lambda;
-    // instance member access implies a 'this' capture.
-    static string? ResolveCapturedName(SyntaxNode lambda, ISymbol? symbol, string name) => symbol switch
+    static void CollectCaptures(IOperation operation, SyntaxNode lambda, HashSet<string> captured)
     {
-        ILocalSymbol or IParameterSymbol when IsDeclaredOutsideLambda(lambda, symbol) => name,
-        IFieldSymbol or IPropertySymbol when !symbol.IsStatic => "this",
-        _ => null
-    };
+        switch (operation)
+        {
+            case INameOfOperation: // evaluated at compile time
+                return;
+            case ILocalReferenceOperation local when IsDeclaredOutsideLambda(lambda, local.Local):
+                captured.Add(local.Local.Name);
+                break;
+            case IParameterReferenceOperation parameter when IsDeclaredOutsideLambda(lambda, parameter.Parameter):
+                captured.Add(parameter.Parameter.Name);
+                break;
+            // Written or implied `this`/`base`; the other kinds are receivers of object initializers and patterns
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
+                captured.Add("this");
+                break;
+        }
+
+        foreach (var child in operation.ChildOperations)
+            CollectCaptures(child, lambda, captured);
+    }
 
     static bool IsDeclaredOutsideLambda(SyntaxNode lambda, ISymbol symbol) =>
-        !lambda.Span.Contains(symbol.DeclaringSyntaxReferences.FirstOrDefault()?.Span ?? default);
+        symbol.DeclaringSyntaxReferences.FirstOrDefault() is not { } declaration
+        || declaration.SyntaxTree != lambda.SyntaxTree
+        || !lambda.Span.Contains(declaration.Span);
 
     static IReadOnlyList<string> GetCapturedVariablesSyntactic(SyntaxNode lambda, SyntaxNode method)
     {

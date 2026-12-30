@@ -13,7 +13,7 @@ internal static class CloneDetector
             return [];
 
         var windows = CloneRollingHash.IndexWindows(indexedFiles, minTokens);
-        var maximal = CloneRangeMatcher.CollectMaximalRanges(indexedFiles, windows, minTokens);
-        return CloneClassGrouper.GroupIntoClasses(maximal, indexedFiles);
+        var matches = CloneRangeMatcher.CollectMaximalRanges(indexedFiles, windows, minTokens);
+        return CloneClassGrouper.GroupIntoClasses(matches, indexedFiles);
     }
 }

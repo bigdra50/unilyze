@@ -52,7 +52,11 @@ internal sealed record CodeSmell(
     string? Triage = null,
     bool? InHotPath = null,
     string? MemberId = null,
-    string? LegacyId = null);
+    string? LegacyId = null,
+    // Index into sourceTable, set only when the smell is not in the type's FilePath (partial types).
+    int? FileRef = null,
+    // Pipeline-internal path that FileRef is resolved from; never emitted.
+    string? SourceFile = null);
 
 internal static class CodeSmellDetector
 {

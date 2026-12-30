@@ -2,6 +2,8 @@ namespace Unilyze.Dup;
 
 internal static class CloneRangeMatcher
 {
+    // Every returned range has the same tokens as at least one other returned range. Ranges may
+    // overlap: a file can share different parts of itself with different files.
     public static List<CloneTokenRange> CollectMaximalRanges(
         IReadOnlyList<(string FilePath, IReadOnlyList<NormalizedToken> Tokens)> files,
         Dictionary<ulong, List<(string File, int Start)>> buckets,
@@ -14,7 +16,7 @@ internal static class CloneRangeMatcher
         foreach (var bucket in buckets.Values)
             CollectFromBucket(bucket, fileLookup, minTokens, ranges, seen);
 
-        return MergeOverlaps(ranges);
+        return ranges;
     }
 
     static void CollectFromBucket(
@@ -45,15 +47,16 @@ internal static class CloneRangeMatcher
         if (left.File == right.File && WindowsOverlap(left.Start, right.Start, minTokens))
             return;
 
+        // The pair one token to the left finds the same match
+        if (CanExtendLeft(fileLookup, left, right))
+            return;
+
         if (!SequencesMatch(fileLookup, left, right, minTokens))
             return;
 
-        var extended = ExtendMatch(fileLookup, left, right, minTokens);
-        if (extended.LeftEnd - extended.LeftStart < minTokens)
-            return;
-
-        var leftRange = new CloneTokenRange(left.File, extended.LeftStart, extended.LeftEnd);
-        var rightRange = new CloneTokenRange(right.File, extended.RightStart, extended.RightEnd);
+        var length = ExtendRight(fileLookup, left, right, minTokens);
+        var leftRange = new CloneTokenRange(left.File, left.Start, left.Start + length);
+        var rightRange = new CloneTokenRange(right.File, right.Start, right.Start + length);
 
         if (leftRange.FilePath == rightRange.FilePath && RangesOverlap(leftRange, rightRange))
             return;
@@ -90,71 +93,29 @@ internal static class CloneRangeMatcher
         return true;
     }
 
-    static (int LeftStart, int LeftEnd, int RightStart, int RightEnd) ExtendMatch(
+    static bool CanExtendLeft(
+        IReadOnlyDictionary<string, IReadOnlyList<NormalizedToken>> fileLookup,
+        (string File, int Start) left,
+        (string File, int Start) right) =>
+        left.Start > 0 && right.Start > 0
+        && fileLookup[left.File][left.Start - 1].Text == fileLookup[right.File][right.Start - 1].Text;
+
+    static int ExtendRight(
         IReadOnlyDictionary<string, IReadOnlyList<NormalizedToken>> fileLookup,
         (string File, int Start) left,
         (string File, int Start) right,
-        int minTokens)
+        int length)
     {
         var leftTokens = fileLookup[left.File];
         var rightTokens = fileLookup[right.File];
-        var leftStart = left.Start;
-        var rightStart = right.Start;
-        var leftEnd = left.Start + minTokens;
-        var rightEnd = right.Start + minTokens;
-
-        while (leftStart > 0 && rightStart > 0
-               && leftTokens[leftStart - 1].Text == rightTokens[rightStart - 1].Text)
-        {
-            leftStart--;
-            rightStart--;
-        }
-
-        while (leftEnd < leftTokens.Count && rightEnd < rightTokens.Count
-               && leftTokens[leftEnd].Text == rightTokens[rightEnd].Text)
-        {
-            leftEnd++;
-            rightEnd++;
-        }
-
-        return (leftStart, leftEnd, rightStart, rightEnd);
+        while (left.Start + length < leftTokens.Count && right.Start + length < rightTokens.Count
+               && leftTokens[left.Start + length].Text == rightTokens[right.Start + length].Text)
+            length++;
+        return length;
     }
 
     static bool WindowsOverlap(int leftStart, int rightStart, int length) =>
         leftStart < rightStart + length && rightStart < leftStart + length;
-
-    static List<CloneTokenRange> MergeOverlaps(IReadOnlyList<CloneTokenRange> ranges)
-    {
-        var merged = new List<CloneTokenRange>();
-        foreach (var group in ranges.GroupBy(r => r.FilePath, StringComparer.Ordinal))
-        {
-            var sorted = group.OrderBy(r => r.StartIndex).ToList();
-            if (sorted.Count == 0)
-                continue;
-
-            var current = sorted[0];
-            for (var i = 1; i < sorted.Count; i++)
-            {
-                var next = sorted[i];
-                if (RangesOverlap(current, next))
-                {
-                    current = new CloneTokenRange(
-                        current.FilePath,
-                        Math.Min(current.StartIndex, next.StartIndex),
-                        Math.Max(current.EndIndexExclusive, next.EndIndexExclusive));
-                }
-                else
-                {
-                    merged.Add(current);
-                    current = next;
-                }
-            }
-
-            merged.Add(current);
-        }
-
-        return merged;
-    }
 
     static bool RangesOverlap(CloneTokenRange left, CloneTokenRange right) =>
         left.FilePath == right.FilePath

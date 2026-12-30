@@ -77,4 +77,19 @@ public class HalsteadDerivedMetricsTests
         Assert.True(complex.Effort > simple.Effort);
         Assert.True(complex.EstimatedBugs > simple.EstimatedBugs);
     }
+
+    [Theory]
+    [InlineData("int M(int a, int b) { return a + b; }", 2, 2)]
+    [InlineData("int M(int a) { return a + a; }", 1, 2)]
+    [InlineData("void M() { Foo.Bar(x); }", 3, 3)]
+    [InlineData("void M() { F<int>(x); }", 2, 2)]
+    // Names of types are not operands
+    [InlineData("void M() { Foo x = (Foo)y; }", 2, 2)]
+    [InlineData("void M() { N.Foo<Bar> x = y as Bar; }", 2, 2)]
+    [InlineData("void M() { var x = new Foo(); }", 1, 1)]
+    public void Operands_CountVariableReferencesButNotTypeNames(string code, int unique, int total)
+    {
+        var result = CalcHalstead(code);
+        Assert.Equal((unique, total), (result.UniqueOperands, result.TotalOperands));
+    }
 }

@@ -11,15 +11,17 @@ internal static class CloneReportBuilder
         var totalLines = files.Sum(f => f.LineCount);
         var totalTokens = files.Sum(f => f.Tokens.Count);
         var duplicatedLineKeys = new HashSet<(string File, int Line)>();
-        var duplicatedTokens = 0;
+        var duplicatedTokenKeys = new HashSet<(string File, int Token)>();
 
         foreach (var cloneClass in cloneClasses)
         {
-            duplicatedTokens += cloneClass.TokenCount * cloneClass.Occurrences.Count;
             foreach (var occurrence in cloneClass.Occurrences)
             {
                 for (var line = occurrence.StartLine; line <= occurrence.EndLine; line++)
                     duplicatedLineKeys.Add((occurrence.File, line));
+                // Clones may overlap, so count each token once, as for lines
+                for (var token = occurrence.Tokens.StartIndex; token < occurrence.Tokens.EndIndexExclusive; token++)
+                    duplicatedTokenKeys.Add((occurrence.File, token));
             }
         }
 
@@ -33,7 +35,7 @@ internal static class CloneReportBuilder
             totalLines,
             totalTokens,
             duplicatedLines,
-            duplicatedTokens,
+            duplicatedTokenKeys.Count,
             duplicationPercent,
             cloneClasses.Count,
             suppressedPairCount,

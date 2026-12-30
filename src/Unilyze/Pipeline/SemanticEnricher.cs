@@ -20,7 +20,7 @@ internal static class SemanticEnricher
     static readonly IReadOnlySet<CodeSmellKind> NoDisabledRules = new HashSet<CodeSmellKind>();
 
     private sealed record EnrichmentContext(
-        Dictionary<string, TypeDeclarationSyntax> TypeDeclLookup,
+        Dictionary<string, IReadOnlyList<TypeDeclarationSyntax>> TypeDeclLookup,
         Dictionary<string, TypeNodeInfo> TypeInfoByKey,
         CompilationResult CompilationResult,
         ConcurrentDictionary<SyntaxTree, SemanticModel> ModelCache,
@@ -58,16 +58,21 @@ internal static class SemanticEnricher
                 profile, smellOverrides, informationalSmellKinds, disabledRuleKinds);
         }
 
+        public SemanticModel? GetModel(SyntaxTree tree) =>
+            CompilationResult.Compilation is { } compilation
+                ? ModelCache.GetOrAdd(tree, static (t, c) => c.GetSemanticModel(t), compilation)
+                : null;
+
         static void PrewarmModelCache(
             CompilationResult compilationResult,
-            Dictionary<string, TypeDeclarationSyntax> typeDeclLookup,
+            Dictionary<string, IReadOnlyList<TypeDeclarationSyntax>> typeDeclLookup,
             ConcurrentDictionary<SyntaxTree, SemanticModel> modelCache,
             int? maxParallelism)
         {
             if (compilationResult.Compilation is null)
                 return;
 
-            var uniqueTrees = typeDeclLookup.Values.Select(td => td.SyntaxTree).Distinct().ToList();
+            var uniqueTrees = typeDeclLookup.Values.SelectMany(tds => tds).Select(td => td.SyntaxTree).Distinct().ToList();
             var parallelOptions = new ParallelOptions
             {
                 MaxDegreeOfParallelism = UnilyzeConfig.ResolveMaxParallelism(maxParallelism)
@@ -108,16 +113,9 @@ internal static class SemanticEnricher
         var key = TypeIdentity.GetTypeId(metrics);
         context.TypeInfoByKey.TryGetValue(key, out var typeInfo);
 
-        SemanticModel? model = null;
-        TypeDeclarationSyntax? typeDecl = null;
-        if (context.TypeDeclLookup.TryGetValue(key, out typeDecl)
-            && context.CompilationResult.Compilation is not null)
-        {
-            model = context.ModelCache.GetOrAdd(
-                typeDecl.SyntaxTree,
-                static (t, c) => c.GetSemanticModel(t),
-                context.CompilationResult.Compilation);
-        }
+        var typeDecls = context.TypeDeclLookup.GetValueOrDefault(key, []);
+        var typeDecl = typeDecls.FirstOrDefault();
+        var model = typeDecl is not null ? context.GetModel(typeDecl.SyntaxTree) : null;
 
         var role = typeInfo is not null
             ? UnityContextClassifier.ClassifyRole(typeInfo, typeDecl, model)
@@ -137,20 +135,48 @@ internal static class SemanticEnricher
             ref smells, current, thresholds, context.InformationalSmellKinds);
 
         var wmc = WmcCalculator.Calculate(typeInfo?.Members ?? []);
-        var unityContext = typeDecl is not null
-            ? UnityContextClassifier.Classify(typeDecl, model)
-            : new UnityTypeContext(false, new HashSet<string>());
-        var detected = FeatureDetection.Run(typeDecl, model, unityContext);
+        var unityContext = ClassifyUnityContext(typeDecls, context);
         smells = SmellFiltering.Apply(smells, context.DisabledRuleKinds);
-        detected = SmellFiltering.Apply(detected, context.DisabledRuleKinds);
 
         var suppressionIndex = typeDecl is not null
             ? SuppressionIndex.Build(typeDecl)
             : SuppressionIndex.Empty;
         smells = ApplyInlineSuppressionToMetricSmells(smells, suppressionIndex);
 
-        return StampEnrichedMetrics(
-            current, smells, detected, suppressionIndex, wmc, informationalCount, unityContext);
+        foreach (var decl in typeDecls)
+            smells.AddRange(DetectFeatureSmells(decl, metrics.FilePath, unityContext, context));
+
+        return StampEnrichedMetrics(current, smells, wmc, informationalCount, unityContext);
+    }
+
+    // The declarations of a partial type together decide which of its methods are hot paths.
+    static UnityTypeContext ClassifyUnityContext(
+        IReadOnlyList<TypeDeclarationSyntax> typeDecls, EnrichmentContext context)
+    {
+        var parts = typeDecls
+            .Select(td => UnityContextClassifier.Classify(td, context.GetModel(td.SyntaxTree)))
+            .ToList();
+        return new UnityTypeContext(
+            parts.Any(p => p.IsMonoBehaviour),
+            parts.SelectMany(p => p.HotPathMethodNames).ToHashSet(StringComparer.Ordinal));
+    }
+
+    // Line numbers, and so suppression comments, only mean something within one declaration's file.
+    static IEnumerable<CodeSmell> DetectFeatureSmells(
+        TypeDeclarationSyntax typeDecl,
+        string? typeFilePath,
+        UnityTypeContext unityContext,
+        EnrichmentContext context)
+    {
+        var detected = SmellFiltering.Apply(
+            FeatureDetection.Run(typeDecl, context.GetModel(typeDecl.SyntaxTree), unityContext),
+            context.DisabledRuleKinds);
+        if (detected.Count == 0)
+            return [];
+
+        var filePath = typeDecl.SyntaxTree.FilePath;
+        return SmellMerging.Convert(
+            detected, SuppressionIndex.Build(typeDecl), filePath == typeFilePath ? null : filePath);
     }
 
     static int ApplyInformationalSmells(
@@ -196,17 +222,13 @@ internal static class SemanticEnricher
     static TypeMetrics StampEnrichedMetrics(
         TypeMetrics current,
         IReadOnlyList<CodeSmell> smells,
-        IReadOnlyList<DetectedSmell> detected,
-        SuppressionIndex suppressionIndex,
         int wmc,
         int informationalCount,
         UnityTypeContext unityContext)
     {
-        var allSmells = SmellMerging.Convert(smells, detected, suppressionIndex);
-        var activeDetected = detected.Where(d => !suppressionIndex.IsDetectorSmellSuppressed(d, out _)).ToList();
-        var boxingCount = SmellMerging.CountByKind(activeDetected, CodeSmellKind.BoxingAllocation);
-        var closureCount = SmellMerging.CountByKind(activeDetected, CodeSmellKind.ClosureCapture);
-        var paramsCount = SmellMerging.CountByKind(activeDetected, CodeSmellKind.ParamsArrayAllocation);
+        var boxingCount = SmellMerging.CountActive(smells, CodeSmellKind.BoxingAllocation);
+        var closureCount = SmellMerging.CountActive(smells, CodeSmellKind.ClosureCapture);
+        var paramsCount = SmellMerging.CountActive(smells, CodeSmellKind.ParamsArrayAllocation);
 
         return current with
         {
@@ -214,7 +236,7 @@ internal static class SemanticEnricher
             BoxingCount = boxingCount > 0 ? boxingCount : null,
             ClosureCaptureCount = closureCount > 0 ? closureCount : null,
             ParamsAllocationCount = paramsCount > 0 ? paramsCount : null,
-            CodeSmells = allSmells.Count > 0 ? allSmells : null,
+            CodeSmells = smells.Count > 0 ? smells : null,
             InformationalCount = informationalCount > 0 ? informationalCount : null,
             HotPathMethodCount = unityContext.IsMonoBehaviour
                 ? unityContext.HotPathMethodNames.Count
@@ -361,13 +383,10 @@ internal static class SemanticEnricher
     static class FeatureDetection
     {
         public static IReadOnlyList<DetectedSmell> Run(
-            TypeDeclarationSyntax? td,
+            TypeDeclarationSyntax td,
             SemanticModel? mdl,
             UnityTypeContext unityContext)
         {
-            if (td is null)
-                return [];
-
             try
             {
                 if (TestSimulateRoslynFailureInFeatureDetect?.Invoke(td) == true)
@@ -458,12 +477,11 @@ internal static class SemanticEnricher
     static class SmellMerging
     {
         public static List<CodeSmell> Convert(
-            IReadOnlyList<CodeSmell> baseSmells,
             IReadOnlyList<DetectedSmell> detected,
-            SuppressionIndex suppressionIndex)
+            SuppressionIndex suppressionIndex,
+            string? sourceFile)
         {
-            var allSmells = new List<CodeSmell>(baseSmells.Count + detected.Count);
-            allSmells.AddRange(baseSmells);
+            var allSmells = new List<CodeSmell>(detected.Count);
             foreach (var d in detected)
             {
                 var suppressed = suppressionIndex.IsDetectorSmellSuppressed(d, out var justification);
@@ -471,12 +489,13 @@ internal static class SemanticEnricher
                     d.Kind, d.Severity, d.TypeName, d.MethodName, d.Message, d.Line,
                     Suppressed: suppressed ? true : null,
                     SuppressionJustification: justification,
-                    InHotPath: d.InHotPath));
+                    InHotPath: d.InHotPath,
+                    SourceFile: sourceFile));
             }
             return allSmells;
         }
 
-        public static int CountByKind(IReadOnlyList<DetectedSmell> detected, CodeSmellKind kind)
-            => detected.Count(d => d.Kind == kind);
+        public static int CountActive(IReadOnlyList<CodeSmell> smells, CodeSmellKind kind)
+            => smells.Count(s => s.Kind == kind && s.Suppressed != true);
     }
 }

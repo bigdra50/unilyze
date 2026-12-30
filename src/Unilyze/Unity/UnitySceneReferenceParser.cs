@@ -16,16 +16,16 @@ internal static partial class UnitySceneReferenceParser
 {
     const int MonoBehaviourClassId = 114;
 
-    [GeneratedRegex(@"^--- !u!(\d+) &(\d+)$")]
+    [GeneratedRegex(@"^--- !u!(\d+) &(-?\d+)(?: stripped)?\s*$")]
     private static partial Regex DocumentHeaderRegex();
 
     [GeneratedRegex(@"^\s*m_Script:\s*\{fileID:\s*11500000,\s*guid:\s*([a-fA-F0-9]+)")]
     private static partial Regex ScriptGuidRegex();
 
-    [GeneratedRegex(@"^\s*([A-Za-z_][A-Za-z0-9_]*):\s*\{fileID:\s*(\d+)(?:,\s*guid:\s*([a-fA-F0-9]+))?")]
+    [GeneratedRegex(@"^\s*([A-Za-z_][A-Za-z0-9_]*):\s*\{fileID:\s*(-?\d+)(?:,\s*guid:\s*([a-fA-F0-9]+))?")]
     private static partial Regex InlineReferenceRegex();
 
-    [GeneratedRegex(@"^\s*-\s*\{fileID:\s*(\d+)(?:,\s*guid:\s*([a-fA-F0-9]+))?")]
+    [GeneratedRegex(@"^\s*-\s*\{fileID:\s*(-?\d+)(?:,\s*guid:\s*([a-fA-F0-9]+))?")]
     private static partial Regex SequenceReferenceRegex();
 
     public static UnityAssetParseResult? TryParseFile(string filePath)

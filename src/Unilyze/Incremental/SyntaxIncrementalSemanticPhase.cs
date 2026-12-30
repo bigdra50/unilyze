@@ -115,7 +115,7 @@ internal static class SyntaxIncrementalSemanticPhase
 
         var targets = reEnrichTypeIds
             .Where(typeDeclLookup.ContainsKey)
-            .Select(typeId => (TypeId: typeId, Decl: typeDeclLookup[typeId]))
+            .Select(typeId => (TypeId: typeId, Decls: typeDeclLookup[typeId]))
             .ToList();
 
         var modelCache = new ConcurrentDictionary<SyntaxTree, SemanticModel>();
@@ -126,11 +126,15 @@ internal static class SyntaxIncrementalSemanticPhase
         };
         Parallel.ForEach(targets, parallelOptions, target =>
         {
-            var model = modelCache.GetOrAdd(
-                target.Decl.SyntaxTree,
-                static (t, c) => c.GetSemanticModel(t),
-                compilationResult.Compilation);
-            results[target.TypeId] = UsageRecorder.Record(target.Decl, model, assemblyByFilePath);
+            results[target.TypeId] = target.Decls
+                .SelectMany(decl => UsageRecorder.Record(
+                    decl,
+                    modelCache.GetOrAdd(
+                        decl.SyntaxTree, static (t, c) => c.GetSemanticModel(t), compilationResult.Compilation),
+                    assemblyByFilePath))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
         });
 
         return results;
