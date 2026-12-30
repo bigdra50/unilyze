@@ -69,8 +69,8 @@ internal static class HalsteadCalculator
             var walker = new HalsteadWalker(operatorCounts, operandCounts);
             walker.Visit(body);
 
-            var n1 = SumValues(operatorCounts);
-            var n2 = SumValues(operandCounts);
+            var n1 = operatorCounts.Values.Sum();
+            var n2 = operandCounts.Values.Sum();
             var eta1 = operatorCounts.Count;
             var eta2 = operandCounts.Count;
 
@@ -126,14 +126,6 @@ internal static class HalsteadCalculator
     {
         if (dict.Count < 1024)
             DictPool.Enqueue(dict);
-    }
-
-    static int SumValues(Dictionary<string, int> dict)
-    {
-        var sum = 0;
-        foreach (var value in dict.Values)
-            sum += value;
-        return sum;
     }
 
     static void AddToken(Dictionary<string, int> dict, string token)

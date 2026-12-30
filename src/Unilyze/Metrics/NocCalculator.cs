@@ -13,9 +13,7 @@ internal static class NocCalculator
                 continue;
 
             var parentId = dep.ToTypeId ?? dep.ToType;
-            if (!counts.TryGetValue(parentId, out _))
-                counts[parentId] = 0;
-            counts[parentId]++;
+            counts[parentId] = counts.GetValueOrDefault(parentId) + 1;
         }
 
         return counts;

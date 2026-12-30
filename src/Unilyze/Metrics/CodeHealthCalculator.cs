@@ -221,20 +221,9 @@ internal static class CodeHealthCalculator
             return maximumPenalty;
 
         if (value <= warningUpper)
-        {
-            var denominator = warningUpper - safeUpper;
-            if (denominator <= 0)
-                return maximumPenalty * 0.25;
+            return (value - safeUpper) / (warningUpper - safeUpper) * maximumPenalty * 0.25;
 
-            var ratio = (value - safeUpper) / denominator;
-            return ratio * maximumPenalty * 0.25;
-        }
-
-        var alertDenominator = alertUpper - warningUpper;
-        if (alertDenominator <= 0)
-            return maximumPenalty;
-
-        var alertRatio = (value - warningUpper) / alertDenominator;
+        var alertRatio = (value - warningUpper) / (alertUpper - warningUpper);
         return maximumPenalty * (0.25 + alertRatio * 0.75);
     }
 
@@ -275,15 +264,7 @@ internal static class CodeHealthCalculator
         if (value <= low10) return 10.0;
         if (value >= high1) return 1.0;
         if (value <= low5)
-        {
-            var ratio = (value - low10) / (low5 - low10);
-            return 10.0 - ratio * 5.0;
-        }
-        else
-        {
-            var ratio = (value - low5) / (high1 - low5);
-            return 5.0 - ratio * 4.0;
-        }
+            return 10.0 - (value - low10) / (low5 - low10) * 5.0;
+        return 5.0 - (value - low5) / (high1 - low5) * 4.0;
     }
-
 }

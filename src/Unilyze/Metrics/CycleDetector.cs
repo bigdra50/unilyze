@@ -116,10 +116,7 @@ sealed class TarjanScc(Dictionary<string, List<string>> adjacency)
 
     void VisitNeighbors(string v)
     {
-        if (!adjacency.TryGetValue(v, out var neighbors))
-            return;
-
-        foreach (var w in neighbors)
+        foreach (var w in adjacency[v])
         {
             if (_indices.ContainsKey(w))
             {
@@ -127,9 +124,6 @@ sealed class TarjanScc(Dictionary<string, List<string>> adjacency)
                     _lowlinks[v] = Math.Min(_lowlinks[v], _indices[w]);
                 continue;
             }
-
-            if (!adjacency.ContainsKey(w))
-                continue;
 
             StrongConnect(w);
             _lowlinks[v] = Math.Min(_lowlinks[v], _lowlinks[w]);
