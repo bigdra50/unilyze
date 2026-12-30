@@ -291,4 +291,34 @@ public sealed class SerializedReferenceTests : IDisposable
 
         return AnalysisPipeline.Build(fixtureRoot, null, null, excludeGeneratedCode: false);
     }
+
+    [Theory]
+    [InlineData("30 stripped")]
+    [InlineData("-30")]
+    [InlineData("-30 stripped")]
+    public void Parser_StartsNewDocumentAtEveryHeader(string header)
+    {
+        WriteFile("test.unity", $$"""
+            %YAML 1.1
+            %TAG !u! tag:unity3d.com,2011:
+            --- !u!114 &10
+            MonoBehaviour:
+              m_Script: {fileID: 11500000, guid: aaa0000000000000000000000000001, type: 3}
+              spawner: {fileID: -30}
+              list:
+              - {fileID: -30}
+            --- !u!114 &{{header}}
+            MonoBehaviour:
+              m_Script: {fileID: 11500000, guid: bbb0000000000000000000000000002, type: 3}
+            """);
+
+        var parsed = UnitySceneReferenceParser.TryParseFile(Path.Combine(_tempDir, "test.unity"))!;
+
+        var first = parsed.MonoBehaviours[10];
+        Assert.Equal("aaa0000000000000000000000000001", first.ScriptGuid);
+        Assert.Equal(-30, Assert.Single(first.FieldReferences["spawner"]).FileId);
+        Assert.Equal(-30, Assert.Single(first.FieldReferences["list"]).FileId);
+        var second = parsed.MonoBehaviours[long.Parse(header.Split(' ')[0])];
+        Assert.Equal("bbb0000000000000000000000000002", second.ScriptGuid);
+    }
 }
