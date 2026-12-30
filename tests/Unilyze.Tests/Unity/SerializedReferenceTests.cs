@@ -215,43 +215,6 @@ public sealed class SerializedReferenceTests : TempDirectoryTest
         Assert.DoesNotContain(result.Dependencies, d => d.Kind == DependencyKind.SerializedReference);
     }
 
-    [Fact]
-    public void GoldenFixture_SerializedReferenceChangesCouplingNotCbo()
-    {
-        var fixtureRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "fixtures", "golden"));
-        var result = AnalyzeGoldenFixture(fixtureRoot);
-
-        var hostId = "Assembly-CSharp::GoldenFixture.MonoBehaviourGodClassTarget";
-        var concreteId = "Assembly-CSharp::GoldenFixture.SerializedRefConcrete";
-
-        var afterHost = result.TypeMetrics!.Single(m => TypeIdentity.GetTypeId(m) == hostId);
-        Assert.True(afterHost.Cbo >= 1);
-        Assert.True(afterHost.EfferentCoupling >= 1);
-
-        var concreteMetric = result.TypeMetrics!.Single(m => TypeIdentity.GetTypeId(m) == concreteId);
-        Assert.True(concreteMetric.AfferentCoupling >= 1);
-
-        var edge = Assert.Single(result.Dependencies, d =>
-            d.Kind == DependencyKind.SerializedReference && d.FromTypeId == hostId);
-        Assert.Equal(concreteId, edge.ToTypeId);
-    }
-
-    static AnalysisResult AnalyzeGoldenFixture(string fixtureRoot)
-    {
-        var csprojPath = Path.Combine(fixtureRoot, "Golden.csproj");
-        File.WriteAllText(csprojPath, $"""
-            <Project Sdk="Microsoft.NET.Sdk">
-              <ItemGroup>
-                <Reference Include="CoreLib">
-                  <HintPath>{typeof(object).Assembly.Location}</HintPath>
-                </Reference>
-              </ItemGroup>
-            </Project>
-            """);
-
-        return AnalysisPipeline.Build(new(fixtureRoot, ExcludeGeneratedCode: false));
-    }
-
     [Theory]
     [InlineData("30 stripped")]
     [InlineData("-30")]

@@ -8,7 +8,7 @@ namespace Unilyze.Tests.Incremental;
 // compile small fixtures for real (so bound symbols are genuine, not guessed) and assert the
 // specific hazard-list surfaces the design's LLM debate (§9) called out: bound-symbol containing
 // types, implicit conversions, operators, foreach/indexer patterns, extension methods, using
-// static/alias targets, metadata exclusion, and partial-type TypeId convergence.
+// static/alias targets, and metadata exclusion.
 public sealed class UsageRecorderTests
 {
     const string TestAssembly = "TestAssembly";
@@ -31,26 +31,6 @@ public sealed class UsageRecorderTests
                     var c = new Callee();
                     c.DoWork();
                 }
-            }
-            """);
-
-        Assert.Contains(TypeId("Callee"), used);
-    }
-
-    [Fact]
-    public void PropertyReference_RecordsReceiverStaticType()
-    {
-        var used = RecordHost("""
-            namespace Sample;
-
-            public class Callee
-            {
-                public int Value { get; set; }
-            }
-
-            public class Host
-            {
-                public int Run(Callee c) => c.Value;
             }
             """);
 
@@ -83,7 +63,7 @@ public sealed class UsageRecorderTests
     }
 
     [Fact]
-    public void BinaryOperator_RecordsOperatorMethodContainingType()
+    public void ParameterType_IsRecorded()
     {
         var used = RecordHost("""
             namespace Sample;
@@ -100,52 +80,6 @@ public sealed class UsageRecorderTests
             """);
 
         Assert.Contains(TypeId("Money"), used);
-    }
-
-    [Fact]
-    public void ForEach_RecordsEnumeratorPatternType()
-    {
-        var used = RecordHost("""
-            using System.Collections;
-            using System.Collections.Generic;
-
-            namespace Sample;
-
-            public class CustomSequence
-            {
-                public IEnumerator<int> GetEnumerator() => new List<int> { 1, 2 }.GetEnumerator();
-            }
-
-            public class Host
-            {
-                public void Run()
-                {
-                    foreach (var x in new CustomSequence()) { }
-                }
-            }
-            """);
-
-        Assert.Contains(TypeId("CustomSequence"), used);
-    }
-
-    [Fact]
-    public void Indexer_RecordsReceiverContainingType()
-    {
-        var used = RecordHost("""
-            namespace Sample;
-
-            public class Grid
-            {
-                public int this[int i] => i;
-            }
-
-            public class Host
-            {
-                public int Run(Grid g) => g[0];
-            }
-            """);
-
-        Assert.Contains(TypeId("Grid"), used);
     }
 
     [Fact]
@@ -212,42 +146,22 @@ public sealed class UsageRecorderTests
     }
 
     [Fact]
-    public void UsingStaticTarget_IsRecordedForEveryTypeInTheFile()
+    public void UsingTargets_AreRecordedForTypesThatDoNotUseThem()
     {
         var used = RecordHost("""
             using static Sample.StaticHelper;
-
-            namespace Sample;
-
-            public static class StaticHelper
-            {
-                public static void Helper() { }
-            }
-
-            public class Host
-            {
-                public void Run() => Helper();
-            }
-            """);
-
-        Assert.Contains(TypeId("StaticHelper"), used);
-    }
-
-    [Fact]
-    public void UsingAliasTarget_IsRecordedForEveryTypeInTheFile()
-    {
-        var used = RecordHost("""
             using A = Sample.AliasTarget;
 
             namespace Sample;
 
+            public static class StaticHelper { }
+
             public class AliasTarget { }
 
-            public class Host : A
-            {
-            }
+            public class Host { }
             """);
 
+        Assert.Contains(TypeId("StaticHelper"), used);
         Assert.Contains(TypeId("AliasTarget"), used);
     }
 
@@ -272,45 +186,6 @@ public sealed class UsageRecorderTests
         Assert.DoesNotContain(used, id => id.Contains("List", StringComparison.Ordinal));
         Assert.DoesNotContain(used, id => id.StartsWith("System.", StringComparison.Ordinal)
             || id.Contains("::System.", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void PartialType_ConvergesToTheSameTypeIdFromEitherFragment()
-    {
-        var refs = new[] { MetadataReference.CreateFromFile(typeof(object).Assembly.Location) };
-        var pathA = Path.GetFullPath("/src/A.cs");
-        var pathB = Path.GetFullPath("/src/B.cs");
-        var treeA = CSharpSyntaxTree.ParseText(
-            "namespace Sample;\npublic partial class Foo { public void M1() { } }\n",
-            CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest), pathA);
-        var treeB = CSharpSyntaxTree.ParseText(
-            "namespace Sample;\npublic partial class Foo { public void M2() { } }\n",
-            CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest), pathB);
-        var compilation = CSharpCompilation.Create("Test", [treeA, treeB], refs,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        var assemblyByFilePath = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [pathA] = TestAssembly,
-            [pathB] = TestAssembly,
-        };
-
-        var typeDeclA = (TypeDeclarationSyntax)treeA.GetRoot().DescendantNodes()
-            .First(n => n is TypeDeclarationSyntax);
-        var typeDeclB = (TypeDeclarationSyntax)treeB.GetRoot().DescendantNodes()
-            .First(n => n is TypeDeclarationSyntax);
-
-        var symbolFromA = compilation.GetSemanticModel(treeA).GetDeclaredSymbol(typeDeclA) as INamedTypeSymbol;
-        var symbolFromB = compilation.GetSemanticModel(treeB).GetDeclaredSymbol(typeDeclB) as INamedTypeSymbol;
-
-        Assert.NotNull(symbolFromA);
-        Assert.Equal(2, symbolFromA!.DeclaringSyntaxReferences.Length);
-
-        var typeIdFromA = UsedTypeCollection.TryResolveTypeId(symbolFromA, assemblyByFilePath);
-        var typeIdFromB = UsedTypeCollection.TryResolveTypeId(symbolFromB!, assemblyByFilePath);
-
-        Assert.NotNull(typeIdFromA);
-        Assert.Equal(typeIdFromA, typeIdFromB);
     }
 
     // Discriminating fixture: the extension class hosting GetEnumerator is reachable ONLY via

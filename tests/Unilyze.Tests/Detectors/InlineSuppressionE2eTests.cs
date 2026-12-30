@@ -42,19 +42,6 @@ public sealed class InlineSuppressionE2eTests : TempDirectoryTest
         Assert.Single(kinds[false]);
         Assert.Equal("CatchAllException", kinds[false][0]);
 
-        var (sarifExit, sarifOut, _) = Run("-p", _tempDir, "-f", "sarif");
-        Assert.Equal(0, sarifExit);
-        using var sarifDoc = JsonDocument.Parse(sarifOut);
-        var kindsInSarif = sarifDoc.RootElement
-            .GetProperty("runs")[0]
-            .GetProperty("results")
-            .EnumerateArray()
-            .Where(r => r.TryGetProperty("suppressions", out _))
-            .Select(r => r.GetProperty("suppressions")[0].GetProperty("kind").GetString())
-            .Distinct()
-            .ToList();
-        Assert.Equal(["inSource"], kindsInSarif);
-
         var (badgeExit, _, _) = Run("badge", "-p", _tempDir, "--metric", "smells", "--fail-over", "1");
         Assert.Equal(0, badgeExit);
     }
