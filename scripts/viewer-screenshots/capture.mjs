@@ -66,6 +66,15 @@ function startServe(dll, projectDir) {
   });
 }
 
+async function expectMatches(page, label, expected) {
+  const highlighted = () => page.evaluate(
+    () => window.unilyzeCy.nodes('.hl').map((n) => n.data('label')).sort().join());
+  await page.waitForFunction(
+    (names) => window.unilyzeCy.nodes('.hl').map((n) => n.data('label')).sort().join() === names,
+    expected, { timeout: 10000 }
+  ).catch(async () => fail(`${label} highlights ${(await highlighted()) || 'nothing'} instead of ${expected}`));
+}
+
 // Static diff report: nested and generic types must carry their diff, and the report view
 // must render when Cytoscape is missing.
 async function captureStaticDiff(dll, browser) {
@@ -89,6 +98,9 @@ public class Foo<T> { public int G(int x) { ${body} return x; } }
     execFileSync('dotnet', [dll, 'diff', join(dir, 'before.json'), join(dir, 'after.json'), '-f', 'html', '--no-open', '-o', html]);
 
     await page.goto('file://' + html);
+    await page.click('#fSmells');
+    await expectMatches(page, 'smells filter', 'Foo<T>,Inner');
+    await page.click('#fSmells');
     await page.click('#bExp');
     await page.waitForFunction(() => cy.nodes('[nodeType="type"]').length === 4, { timeout: 30000 })
       .catch(() => fail('static diff did not show all types'));
@@ -142,6 +154,13 @@ async function main() {
     const stats = (await page.textContent('#st').catch(() => '')) || '';
     if (!/\d+ types/.test(stats)) fail(`stats bar missing type count (was "${stats}")`);
     await page.screenshot({ path: join(outDir, '01-initial.png') });
+
+    // Searching for a type must open its collapsed namespace.
+    await page.fill('#q', 'money');
+    await expectMatches(page, 'search "money"', 'Money');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(outDir, '09-search.png') });
+    await page.fill('#q', '');
 
     // (2) Expanded type-dependency graph.
     await page.click('#bExp');
