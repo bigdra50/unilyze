@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Unilyze.Config;
+using Unilyze.Findings;
 
 namespace Unilyze.Serve;
 
@@ -37,19 +39,37 @@ internal static class ServeInputFingerprint
     {
         var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
         EnumerateRelevantFiles(projectRoot, stamps);
-        AppendExplicitInputs(projectRoot, explicitInputPaths, stamps);
+        foreach (var (name, stamp) in StampExplicitInputs(projectRoot, explicitInputPaths))
+            stamps[name] = stamp;
         return stamps;
     }
 
-    static void AppendExplicitInputs(
+    /// <summary>The config, baseline and triage files that analysis reads, wherever they are.</summary>
+    public static IReadOnlyList<string> ResolveExplicitInputPaths(
         string projectRoot,
-        IReadOnlyCollection<string>? explicitInputPaths,
-        Dictionary<string, string> stamps)
+        IReadOnlyList<string> excludeDirs,
+        string? profile = null)
     {
-        if (explicitInputPaths is not { Count: > 0 })
-            return;
+        var paths = new List<string>
+        {
+            UnilyzeConfig.GetGlobalConfigPath(),
+            UnilyzeConfig.GetProjectConfigPath(projectRoot),
+        };
+        var config = UnilyzeConfig.LoadMerged(projectRoot, excludeDirs, profile);
+        if (config.Baseline is { } baselinePath)
+            paths.Add(BaselineFile.ResolvePath(projectRoot, baselinePath));
+        paths.Add(config.Triage is { } triagePath
+            ? TriageFile.ResolvePath(projectRoot, triagePath)
+            : TriageFile.DefaultPath(projectRoot));
+        return paths;
+    }
 
-        foreach (var path in explicitInputPaths.Distinct(SourcePathBoundary.PathComparer))
+    public static IReadOnlyDictionary<string, string> StampExplicitInputs(
+        string projectRoot,
+        IReadOnlyCollection<string>? explicitInputPaths)
+    {
+        var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in (explicitInputPaths ?? []).Distinct(SourcePathBoundary.PathComparer))
         {
             var fullPath = Path.GetFullPath(path);
             try
@@ -65,24 +85,24 @@ internal static class ServeInputFingerprint
                 stamps["explicit:" + fullPath] = "unavailable";
             }
         }
+
+        return stamps;
     }
+
+    // A folder this user may not read (e.g. root-owned container data) holds no inputs either.
+    static readonly EnumerationOptions AllReadableFiles = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        AttributesToSkip = 0,
+    };
 
     static void EnumerateRelevantFiles(string projectRoot, Dictionary<string, string> stamps)
     {
         if (!Directory.Exists(projectRoot))
             return;
 
-        IEnumerable<string> files;
-        try
-        {
-            files = Directory.EnumerateFiles(projectRoot, "*", SearchOption.AllDirectories);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return;
-        }
-
-        foreach (var file in files)
+        foreach (var file in Directory.EnumerateFiles(projectRoot, "*", AllReadableFiles))
         {
             if (!ServeInputFilter.IsRelevant(file, projectRoot))
                 continue;

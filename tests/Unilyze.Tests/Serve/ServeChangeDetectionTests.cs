@@ -32,12 +32,68 @@ public sealed class ServeChangeDetectionTests : IDisposable
     [InlineData(".unilyze/triage.json", true)]
     [InlineData(".unilyze/baseline.json", false)]
     [InlineData(".unilyze.json", true)]
+    [InlineData("Assets/Scripts/Logs/Foo.cs", true)]
+    [InlineData("Assets/Scripts/Temp/Foo.cs", true)]
+    [InlineData("Logs/Foo.cs", false)]
+    [InlineData("Temp/Bin/Debug/App.dll", false)]
     [InlineData("README.md", false)]
     [InlineData("Assets/Notes.txt", false)]
     public void IsRelevant_ClassifiesAnalysisInputs(string relativePath, bool expected)
     {
         var full = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
         Assert.Equal(expected, ServeInputFilter.IsRelevant(full, _root));
+    }
+
+    [Fact]
+    public void IsRelevant_ExcludesTempOfANestedUnityProject()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "game", "Assets"));
+        Directory.CreateDirectory(Path.Combine(_root, "game", "ProjectSettings"));
+
+        Assert.False(ServeInputFilter.IsRelevant(Path.Combine(_root, "game", "Temp", "App.dll"), _root));
+    }
+
+    // Root may read everything, so this only bites when the tests run as an ordinary user.
+    [Fact]
+    public void ComputeStamps_SkipsUnreadableDirectories()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
+        var locked = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            Assert.Contains("A.cs", ServeInputFingerprint.ComputeStamps(_root).Keys);
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public void ChangedFiles_KeepEditsSeenByAnUnpublishedBuild()
+    {
+        File.WriteAllText(Path.Combine(_root, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        var a = Path.Combine(_root, "A.cs");
+        var b = Path.Combine(_root, "B.cs");
+        File.WriteAllText(a, "class A {}");
+        File.WriteAllText(b, "class B {}");
+        var builder = new SnapshotBuilder(new ServeOptions(
+            Path: _root, Port: null, NoOpen: true, RequestedLevel: AnalysisLevel.Syntax, Profile: null,
+            ExcludeDirs: [], Prefix: null, Assembly: null, ResolveNuget: false, IncludeGenerated: false,
+            TargetFramework: null));
+        builder.Build();
+        builder.MarkPublished();
+
+        File.WriteAllText(a, "class A { int x; }");
+        builder.Build(); // superseded by the next edit, never published
+        File.WriteAllText(b, "class B { int x; }");
+        var content = builder.Build();
+
+        Assert.Equal(["A.cs", "B.cs"], content.ChangedFileIds!.Select(id => content.FileIdToDisplayPath[id]).Order());
     }
 
     [Fact]
