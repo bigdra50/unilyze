@@ -116,6 +116,7 @@ typeMetrics[]:
     .message                           string   Human-readable description
     .methodName                        string?  Affected method (null for type-level)
     .line                              int?     Source line of the occurrence (optional; null for type-level smells)
+    .fileRef                           int?     Index into sourceTable when the smell is in another file of a partial type
     .baselined                         bool?    true when suppressed by --baseline (optional; omitted when absent)
     .id                                string?  Stable finding identity (unilyzeFingerprint/v1; optional on legacy snapshots)
     .triage                            string?  Verdict from .unilyze/triage.json: confirmed, false-positive, wontfix

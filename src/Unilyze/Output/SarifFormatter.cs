@@ -187,7 +187,8 @@ internal static class SarifFormatter
 
                 var ruleId = RuleDefinitions[ruleIndex].RuleId;
                 results.Add(SarifFormattingHelpers.BuildResultObject(
-                    ruleId, ruleIndex, smell, typeMetrics, result.ProjectPath));
+                    ruleId, ruleIndex, smell, typeMetrics, result.ProjectPath,
+                    result.GetFilePath(typeMetrics, smell)));
             }
         }
 

@@ -54,6 +54,7 @@ static class SarifFormattingHelpers
         CodeSmell smell,
         TypeMetrics typeMetrics,
         string projectPath,
+        string? smellFilePath,
         int? occurrenceIndex = null)
     {
         var level = smell.Severity == SmellSeverity.Critical ? "error" : "warning";
@@ -80,7 +81,7 @@ static class SarifFormattingHelpers
             },
         };
 
-        var location = BuildLocation(typeMetrics, smell, projectPath);
+        var location = BuildLocation(typeMetrics, smell, projectPath, smellFilePath);
         if (location is not null)
             resultObj["locations"] = new JsonArray { location };
 
@@ -147,11 +148,12 @@ static class SarifFormattingHelpers
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    static JsonObject? BuildLocation(TypeMetrics typeMetrics, CodeSmell smell, string projectPath)
+    static JsonObject? BuildLocation(
+        TypeMetrics typeMetrics, CodeSmell smell, string projectPath, string? smellFilePath)
     {
-        if (string.IsNullOrEmpty(typeMetrics.FilePath)) return null;
+        if (string.IsNullOrEmpty(smellFilePath)) return null;
 
-        var relativePath = GetRelativePath(projectPath, typeMetrics.FilePath);
+        var relativePath = GetRelativePath(projectPath, smellFilePath);
         var physicalLocation = new JsonObject
         {
             ["artifactLocation"] = new JsonObject

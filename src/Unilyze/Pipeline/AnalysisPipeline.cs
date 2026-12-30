@@ -105,7 +105,8 @@ internal static class AnalysisPipeline
             SyntaxCacheStore.Save(discover.ProjectRoot, manifest);
         }
 
-        var (sourceTable, typesWithFileRefs) = BuildSourceTableAndFixRefs(resolvedTypes);
+        var (sourceTable, typesWithFileRefs, metricsWithFileRefs) =
+            SourceTableBuilder.Build(resolvedTypes, finalMetrics);
 
         var profileField = config.Profile == SmellThresholdProfiles.DefaultProfileName
             ? null
@@ -127,7 +128,7 @@ internal static class AnalysisPipeline
             assemblyInfos,
             typesWithFileRefs,
             deps,
-            finalMetrics,
+            metricsWithFileRefs,
             compile.AnalysisLevel,
             cycles,
             AnalysisResult.CurrentMetricsVersion,
@@ -146,52 +147,5 @@ internal static class AnalysisPipeline
             SourceTable: sourceTable.Count > 0 ? sourceTable : null);
 
         return FindingFingerprint.AssignIds(result);
-    }
-
-    static (List<string> Table, IReadOnlyList<TypeNodeInfo> Types) BuildSourceTableAndFixRefs(
-        IReadOnlyList<TypeNodeInfo> types)
-    {
-        var allPaths = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var type in types)
-        {
-            if (!string.IsNullOrEmpty(type.FilePath))
-                allPaths.Add(type.FilePath);
-            foreach (var m in type.Members)
-                if (!string.IsNullOrEmpty(m.SourceFile))
-                    allPaths.Add(m.SourceFile);
-            if (type.Declarations is not null)
-                foreach (var d in type.Declarations)
-                    if (!string.IsNullOrEmpty(d.SourceFile))
-                        allPaths.Add(d.SourceFile);
-        }
-
-        var sortedPaths = allPaths.OrderBy(p => p, StringComparer.Ordinal).ToList();
-        var pathToIndex = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < sortedPaths.Count; i++)
-            pathToIndex[sortedPaths[i]] = i;
-
-        var table = sortedPaths;
-
-        int ResolveRef(string? path) =>
-            !string.IsNullOrEmpty(path) && pathToIndex.TryGetValue(path, out var idx) ? idx : 0;
-
-        var updated = types.Select(type =>
-        {
-            var members = type.Members.Select(m =>
-            {
-                var memberFileRef = ResolveRef(m.SourceFile ?? type.FilePath);
-                return m.Location is not null
-                    ? m with { Location = m.Location with { FileRef = memberFileRef }, SourceFile = null }
-                    : m with { SourceFile = null };
-            }).ToList();
-
-            var declarations = type.Declarations?.Select(d =>
-                d with { FileRef = ResolveRef(d.SourceFile ?? type.FilePath), SourceFile = null }
-            ).ToList();
-
-            return type with { Members = members, Declarations = declarations };
-        }).ToList();
-
-        return ([..table], updated);
     }
 }

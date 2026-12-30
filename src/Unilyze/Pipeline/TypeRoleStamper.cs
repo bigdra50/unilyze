@@ -25,7 +25,8 @@ internal static class TypeRoleStamper
         {
             var type = types[i];
             var key = TypeIdentity.GetTypeId(type);
-            typeDeclLookup.TryGetValue(key, out var typeDecl);
+            typeDeclLookup.TryGetValue(key, out var typeDecls);
+            var typeDecl = typeDecls?[0];
             SemanticModel? model = null;
             if (typeDecl is not null && compilationResult.Compilation is not null)
             {

@@ -16,13 +16,14 @@ internal static class QueryEvidenceAssembler
             : null;
 
         var packs = selectedTypes
-            .Select(type => BuildPack(type, dependencies, surfaceByTypeId))
+            .Select(type => BuildPack(analysis, type, dependencies, surfaceByTypeId))
             .ToList();
 
         return new QueryResult(analysis.ProjectPath, analysis.AnalyzedAt, packs);
     }
 
     static TypeEvidencePack BuildPack(
+        AnalysisResult analysis,
         TypeMetrics type,
         IReadOnlyList<TypeDependency> dependencies,
         Dictionary<string, TypeApiSurface>? surfaceByTypeId)
@@ -35,7 +36,7 @@ internal static class QueryEvidenceAssembler
                 s.Severity,
                 s.MethodName,
                 s.Message,
-                ResolveSmellAnchor(type, s),
+                ResolveSmellAnchor(type, s, analysis.GetFilePath(type, s)),
                 s.Id,
                 s.Triage))
             .ToList();
@@ -127,10 +128,10 @@ internal static class QueryEvidenceAssembler
             || dep.FromType.Equals(TypeIdentity.GetQualifiedName(type), StringComparison.Ordinal);
     }
 
-    static string? ResolveSmellAnchor(TypeMetrics type, CodeSmell smell)
+    static string? ResolveSmellAnchor(TypeMetrics type, CodeSmell smell, string? smellFilePath)
     {
         if (smell.Line is > 0)
-            return FormatAnchor(type.FilePath, smell.Line);
+            return FormatAnchor(smellFilePath, smell.Line);
 
         if (smell.MethodName != null)
         {

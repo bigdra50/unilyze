@@ -20,26 +20,45 @@ internal static class SyntaxLookups
         return treeByPath;
     }
 
-    internal static Dictionary<string, TypeDeclarationSyntax> BuildTypeDeclLookup(
+    // Every declaration of each type; partial types have several, possibly in several files.
+    // The first is the one at the type's own FilePath.
+    internal static Dictionary<string, IReadOnlyList<TypeDeclarationSyntax>> BuildTypeDeclLookup(
         IReadOnlyList<TypeNodeInfo> allTypes,
         Dictionary<string, SyntaxTree> treeByPath)
     {
-        var typeDeclLookup = new Dictionary<string, TypeDeclarationSyntax>();
+        var declsByFile = new Dictionary<(string Path, string Assembly), ILookup<string, TypeDeclarationSyntax>>();
+        var typeDeclLookup = new Dictionary<string, IReadOnlyList<TypeDeclarationSyntax>>();
         foreach (var type in allTypes)
         {
             if (type.Kind is "enum" or "delegate") continue;
-            if (!treeByPath.TryGetValue(Path.GetFullPath(type.FilePath), out var tree)) continue;
 
-            var typeDecl = FindTypeDeclaration(tree, type);
-            if (typeDecl is not null)
-                typeDeclLookup.TryAdd(TypeIdentity.GetTypeId(type), typeDecl);
+            var typeId = TypeIdentity.GetTypeId(type);
+            var typeDecls = GetDeclaringFiles(type)
+                .SelectMany(path => GetDeclarations(path, type.Assembly)[typeId])
+                .ToList();
+            if (typeDecls.Count > 0)
+                typeDeclLookup.TryAdd(typeId, typeDecls);
         }
         return typeDeclLookup;
+
+        ILookup<string, TypeDeclarationSyntax> GetDeclarations(string path, string assembly)
+        {
+            if (!declsByFile.TryGetValue((path, assembly), out var decls))
+            {
+                var nodes = treeByPath.TryGetValue(path, out var tree) ? tree.GetRoot().DescendantNodes() : [];
+                decls = nodes.OfType<TypeDeclarationSyntax>()
+                    .ToLookup(td => TypeIdentity.CreateTypeId(td, assembly), StringComparer.Ordinal);
+                declsByFile[(path, assembly)] = decls;
+            }
+            return decls;
+        }
     }
 
-    internal static TypeDeclarationSyntax? FindTypeDeclaration(SyntaxTree tree, TypeNodeInfo type) =>
-        tree.GetRoot()
-            .DescendantNodes()
-            .OfType<TypeDeclarationSyntax>()
-            .FirstOrDefault(td => TypeIdentity.CreateTypeId(td, type.Assembly) == TypeIdentity.GetTypeId(type));
+    static IEnumerable<string> GetDeclaringFiles(TypeNodeInfo type) =>
+        (type.Declarations ?? [])
+            .Select(d => d.SourceFile)
+            .Prepend(type.FilePath)
+            .Where(path => !string.IsNullOrEmpty(path))
+            .Select(path => Path.GetFullPath(path!))
+            .Distinct(StringComparer.Ordinal);
 }
