@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Unilyze.History;
 
@@ -12,6 +13,9 @@ internal static class GitProcess
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // git writes UTF-8; without this, Windows decodes it with the console code page
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
