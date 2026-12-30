@@ -148,9 +148,7 @@ internal static class TypeAnalyzer
     {
         var source = File.ReadAllText(filePath);
         var tree = CSharpSyntaxTree.ParseText(source, options: parseOptions, path: filePath);
-        var fileRawTypes = new List<TypeNodeInfo>();
-        ExtractTypesInto(fileRawTypes, tree.GetRoot(), assemblyName, filePath);
-        return (tree, fileRawTypes);
+        return (tree, ExtractRawTypesFromRoot(tree.GetRoot(), assemblyName, filePath).ToList());
     }
 
     internal static IReadOnlyList<TypeNodeInfo> ApplySyntaxPostProcessing(IReadOnlyList<TypeNodeInfo> rawTypeList)
@@ -160,14 +158,6 @@ internal static class TypeAnalyzer
         var resolved = rawTypeList.Select(t => ResolveBaseTypes(t, knownInterfaces)).ToList();
 
         return MergePartialTypes(resolved);
-    }
-
-    internal static string ComputeKnownInterfacesHash(IReadOnlyList<TypeNodeInfo> rawTypeList) =>
-        SyntaxCacheFingerprint.HashKnownInterfaces(rawTypeList);
-
-    static void ExtractTypesInto(List<TypeNodeInfo> list, SyntaxNode root, string assemblyName, string filePath)
-    {
-        list.AddRange(ExtractRawTypesFromRoot(root, assemblyName, filePath));
     }
 
     static IEnumerable<TypeNodeInfo> ExtractRawTypesFromRoot(SyntaxNode root, string assemblyName, string filePath)
@@ -215,16 +205,13 @@ internal static class TypeAnalyzer
 
         var (baseType, interfaces) = SplitBaseList(baseListItems, typeDecl is InterfaceDeclarationSyntax);
 
-        var typeSpan = typeDecl.GetLocation().GetLineSpan();
-        var typeLineCount = typeSpan.EndLinePosition.Line - typeSpan.StartLinePosition.Line + 1;
-        var typeStartLine = typeSpan.StartLinePosition.Line + 1;
-
-        var typeLocation = new SourceLocation(FileRef: 0, StartLine: typeStartLine, EndLine: typeSpan.EndLinePosition.Line + 1, SourceFile: filePath);
+        var location = MemberExtractor.ComputeLocation(typeDecl) with { SourceFile = filePath };
+        var lineCount = location.EndLine - location.StartLine + 1;
 
         return new TypeNodeInfo(
             name, ns, kind, modifiers, baseType, interfaces, members, ctorParams,
-            attributes, genericConstraints, null, assemblyName, filePath, isNested, typeLineCount, typeStartLine,
-            qualifiedName, typeId, Declarations: [typeLocation]);
+            attributes, genericConstraints, null, assemblyName, filePath, isNested, lineCount, location.StartLine,
+            qualifiedName, typeId, Declarations: [location]);
     }
 
     internal static string GetTypeKind(TypeDeclarationSyntax typeDecl) => typeDecl switch
@@ -268,16 +255,13 @@ internal static class TypeAnalyzer
             })
             .ToList();
 
-        var enumSpan = enumDecl.GetLocation().GetLineSpan();
-        var enumLineCount = enumSpan.EndLinePosition.Line - enumSpan.StartLinePosition.Line + 1;
-        var enumStartLine = enumSpan.StartLinePosition.Line + 1;
-
-        var enumLocation = new SourceLocation(FileRef: 0, StartLine: enumStartLine, EndLine: enumSpan.EndLinePosition.Line + 1, SourceFile: filePath);
+        var location = MemberExtractor.ComputeLocation(enumDecl) with { SourceFile = filePath };
+        var lineCount = location.EndLine - location.StartLine + 1;
 
         return new TypeNodeInfo(
             enumDecl.Identifier.Text, ns, "enum", modifiers, null, [], enumMembers, [],
-            attributes, [], enumBaseType, assemblyName, filePath, isNested, enumLineCount, enumStartLine,
-            qualifiedName, typeId, Declarations: [enumLocation]);
+            attributes, [], enumBaseType, assemblyName, filePath, isNested, lineCount, location.StartLine,
+            qualifiedName, typeId, Declarations: [location]);
     }
 
     static TypeNodeInfo ExtractSingleDelegateDecl(DelegateDeclarationSyntax delDecl, string assemblyName, string filePath)
@@ -303,16 +287,13 @@ internal static class TypeAnalyzer
 
         var genericConstraints = MemberExtractor.ExtractGenericConstraints(delDecl.ConstraintClauses);
 
-        var delSpan = delDecl.GetLocation().GetLineSpan();
-        var delLineCount = delSpan.EndLinePosition.Line - delSpan.StartLinePosition.Line + 1;
-        var delStartLine = delSpan.StartLinePosition.Line + 1;
-
-        var delLocation = new SourceLocation(FileRef: 0, StartLine: delStartLine, EndLine: delSpan.EndLinePosition.Line + 1, SourceFile: filePath);
+        var location = MemberExtractor.ComputeLocation(delDecl) with { SourceFile = filePath };
+        var lineCount = location.EndLine - location.StartLine + 1;
 
         return new TypeNodeInfo(
             name, ns, "delegate", modifiers, null, [], members, [],
-            attributes, genericConstraints, null, assemblyName, filePath, isNested, delLineCount, delStartLine,
-            qualifiedName, typeId, Declarations: [delLocation]);
+            attributes, genericConstraints, null, assemblyName, filePath, isNested, lineCount, location.StartLine,
+            qualifiedName, typeId, Declarations: [location]);
     }
 
     static TypeNodeInfo ResolveBaseTypes(TypeNodeInfo type, HashSet<string> knownInterfaces)
@@ -452,7 +433,7 @@ static class DependencyBuilder
             if (angleBracket + 1 < typeName.Length - 1)
             {
                 var inner = typeName[(angleBracket + 1)..^1];
-                var parts = SplitGenericArgs(inner);
+                var parts = TypeNameFormat.SplitGenericArgs(inner);
                 foreach (var part in parts)
                     result.AddRange(ExtractAllTypeNames(part.Trim()));
             }
@@ -472,29 +453,6 @@ static class DependencyBuilder
         while (typeName.EndsWith(']') && typeName.LastIndexOf('[') is >= 0 and var rankStart)
             typeName = typeName[..rankStart].TrimEnd('?', ' ');
         return typeName;
-    }
-
-    static string[] SplitGenericArgs(string args)
-    {
-        var result = new List<string>();
-        var depth = 0;
-        var start = 0;
-
-        for (var i = 0; i < args.Length; i++)
-        {
-            switch (args[i])
-            {
-                case '<': depth++; break;
-                case '>': depth--; break;
-                case ',' when depth == 0:
-                    result.Add(args[start..i].Trim());
-                    start = i + 1;
-                    break;
-            }
-        }
-
-        result.Add(args[start..].Trim());
-        return result.ToArray();
     }
 
     sealed class KnownTypeIndex

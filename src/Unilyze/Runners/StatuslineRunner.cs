@@ -140,29 +140,17 @@ internal static class StatuslineRunner
     // kills children after ~250ms) always gets an immediate answer.
     static int RunStaleWhileRevalidate(string fullPath, StatuslineRequest request, StatuslineCachePaths paths)
     {
-        var cacheExists = File.Exists(paths.TxtPath);
-        double? ageSeconds = cacheExists
-            ? (DateTimeOffset.UtcNow - new DateTimeOffset(File.GetLastWriteTimeUtc(paths.TxtPath))).TotalSeconds
-            : null;
-
-        var action = StatuslineCacheDecision.Decide(cacheExists, ageSeconds, request.RefreshSeconds);
-        switch (action)
+        // With no cache yet, print nothing (hidden segment) and warm it in the background.
+        double? ageSeconds = null;
+        if (File.Exists(paths.TxtPath))
         {
-            case StatuslineCacheAction.ServeFresh:
-                Console.Write(TryReadCache(paths.TxtPath));
-                return 0;
-
-            case StatuslineCacheAction.ServeStaleAndRefresh:
-                Console.Write(TryReadCache(paths.TxtPath));
-                TrySpawnBackgroundRefresh(fullPath, request, paths);
-                return 0;
-
-            case StatuslineCacheAction.RefreshOnly:
-            default:
-                // No cache yet: print nothing (hidden segment) and warm it in the background.
-                TrySpawnBackgroundRefresh(fullPath, request, paths);
-                return 0;
+            ageSeconds = (DateTimeOffset.UtcNow - new DateTimeOffset(File.GetLastWriteTimeUtc(paths.TxtPath))).TotalSeconds;
+            Console.Write(TryReadCache(paths.TxtPath));
         }
+
+        if (ageSeconds is not { } age || age >= request.RefreshSeconds)
+            TrySpawnBackgroundRefresh(fullPath, request, paths);
+        return 0;
     }
 
     static string TryReadCache(string cacheTxtPath)

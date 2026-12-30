@@ -489,7 +489,7 @@ internal static class SyntaxIncrementalCollector
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var asmGroup in mergedRawTypes.GroupBy(t => fileAssembly.GetValueOrDefault(Path.GetFullPath(t.FilePath), t.Assembly)))
         {
-            hashes[asmGroup.Key] = TypeAnalyzer.ComputeKnownInterfacesHash(asmGroup.ToList());
+            hashes[asmGroup.Key] = SyntaxCacheFingerprint.HashKnownInterfaces(asmGroup.ToList());
         }
 
         return hashes;

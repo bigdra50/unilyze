@@ -45,16 +45,12 @@ internal static class QueryEvidenceFormatter
             ? pack.TypeName
             : $"{pack.Namespace}.{pack.TypeName}";
         var anchorSuffix = pack.Anchor is null ? "" : $" @ `{pack.Anchor}`";
-        var category = pack.Metrics.CodeHealthCategory is null
-            ? ""
-            : $" ({pack.Metrics.CodeHealthCategory})";
-        sb.AppendLine($"## {displayName} — CH {pack.Metrics.CodeHealth:F1}{category}{anchorSuffix}");
+        sb.AppendLine($"## {displayName} — CH {pack.Metrics.CodeHealth:F1} ({pack.Metrics.CodeHealthCategory}){anchorSuffix}");
         sb.AppendLine();
         sb.AppendLine("| Metric | Value |");
         sb.AppendLine("| --- | --- |");
         AppendMetricRow(sb, "codeHealth", pack.Metrics.CodeHealth.ToString("F1"));
-        if (pack.Metrics.CodeHealthCategory is not null)
-            AppendMetricRow(sb, "codeHealthCategory", pack.Metrics.CodeHealthCategory);
+        AppendMetricRow(sb, "codeHealthCategory", pack.Metrics.CodeHealthCategory);
         if (pack.Metrics.CodeHealthV1 is not null)
             AppendMetricRow(sb, "codeHealthV1", pack.Metrics.CodeHealthV1.Value.ToString("F1"));
         AppendMetricRow(sb, "cbo", FormatNullable(pack.Metrics.Cbo));
@@ -109,12 +105,7 @@ internal static class QueryEvidenceFormatter
         }
 
         foreach (var group in groups)
-        {
-            var peers = group.Peers.Count == 0
-                ? ""
-                : ": " + string.Join(", ", group.Peers);
-            sb.AppendLine($"- {group.Kind} ({group.Count}){peers}");
-        }
+            sb.AppendLine($"- {group.Kind} ({group.Count}): {string.Join(", ", group.Peers)}");
     }
 
     static void AppendTopMethods(StringBuilder sb, IReadOnlyList<TypeEvidenceMethod> methods)
