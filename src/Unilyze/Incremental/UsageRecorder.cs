@@ -34,10 +34,7 @@ internal static class UsageRecorder
 
     static void CollectFileUsingTargets(SyntaxTree tree, SemanticModel model, UsedTypeCollection used)
     {
-        if (tree.GetRoot() is not CompilationUnitSyntax root)
-            return;
-
-        foreach (var directive in root.DescendantNodes().OfType<UsingDirectiveSyntax>())
+        foreach (var directive in tree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>())
         {
             if (directive.Alias is not null)
             {

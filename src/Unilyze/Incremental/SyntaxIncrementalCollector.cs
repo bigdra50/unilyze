@@ -27,7 +27,7 @@ internal static class SyntaxIncrementalCollector
             f => f,
             StringComparer.Ordinal) ?? new Dictionary<string, SyntaxCacheFileEntry>(StringComparer.Ordinal);
 
-        var parseOptions = BuildParseOptions(discover.PreprocessorSymbols);
+        var parseOptions = TypeAnalyzer.BuildParseOptions(discover.PreprocessorSymbols);
         var scannedFiles = EnumerateScannedFiles(discover, options);
         var filesToParse = new HashSet<string>(StringComparer.Ordinal);
         var rawTypesByFile = new Dictionary<string, IReadOnlyList<TypeNodeInfo>>(StringComparer.Ordinal);
@@ -85,28 +85,11 @@ internal static class SyntaxIncrementalCollector
 
         // The body-only fast path is only sound at a semantic level once a cache exists; the
         // cold/no-cache path reparses everything (so SEED already covers every type).
-        bool requiresFullReEnrich;
-        IReadOnlySet<string> preciseExtraReEnrichTypeIds;
-        string? preciseLogSuffix;
-        IReadOnlyList<string> membersChangedTypeIds;
-        IReadOnlyList<string> baseChangedTypeIds;
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? rdeps;
-        if (isSemantic && existing is not null)
-        {
-            (requiresFullReEnrich, preciseExtraReEnrichTypeIds, preciseLogSuffix,
-                membersChangedTypeIds, baseChangedTypeIds, rdeps) = ClassifyInvalidation(
-                    existing, existingByPath, scannedFiles, reparsedFiles, rawTypesByFile, globalUsingsHashes,
-                    usingsHashByFile, log);
-        }
-        else
-        {
-            requiresFullReEnrich = false;
-            preciseExtraReEnrichTypeIds = EmptyTypeIdSet;
-            preciseLogSuffix = null;
-            membersChangedTypeIds = [];
-            baseChangedTypeIds = [];
-            rdeps = null;
-        }
+        var invalidation = isSemantic && existing is not null
+            ? ClassifyInvalidation(
+                existing, existingByPath, scannedFiles, reparsedFiles, rawTypesByFile, globalUsingsHashes,
+                usingsHashByFile, log)
+            : new Invalidation();
 
         var manifestDraft = new SyntaxCacheManifest(
             SyntaxCacheFingerprint.SchemaVersion,
@@ -122,22 +105,27 @@ internal static class SyntaxIncrementalCollector
             cachedEnrichment,
             reparsedFiles,
             manifestDraft,
-            requiresFullReEnrich,
+            invalidation.RequiresFullReEnrich,
             usingsHashByFile,
-            preciseExtraReEnrichTypeIds,
-            preciseLogSuffix,
-            membersChangedTypeIds,
-            baseChangedTypeIds,
-            rdeps)
+            invalidation.PreciseExtraTypeIds,
+            invalidation.LogSuffix,
+            invalidation.MembersChangedTypeIds,
+            invalidation.BaseChangedTypeIds,
+            invalidation.Rdeps)
         {
             ContentHashByFile = scannedFiles.ToDictionary(f => f.AbsolutePath, f => f.ContentHash, StringComparer.Ordinal),
         };
     }
 
-    static readonly IReadOnlySet<string> EmptyTypeIdSet = new HashSet<string>(StringComparer.Ordinal);
+    sealed record Invalidation(
+        bool RequiresFullReEnrich = false,
+        IReadOnlySet<string>? PreciseExtraTypeIds = null,
+        string? LogSuffix = null,
+        IReadOnlyList<string>? MembersChangedTypeIds = null,
+        IReadOnlyList<string>? BaseChangedTypeIds = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? Rdeps = null);
 
-    // Per-generation invalidation classification (design doc §4.3). Replaces the old binary
-    // "any structural change -> full" verdict with five outcomes:
+    // Per-generation invalidation classification (design doc §4.3), with five outcomes:
     //   - full fallback (file add/delete, type add/delete within a file, a static class's member
     //     set changed, global using change) — logged via LogFullReEnrich with the same reason
     //     strings existing tests match on.
@@ -156,13 +144,7 @@ internal static class SyntaxIncrementalCollector
     // The (already-resolved) Δsig/Δusing precise set returned here is EXTRA beyond SEED; the
     // caller unions the Δmembers/Δbase contribution into it, then unions the total with SEED and
     // applies the collapse-to-full threshold once SEED is known.
-    static (
-        bool RequiresFullReEnrich,
-        IReadOnlySet<string> PreciseExtraTypeIds,
-        string? LogSuffix,
-        IReadOnlyList<string> MembersChangedTypeIds,
-        IReadOnlyList<string> BaseChangedTypeIds,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? Rdeps) ClassifyInvalidation(
+    static Invalidation ClassifyInvalidation(
         SyntaxCacheManifest existing,
         IReadOnlyDictionary<string, SyntaxCacheFileEntry> existingByPath,
         IReadOnlyList<FileScanEntry> scannedFiles,
@@ -189,10 +171,9 @@ internal static class SyntaxIncrementalCollector
         {
             if (!reparsedFiles.Contains(file.AbsolutePath))
                 continue;
-            if (!existingByPath.TryGetValue(file.RelativePath, out var oldEntry)
-                || !rawTypesByFile.TryGetValue(file.AbsolutePath, out var newRawTypes))
-                continue;
 
+            var oldEntry = existingByPath[file.RelativePath];
+            var newRawTypes = rawTypesByFile[file.AbsolutePath];
             var delta = StructuralChangeDetector.ClassifyFileTypeDelta(oldEntry.RawTypes, newRawTypes);
             if (delta.RequiresFull)
                 return FullReEnrich(log, $"{delta.FullReason} in {file.RelativePath}");
@@ -204,8 +185,7 @@ internal static class SyntaxIncrementalCollector
             // what an unqualified name in this file resolves to without touching any declaration
             // shape ClassifyFileTypeDelta looks at. F's own types are already SEED (reparsed);
             // Δusing(F)'s extra contribution is RDeps(F's types), resolved below.
-            if (currentUsingsHashByFile.TryGetValue(file.AbsolutePath, out var newUsingsHash)
-                && !string.Equals(oldEntry.UsingsHash, newUsingsHash, StringComparison.Ordinal))
+            if (!string.Equals(oldEntry.UsingsHash, currentUsingsHashByFile[file.AbsolutePath], StringComparison.Ordinal))
             {
                 usingChangedFileCount++;
                 usingChangedFileTypeIds.AddRange(newRawTypes.Select(TypeIdentity.GetTypeId));
@@ -219,7 +199,7 @@ internal static class SyntaxIncrementalCollector
 
         if (sigChangedTypeIds.Count == 0 && usingChangedFileCount == 0
             && membersChangedTypeIds.Count == 0 && baseChangedTypeIds.Count == 0)
-            return (false, EmptyTypeIdSet, null, [], [], null);
+            return new Invalidation();
 
         // RDeps is built from the OLD (cached) manifest's UsedTypes: invalidation asks who
         // resolved B's PREVIOUS surface, since that is exactly whose cached enrichment is now
@@ -232,19 +212,13 @@ internal static class SyntaxIncrementalCollector
 
         var suffix = $"(rdi: sig={sigChangedTypeIds.Count} members={membersChangedTypeIds.Count} "
             + $"base={baseChangedTypeIds.Count} using={usingChangedFileCount})";
-        return (false, precise, suffix, membersChangedTypeIds, baseChangedTypeIds, rdeps);
+        return new Invalidation(false, precise, suffix, membersChangedTypeIds, baseChangedTypeIds, rdeps);
     }
 
-    static (
-        bool RequiresFullReEnrich,
-        IReadOnlySet<string> PreciseExtraTypeIds,
-        string? LogSuffix,
-        IReadOnlyList<string> MembersChangedTypeIds,
-        IReadOnlyList<string> BaseChangedTypeIds,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? Rdeps) FullReEnrich(IAnalysisLogSink log, string reason)
+    static Invalidation FullReEnrich(IAnalysisLogSink log, string reason)
     {
         log.Info($"[incremental] full re-enrich: {reason}");
-        return (true, EmptyTypeIdSet, null, [], [], null);
+        return new Invalidation(RequiresFullReEnrich: true);
     }
 
     static bool GlobalUsingsChanged(
@@ -334,10 +308,7 @@ internal static class SyntaxIncrementalCollector
     // compilation unit).
     internal static string ComputeFileUsingsHash(SyntaxTree tree)
     {
-        if (tree.GetRoot() is not CompilationUnitSyntax root)
-            return SyntaxCacheFingerprint.HashStrings([]);
-
-        var usings = root.DescendantNodes()
+        var usings = tree.GetRoot().DescendantNodes()
             .OfType<UsingDirectiveSyntax>()
             .Where(u => !u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword))
             .Select(NormalizeUsingDirective)
@@ -395,14 +366,6 @@ internal static class SyntaxIncrementalCollector
         return collect.ManifestDraft with { Files = files };
     }
 
-    static CSharpParseOptions BuildParseOptions(IReadOnlyList<string> preprocessorSymbols)
-    {
-        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-        if (preprocessorSymbols is { Count: > 0 })
-            parseOptions = parseOptions.WithPreprocessorSymbols(preprocessorSymbols);
-        return parseOptions;
-    }
-
     static List<FileScanEntry> EnumerateScannedFiles(
         PipelineDiscoverState discover,
         AnalysisBuildOptions options)
@@ -410,9 +373,9 @@ internal static class SyntaxIncrementalCollector
         var files = new List<FileScanEntry>();
         foreach (var asm in discover.Targets)
         {
-            var mergedExcludes = AnalysisPipelineDiscovery.MergeExcludeDirectoriesPublic(
+            var mergedExcludes = AnalysisPipelineDiscovery.MergeExcludeDirectories(
                 asm.ExcludeDirectories, options.ExcludeDirectories);
-            // Same file source as the full path (CollectTypesFull), or the two diverge.
+            // Same file source as the full path (AnalysisPipelineDiscovery.CollectTypes), or the two diverge.
             IEnumerable<string> candidates = asm.SourceFiles
                 ?? Directory.EnumerateFiles(asm.Directory, "*.cs", SearchOption.AllDirectories);
             var csFiles = candidates
@@ -446,12 +409,10 @@ internal static class SyntaxIncrementalCollector
         var scanByAbsolute = scannedFiles.ToDictionary(f => f.AbsolutePath, f => f, StringComparer.Ordinal);
         foreach (var absolutePath in filesToParse.OrderBy(p => p, StringComparer.Ordinal))
         {
-            if (!scanByAbsolute.TryGetValue(absolutePath, out var scan))
-                continue;
-
             if (reparsedFiles.Contains(absolutePath))
                 continue;
 
+            var scan = scanByAbsolute[absolutePath];
             syntaxTrees.RemoveAll(t => string.Equals(t.FilePath, absolutePath, StringComparison.Ordinal));
             var (tree, rawTypes) = TypeAnalyzer.ParseSingleFile(absolutePath, scan.Assembly, parseOptions);
             syntaxTrees.Add(tree);

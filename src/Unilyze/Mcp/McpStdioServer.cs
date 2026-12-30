@@ -56,7 +56,7 @@ internal static class McpStdioServer
         switch (method)
         {
             case "initialize":
-                HandleInitialize(message, id, stdout);
+                HandleInitialize(id, stdout);
                 break;
             case "ping":
                 McpJsonRpc.WriteResponse(stdout, id, new JsonObject());
@@ -79,7 +79,7 @@ internal static class McpStdioServer
         return node is JsonValue json && json.TryGetValue(out value);
     }
 
-    static void HandleInitialize(JsonObject message, JsonNode? id, TextWriter stdout)
+    static void HandleInitialize(JsonNode? id, TextWriter stdout)
     {
         if (id is null)
         {
