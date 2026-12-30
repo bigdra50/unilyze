@@ -43,8 +43,6 @@ internal sealed class UnityAssetGuidIndex
         var guidToTypeId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (guid, assetPath) in guidToAssetPath)
         {
-            if (!assetPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-                continue;
             if (pathToTypeId.TryGetValue(assetPath, out var typeId))
                 guidToTypeId.TryAdd(guid, typeId);
         }
