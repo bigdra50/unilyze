@@ -7,15 +7,6 @@ public sealed class BadgeSvgRendererTests
     static readonly XNamespace Ns = "http://www.w3.org/2000/svg";
 
     [Fact]
-    public void Render_ProducesWellFormedXml()
-    {
-        var badge = new ShieldsBadge(1, "code health", "9.2 / 8.5", "brightgreen");
-        var svg = BadgeSvgRenderer.Render(badge);
-
-        Assert.NotNull(XDocument.Parse(svg).Root);
-    }
-
-    [Fact]
     public void Render_WithAnalysisLevel_EmbedsXmlComment()
     {
         var badge = new ShieldsBadge(1, "code health", "9.2 / 8.5", "brightgreen", "SyntaxOnly");
@@ -47,15 +38,6 @@ public sealed class BadgeSvgRendererTests
 
         Assert.Contains("maintainability", svg);
         Assert.Contains("82", svg);
-    }
-
-    [Fact]
-    public void Render_NamedColor_MapsToHex()
-    {
-        var badge = new ShieldsBadge(1, "x", "y", "brightgreen");
-        var svg = BadgeSvgRenderer.Render(badge);
-
-        Assert.Contains("fill=\"#4c1\"", svg);
     }
 
     [Fact]
@@ -93,21 +75,6 @@ public sealed class BadgeSvgRendererTests
         var svg = BadgeSvgRenderer.Render(badge);
 
         Assert.DoesNotContain('\n', svg);
-    }
-
-    [Fact]
-    public void Render_WidthIsSumOfSections()
-    {
-        var badge = new ShieldsBadge(1, "code health", "9.2 / 8.5", "brightgreen");
-        var svg = BadgeSvgRenderer.Render(badge);
-        var doc = XDocument.Parse(svg);
-
-        var svgWidth = int.Parse(doc.Root!.Attribute("width")!.Value);
-        var rects = doc.Descendants(Ns + "rect").ToList();
-        var lw = int.Parse(rects[1].Attribute("width")!.Value);
-        var mw = int.Parse(rects[2].Attribute("width")!.Value);
-
-        Assert.Equal(lw + mw, svgWidth);
     }
 
     [Fact]

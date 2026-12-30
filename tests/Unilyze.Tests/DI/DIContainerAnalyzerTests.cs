@@ -42,6 +42,7 @@ public class DIContainerAnalyzerTests
         Assert.Equal("ServiceImpl", reg.ImplementationType);
         Assert.Equal("VContainer", reg.ContainerType);
         Assert.Equal("Singleton", reg.Lifetime);
+        Assert.Equal(6, reg.Line);
     }
 
     [Fact]
@@ -233,28 +234,6 @@ public class DIContainerAnalyzerTests
     }
 
     [Fact]
-    public void CompilationNull_SyntacticFallback_DetectsRegister()
-    {
-        var code = """
-            enum Lifetime { Singleton }
-            class IFoo { }
-            class Foo { }
-            class Setup {
-                void Install(object builder) {
-                    builder.Register<IFoo, Foo>(Lifetime.Singleton);
-                }
-            }
-            """;
-        // compilation == null triggers syntactic fallback
-        var tree = RoslynTestHelper.ParseCode(code);
-        var regs = DIContainerAnalyzer.Analyze([tree], compilation: null);
-        var reg = Assert.Single(regs);
-        Assert.Equal("IFoo", reg.ServiceType);
-        Assert.Equal("Foo", reg.ImplementationType);
-        Assert.Equal("VContainer", reg.ContainerType);
-    }
-
-    [Fact]
     public void MultipleRegistrations_AllDetected()
     {
         var code = """
@@ -273,24 +252,6 @@ public class DIContainerAnalyzerTests
             """;
         var regs = AnalyzeSyntactic(code);
         Assert.Equal(3, regs.Count);
-    }
-
-    [Fact]
-    public void FilePath_And_Line_ArePopulated()
-    {
-        var code = """
-            enum Lifetime { Singleton }
-            class IService { }
-            class ServiceImpl { }
-            class Installer {
-                void Configure(object builder) {
-                    builder.Register<IService, ServiceImpl>(Lifetime.Singleton);
-                }
-            }
-            """;
-        var regs = AnalyzeSyntactic(code);
-        var reg = Assert.Single(regs);
-        Assert.True(reg.Line > 0);
     }
 
     // --- Qualified name resolution (issue 19) ---

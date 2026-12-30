@@ -70,21 +70,6 @@ public class ClosureDetectorTests
     }
 
     [Fact]
-    public void LambdaUsesOnlyItsOwnParameters_ReturnsEmpty()
-    {
-        var code = """
-            using System;
-            class C {
-                void Foo() {
-                    Func<int, int> f = x => x * 2;
-                }
-            }
-            """;
-        var results = DetectSemantic(code);
-        Assert.Empty(results);
-    }
-
-    [Fact]
     public void SyntacticFallback_CapturesParameter()
     {
         var code = """

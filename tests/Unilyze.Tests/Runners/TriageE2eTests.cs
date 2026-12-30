@@ -70,14 +70,6 @@ public sealed class TriageE2eTests : IDisposable
         Assert.Contains("Unknown verdict", stderr);
     }
 
-    [Fact]
-    public void Triage_HelpListedInTopLevelHelp()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("triage", stdout);
-    }
-
     static void WriteProjectWithLongMethod(string tempDir, string methodName)
     {
         var body = string.Join("\n", Enumerable.Range(1, 85).Select(i => $"        x += {i};"));

@@ -137,15 +137,6 @@ public sealed class BadgeFormatterTests
     }
 
     [Fact]
-    public void Build_PopulatesAnalysisLevel_FromSummary()
-    {
-        var summary = new StatuslineFormatter.Summary(9.2, 8.5, 0, 0, 10, 80, 0, 0, AnalysisLevel: "SyntaxOnly");
-        var badge = BadgeFormatter.Build(BadgeMetric.CodeHealth, summary);
-
-        Assert.Equal("SyntaxOnly", badge.AnalysisLevel);
-    }
-
-    [Fact]
     public void Build_ZeroTypes_PopulatesAnalysisLevel()
     {
         var summary = new StatuslineFormatter.Summary(0.0, 0.0, 0, 0, 0, 0.0, 0, 0, AnalysisLevel: "CoreEngine");

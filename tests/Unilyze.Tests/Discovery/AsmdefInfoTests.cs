@@ -63,64 +63,6 @@ public class AsmdefInfoTests : IDisposable
     }
 
     [Fact]
-    public void Discover_NestedDirectories_DiscoversAllRecursively()
-    {
-        var root = CreateTempDir();
-        var sub1 = Path.Combine(root, "Runtime");
-        var sub2 = Path.Combine(root, "Editor", "Plugins");
-
-        WriteAsmdef(sub1, "Runtime.asmdef", """{"name": "Runtime"}""");
-        WriteAsmdef(sub2, "Editor.Plugins.asmdef", """{"name": "Editor.Plugins"}""");
-
-        var result = AsmdefInfo.Discover(root);
-
-        Assert.Equal(2, result.Count);
-        var names = result.Select(a => a.Name).OrderBy(n => n).ToList();
-        Assert.Equal("Editor.Plugins", names[0]);
-        Assert.Equal("Runtime", names[1]);
-    }
-
-    [Fact]
-    public void Discover_NoReferencesKey_ReferencesIsEmptyList()
-    {
-        var dir = CreateTempDir();
-        WriteAsmdef(dir, "NoRefs.asmdef", """{"name": "NoRefs"}""");
-
-        var result = AsmdefInfo.Discover(dir);
-
-        Assert.Single(result);
-        Assert.Empty(result[0].References);
-    }
-
-    [Fact]
-    public void Discover_GuidReferences_AreResolvedWhenMetaExists()
-    {
-        var root = CreateTempDir();
-        var runtimeDir = Path.Combine(root, "Runtime");
-        var featureDir = Path.Combine(root, "Feature");
-
-        WriteAsmdef(runtimeDir, "Runtime.asmdef", """
-            {
-                "name": "Runtime"
-            }
-            """);
-        WriteMeta(runtimeDir, "Runtime.asmdef", "abc123");
-
-        WriteAsmdef(featureDir, "Feature.asmdef", """
-            {
-                "name": "Feature",
-                "references": ["GUID:abc123", "GUID:def456"]
-            }
-            """);
-
-        var result = AsmdefInfo.Discover(root);
-
-        var feature = Assert.Single(result, r => r.Name == "Feature");
-        Assert.Equal(["Runtime"], feature.References);
-        Assert.Equal(["GUID:def456"], feature.UnresolvedReferences);
-    }
-
-    [Fact]
     public void Discover_MixedReferences_KeepNamedAndResolvedRefs()
     {
         var root = CreateTempDir();

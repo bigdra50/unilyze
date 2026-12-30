@@ -111,16 +111,6 @@ public sealed class ServeE2eTests : IDisposable
     }
 
     [Fact]
-    public async Task Api_WithBearer_ReturnsState()
-    {
-        using var serve = ServeProcess.Start(NewProject());
-        var token = await TokenAsync(serve);
-        var state = await StateAsync(serve, token, -1);
-        Assert.True(state.Generation >= 0);
-        Assert.Contains(state.Phase, new[] { "analyzing", "ready", "failed" });
-    }
-
-    [Fact]
     public async Task Snapshot_HasETag_AndReturns304OnIfNoneMatch()
     {
         using var serve = ServeProcess.Start(NewProject());

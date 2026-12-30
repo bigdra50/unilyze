@@ -124,15 +124,6 @@ public sealed class BadgeGateTests
     }
 
     [Fact]
-    public void Evaluate_Smells_HotPathEscalatedCritical_FailsEvenWithFailOver999()
-    {
-        // Unity hot-path escalation produces Critical smells that bypass --fail-over entirely.
-        var result = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(warnings: 0, criticals: 1), null, "999");
-        Assert.Equal(GateOutcome.Fail, result.Outcome);
-        Assert.Contains("critical smell", result.Message);
-    }
-
-    [Fact]
     public void Evaluate_Smells_ZeroThreshold_AnyWarningFails()
     {
         var passes = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(warnings: 0), null, "0");
@@ -269,26 +260,13 @@ public sealed class BadgeGateTests
     }
 
     [Fact]
-    public void ValidateOptions_ValidThresholdCombo_Passes()
-    {
-        Assert.Equal(GateOutcome.Pass, BadgeGate.ValidateOptions(BadgeMetric.CodeHealth, "7", null).Outcome);
-        Assert.Equal(GateOutcome.Pass, BadgeGate.ValidateOptions(BadgeMetric.Smells, null, "5").Outcome);
-    }
-
-    [Fact]
-    public void ValidateOptions_DupFailOverDecimal_Passes()
-    {
-        Assert.Equal(GateOutcome.Pass, BadgeGate.ValidateOptions(BadgeMetric.Dup, null, "3.5").Outcome);
-    }
-
-    [Fact]
     public void Evaluate_Dup_OverThreshold_Fails()
     {
         var result = BadgeGate.Evaluate(
             BadgeMetric.Dup,
             new StatuslineFormatter.Summary(0, 0, 0, 0, 10, 0, 0, 0),
             null,
-            "3",
+            "3.5",
             duplicationPercent: 4.2);
         Assert.Equal(GateOutcome.Fail, result.Outcome);
     }

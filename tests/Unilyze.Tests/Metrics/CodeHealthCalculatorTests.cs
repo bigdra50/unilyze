@@ -106,14 +106,15 @@ public sealed class CodeHealthCalculatorTests
     public void CalculateHealthScoreV1_PreservesLegacyWeightedFormula()
     {
         var actual = CodeHealthCalculator.CalculateHealthScoreV1(
-            avgCc: 0,
-            maxCc: 0,
-            lineCount: 0,
-            methodCount: 0,
-            maxNesting: 0,
-            excessiveParams: 0);
+            avgCc: 10,
+            maxCc: 40,
+            lineCount: 200,
+            methodCount: 15,
+            maxNesting: 7,
+            excessiveParams: 1);
 
-        Assert.Equal(10.0, actual);
+        // 5 * 0.25 + 1 * 0.20 + 10 * 0.15 + 5 * 0.10 + 1 * 0.15 + 5 * 0.15
+        Assert.Equal(4.35, actual, 10);
     }
 
     [Fact]

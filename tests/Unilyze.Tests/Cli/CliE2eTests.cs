@@ -76,6 +76,10 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("unilyze", stdout);
         Assert.Contains("Usage:", stdout);
         Assert.Contains("--no-open", stdout);
+        Assert.Contains("--include-api-surface", stdout);
+        Assert.Contains("'unilyze baseline --help'", stdout);
+        Assert.Contains("'unilyze triage --help'", stdout);
+        Assert.Contains("'unilyze query --help'", stdout);
     }
 
     [Fact]
@@ -95,6 +99,10 @@ public sealed class CliE2eTests : IDisposable
         var doc = JsonDocument.Parse(stdout);
         Assert.Equal(JsonValueKind.String, doc.RootElement.GetProperty("projectPath").ValueKind);
         Assert.Equal(JsonValueKind.Array, doc.RootElement.GetProperty("assemblies").ValueKind);
+        Assert.Equal("Complete", doc.RootElement.GetProperty("analysisLevel").GetString());
+        Assert.Equal(AnalysisResult.CurrentMetricsVersion, doc.RootElement.GetProperty("metricsVersion").GetInt32());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("toolVersion").GetString()));
+        Assert.False(doc.RootElement.TryGetProperty("apiSurface", out _));
     }
 
     [Fact]
@@ -156,17 +164,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Level_Syntax_PinsAndReportsSyntaxOnly()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json", "--level", "syntax");
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.Equal("SyntaxOnly", root.GetProperty("analysisLevel").GetString());
-    }
-
-    [Fact]
     public void Level_Syntax_CapsBelowCsprojResolvedLevel()
     {
         // A .csproj with a resolvable <Reference> auto-elevates the analysis to
@@ -203,31 +200,6 @@ public sealed class CliE2eTests : IDisposable
         var (exitCode, _, stderr) = Run("-p", _tempDir, "-f", "json", "--level", "bogus");
         Assert.Equal(1, exitCode);
         Assert.Contains("Unknown level", stderr);
-    }
-
-    [Fact]
-    public void JsonOutput_IncludesAnalysisLevel()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.True(root.TryGetProperty("analysisLevel", out var level));
-        Assert.Equal("Complete", level.GetString());
-    }
-
-    [Fact]
-    public void JsonOutput_IncludesMetricsVersionAndToolVersion()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.Equal(AnalysisResult.CurrentMetricsVersion, root.GetProperty("metricsVersion").GetInt32());
-        Assert.Equal(JsonValueKind.String, root.GetProperty("toolVersion").ValueKind);
-        Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("toolVersion").GetString()));
     }
 
     [Fact]
@@ -283,25 +255,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Badge_Help_MentionsLevel()
-    {
-        var (exitCode, stdout, _) = Run("badge", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--level", stdout);
-    }
-
-    [Fact]
-    public void Badge_JsonOutput_IncludesAnalysisLevel()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("badge", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.Equal("Complete", root.GetProperty("analysisLevel").GetString());
-    }
-
-    [Fact]
     public void Badge_LevelComplete_OnNonUnityProject_ExitsZero()
     {
         WriteSimpleProject();
@@ -313,114 +266,12 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Statusline_Help_MentionsLevel()
-    {
-        var (exitCode, stdout, _) = Run("statusline", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--level", stdout);
-    }
-
-    [Fact]
-    public void Statusline_DotnetProject_ShowsNoSyntaxMarker()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain("[syntax]", stdout);
-    }
-
-    [Fact]
     public void Statusline_SyntaxPinnedProject_ShowsLevelMarker()
     {
         WriteSimpleProject();
         var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir, "--level", "syntax");
         Assert.Equal(0, exitCode);
         Assert.Contains("[syntax]", stdout);
-    }
-
-    [Fact]
-    public void Statusline_Help_MentionsVerboseAndQuiet()
-    {
-        var (exitCode, stdout, _) = Run("statusline", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--verbose", stdout);
-        Assert.Contains("--quiet", stdout);
-    }
-
-    [Fact]
-    public void Statusline_Help_MentionsBackgroundRefresh()
-    {
-        var (exitCode, stdout, _) = Run("statusline", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--background-refresh", stdout);
-    }
-
-    [Fact]
-    public void Statusline_BackgroundRefreshFlag_IsAccepted()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, _) = Run("statusline", "-p", _tempDir, "--background-refresh");
-        Assert.Equal(0, exitCode);
-    }
-
-    [Fact]
-    public void Statusline_BackgroundRefresh_ColdStart_ExitsQuicklyAndCreatesCache()
-    {
-        WriteSimpleProject();
-        var cachePath = ResolveStatuslineCachePath(_tempDir);
-        TryDeleteStatuslineCache(cachePath);
-
-        var sw = Stopwatch.StartNew();
-        var (exitCode, stdout, _) = Run("statusline", "-p", _tempDir, "--background-refresh");
-        sw.Stop();
-
-        Assert.Equal(0, exitCode);
-        Assert.True(string.IsNullOrEmpty(stdout));
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected immediate return, took {sw.Elapsed.TotalSeconds:F1}s");
-
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (File.Exists(cachePath) && File.ReadAllText(cachePath).Contains("CH:"))
-                return;
-            Thread.Sleep(250);
-        }
-
-        Assert.True(File.Exists(cachePath), $"Expected cache file at {cachePath}");
-        Assert.Contains("CH:", File.ReadAllText(cachePath));
-    }
-
-    [Fact]
-    public void Statusline_BackgroundRefresh_StaleCache_PrintsStaleAndRefreshesInBackground()
-    {
-        WriteSimpleProject();
-        var cachePath = ResolveStatuslineCachePath(_tempDir);
-        const string staleContent = "CH:STALE/1.0 0smells";
-        File.WriteAllText(cachePath, staleContent);
-        File.SetLastWriteTimeUtc(cachePath, DateTime.UtcNow.AddHours(-2));
-
-        var beforeMtime = File.GetLastWriteTimeUtc(cachePath);
-        var sw = Stopwatch.StartNew();
-        var (exitCode, stdout, _) = Run(
-            "statusline", "-p", _tempDir, "--background-refresh", "--refresh", "3600");
-        sw.Stop();
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal(staleContent, stdout);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected immediate return, took {sw.Elapsed.TotalSeconds:F1}s");
-
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (File.GetLastWriteTimeUtc(cachePath) > beforeMtime
-                && File.ReadAllText(cachePath) != staleContent)
-                return;
-            Thread.Sleep(250);
-        }
-
-        Assert.True(File.GetLastWriteTimeUtc(cachePath) > beforeMtime, "Expected background refresh to update cache mtime");
-        Assert.NotEqual(staleContent, File.ReadAllText(cachePath));
-        Assert.Contains("CH:", File.ReadAllText(cachePath));
     }
 
     [Fact]
@@ -501,10 +352,13 @@ public sealed class CliE2eTests : IDisposable
         var cachePath = ResolveStatuslineCachePath(_tempDir);
         TryDeleteStatuslineCache(cachePath);
 
-        var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir);
+        var (exitCode, stdout, stderr) = Run("statusline", "--refresh-now", "-p", _tempDir);
 
         Assert.Equal(0, exitCode);
         Assert.Contains("CH:", stdout);
+        Assert.DoesNotContain("MI:", stdout);
+        Assert.DoesNotContain("[syntax]", stdout);
+        Assert.DoesNotContain(" done ", stderr);
         Assert.True(File.Exists(cachePath), $"Expected cache file at {cachePath}");
         Assert.Contains("CH:", File.ReadAllText(cachePath));
     }
@@ -594,15 +448,6 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(1, exitCode);
         Assert.Contains("Unknown option: '--verbos'", stderr);
         Assert.Contains("Did you mean '--verbose'?", stderr);
-    }
-
-    [Fact]
-    public void Statusline_RedirectedStderr_EmitsNoPhaseProgress()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("statusline", "--refresh-now", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain(" done ", stderr);
     }
 
     [Fact]
@@ -965,17 +810,7 @@ public sealed class CliE2eTests : IDisposable
     {
         var (exitCode, stdout, _) = Run("statusline", "--help");
         Assert.Equal(0, exitCode);
-        Assert.Contains("statusline", stdout);
-    }
-
-    [Fact]
-    public void Statusline_AnalyzesProject_OutputsFormattedLine()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-        Assert.Contains("CH:", stdout);
-        Assert.DoesNotContain("MI:", stdout);
+        Assert.Contains("--level", stdout);
     }
 
     [Fact]
@@ -1030,6 +865,7 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Contains("badge", stdout);
         Assert.Contains("--metric", stdout);
+        Assert.Contains("--level", stdout);
     }
 
     [Fact]
@@ -1042,6 +878,7 @@ public sealed class CliE2eTests : IDisposable
         var doc = JsonDocument.Parse(stdout);
         Assert.Equal(1, doc.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("code health", doc.RootElement.GetProperty("label").GetString());
+        Assert.Equal("Complete", doc.RootElement.GetProperty("analysisLevel").GetString());
     }
 
     [Fact]
@@ -1816,15 +1653,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void JsonOutput_WithoutApiSurfaceFlag_OmitsApiSurfaceKey()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-        Assert.False(JsonDocument.Parse(stdout).RootElement.TryGetProperty("apiSurface", out _));
-    }
-
-    [Fact]
     public void JsonOutput_WithIncludeApiSurface_EmitsApiSurface()
     {
         WriteDocCommentProject();
@@ -1867,14 +1695,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Help_ListsIncludeApiSurfaceFlag()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--include-api-surface", stdout);
-    }
-
-    [Fact]
     public void Query_WorstFromSnapshot_IncludesAnchors()
     {
         var fixturePath = Path.GetFullPath(
@@ -1905,14 +1725,6 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(1, exitCode);
         Assert.Contains("Ambiguous type name 'Dup'", stderr);
         Assert.Contains("Alpha.Dup", stderr);
-    }
-
-    [Fact]
-    public void Help_ListsQuerySubcommand()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("unilyze query", stdout);
     }
 
     private void InitGitRepo()

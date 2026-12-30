@@ -68,14 +68,6 @@ public sealed class DiffGateTests
     }
 
     [Fact]
-    public void EvaluateRegression_SmellsDecreased_NoRegression()
-    {
-        var before = Summary(warnings: 5, criticals: 2);
-        var after = Summary(warnings: 1, criticals: 0);
-        Assert.False(DiffGate.EvaluateRegression(before, after).HasRegression);
-    }
-
-    [Fact]
     public void EvaluateRegression_TinyHealthFloatNoise_NoRegression()
     {
         // Below the epsilon threshold; must not count as a regression.

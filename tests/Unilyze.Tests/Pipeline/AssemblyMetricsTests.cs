@@ -23,21 +23,8 @@ public class AssemblyMetricsTests
         Assert.Equal(0, result.PublicTypeCount);
         Assert.Equal(0, result.SealedTypeCount);
         Assert.Equal(0, result.TotalMembers);
+        Assert.Equal(0.0, result.Abstractness);
         Assert.Empty(result.Namespaces);
-    }
-
-    [Fact]
-    public void SingleClass_TypeAndClassCountOne()
-    {
-        var types = new[] { MakeType("Foo", "class") };
-        var result = AssemblyMetrics.Compute("TestAsm", types);
-
-        Assert.Equal(1, result.TypeCount);
-        Assert.Equal(1, result.ClassCount);
-        Assert.Equal(0, result.RecordCount);
-        Assert.Equal(0, result.InterfaceCount);
-        Assert.Equal(0, result.EnumCount);
-        Assert.Equal(0, result.DelegateCount);
     }
 
     [Fact]
@@ -138,13 +125,6 @@ public class AssemblyMetricsTests
     }
 
     // --- T4: Abstractness ---
-
-    [Fact]
-    public void Abstractness_EmptyTypes_ReturnsZero()
-    {
-        var result = AssemblyMetrics.Compute("TestAsm", []);
-        Assert.Equal(0.0, result.Abstractness);
-    }
 
     [Fact]
     public void Abstractness_NoAbstractTypes_ReturnsZero()

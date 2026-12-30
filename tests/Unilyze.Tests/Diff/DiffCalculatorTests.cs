@@ -64,7 +64,9 @@ public class DiffCalculatorTests
         Assert.Equal(1, diff.Summary.UnchangedCount);
         Assert.Empty(diff.Improved);
         Assert.Empty(diff.Degraded);
-        Assert.Single(diff.Unchanged);
+        var unchanged = Assert.Single(diff.Unchanged);
+        Assert.DoesNotContain(unchanged.DoubleDeltas, d => d.Name == "Lcom");
+        Assert.DoesNotContain(unchanged.IntDeltas, d => d.Name == "Cbo");
         Assert.Equal(1.0, diff.DeltaScore);
         Assert.Equal(0, diff.LowRiskChangeCount);
         Assert.Equal(0, diff.HighRiskChangeCount);
@@ -286,7 +288,7 @@ public class DiffCalculatorTests
     // --- Edge cases ---
 
     [Fact]
-    public void EmptyTypeMetrics_EmptyDiff()
+    public void NullTypeMetrics_EmptyDiff()
     {
         var before = MakeResult();
         var after = MakeResult();
@@ -355,22 +357,8 @@ public class DiffCalculatorTests
         Assert.Equal("/after", doc["afterPath"]!.GetValue<string>());
         Assert.NotNull(doc["summary"]);
         Assert.Equal(1, doc["summary"]!["improvedCount"]!.GetValue<int>());
-        Assert.NotNull(doc["improved"]);
-        Assert.Single(doc["improved"]!.AsArray());
-    }
-
-    [Fact]
-    public void ChangeStatus_SerializedAsString()
-    {
-        var before = MakeResult([MakeTypeMetrics(avgCogCC: 10.0, maxCogCC: 15)]);
-        var after = MakeResult([MakeTypeMetrics(avgCogCC: 5.0, maxCogCC: 8)]);
-
-        var diff = DiffCalculator.Compare(before, after);
-        var json = JsonSerializer.Serialize(diff, AnalysisJsonContext.Default.DiffResult);
-        var doc = JsonNode.Parse(json)!;
-
-        var status = doc["improved"]!.AsArray()[0]!["status"]!.GetValue<string>();
-        Assert.Equal("Improved", status);
+        var improved = Assert.Single(doc["improved"]!.AsArray());
+        Assert.Equal("Improved", improved!["status"]!.GetValue<string>());
     }
 
     // --- MI higher-is-better ---
@@ -474,24 +462,6 @@ public class DiffCalculatorTests
     // --- Optional metrics: null handling ---
 
     [Fact]
-    public void OptionalMetrics_NullOnBothSides_NoEffect()
-    {
-        // Lcom, Cbo both null on both sides → Unchanged
-        var before = MakeResult([MakeTypeMetrics()]);
-        var after = MakeResult([MakeTypeMetrics()]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.UnchangedCount);
-        Assert.Empty(diff.Improved);
-        Assert.Empty(diff.Degraded);
-        // No Lcom delta should be present
-        var typeDiff = diff.Unchanged[0];
-        Assert.DoesNotContain(typeDiff.DoubleDeltas, d => d.Name == "Lcom");
-        Assert.DoesNotContain(typeDiff.IntDeltas, d => d.Name == "Cbo");
-    }
-
-    [Fact]
     public void OptionalMetrics_NullOnOneSide_NotIncluded()
     {
         // before has Lcom, after does not → delta not generated
@@ -537,22 +507,5 @@ public class DiffCalculatorTests
         Assert.Equal(1, delta.Before);
         Assert.Equal(5, delta.After);
         Assert.Equal(4, delta.Delta);
-    }
-
-    // --- Null TypeMetrics ---
-
-    [Fact]
-    public void NullTypeMetrics_EmptyDiff()
-    {
-        var before = new AnalysisResult("/project", DateTimeOffset.UtcNow, [], [], [], TypeMetrics: null);
-        var after = new AnalysisResult("/project", DateTimeOffset.UtcNow, [], [], [], TypeMetrics: null);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(0, diff.Summary.ImprovedCount);
-        Assert.Equal(0, diff.Summary.DegradedCount);
-        Assert.Equal(0, diff.Summary.UnchangedCount);
-        Assert.Equal(0, diff.Summary.AddedCount);
-        Assert.Equal(0, diff.Summary.RemovedCount);
     }
 }

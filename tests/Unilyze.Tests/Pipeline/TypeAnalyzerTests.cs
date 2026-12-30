@@ -161,6 +161,7 @@ public class TypeAnalyzerTests : IDisposable
         Assert.Single(widgets);
 
         var widget = widgets[0];
+        Assert.Equal(2, widget.Declarations!.Count);
         var memberNames = widget.Members.Select(m => m.Name).OrderBy(n => n).ToList();
         Assert.Contains("X", memberNames);
         Assert.Contains("Y", memberNames);
@@ -393,6 +394,7 @@ public class TypeAnalyzerTests : IDisposable
         var type = Assert.Single(result);
         foreach (var member in type.Members)
         {
+            Assert.StartsWith("Asm::", member.MemberId);
             Assert.NotNull(member.Location);
             Assert.True(member.Location!.StartLine > 0, $"{member.MemberKind} {member.Name} has no StartLine");
             Assert.True(member.Location.EndLine >= member.Location.StartLine,
@@ -412,30 +414,6 @@ public class TypeAnalyzerTests : IDisposable
     }
 
     [Fact]
-    public void PartialTypes_MergeDeclarations()
-    {
-        WriteFile("PartA.cs", """
-            namespace Sample;
-            public partial class PartialTarget
-            {
-                public void A() { }
-            }
-            """);
-        WriteFile("PartB.cs", """
-            namespace Sample;
-            public partial class PartialTarget
-            {
-                public void B() { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
-        var type = Assert.Single(result);
-        Assert.NotNull(type.Declarations);
-        Assert.Equal(2, type.Declarations!.Count);
-    }
-
-    [Fact]
     public void TypeDeclarations_HaveLocationSet()
     {
         WriteFile("Located.cs", """
@@ -452,34 +430,6 @@ public class TypeAnalyzerTests : IDisposable
         var decl = Assert.Single(type.Declarations!);
         Assert.True(decl.StartLine > 0);
         Assert.True(decl.EndLine >= decl.StartLine);
-    }
-
-    [Fact]
-    public void AllMemberKinds_HaveMemberId()
-    {
-        WriteFile("WithId.cs", """
-            namespace Sample;
-            public class WithId
-            {
-                private int _field;
-                public string Name { get; set; }
-                public event System.EventHandler Changed;
-                public int this[int i] => i;
-                public WithId() { }
-                ~WithId() { }
-                public static WithId operator +(WithId a, WithId b) => a;
-                public static implicit operator int(WithId a) => 0;
-                public void Method() { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var type = Assert.Single(result);
-        foreach (var member in type.Members)
-        {
-            Assert.NotNull(member.MemberId);
-            Assert.StartsWith("App::", member.MemberId!);
-        }
     }
 
     [Fact]

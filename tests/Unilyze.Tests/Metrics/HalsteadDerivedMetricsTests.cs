@@ -22,6 +22,7 @@ public class HalsteadDerivedMetricsTests
     public void EmptyMethod_AllDerivedZero()
     {
         var result = CalcHalstead("void M() { }");
+        Assert.Equal(0, result.Volume);
         Assert.Equal(0, result.Difficulty);
         Assert.Equal(0, result.Effort);
         Assert.Equal(0, result.EstimatedBugs);

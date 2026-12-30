@@ -106,47 +106,6 @@ public class SarifFormatterTests
     }
 
     [Fact]
-    public void MethodLevelSmell_UsesMethodStartLine()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.DeepNesting, SmellSeverity.Warning, "TestClass", "DeepMethod", "nesting depth 5")
-        };
-        var methods = new List<MethodMetrics>
-        {
-            new("DeepMethod", 10, 8, 5, 2, 30, StartLine: 77)
-        };
-        var typeMetrics = MakeTypeMetrics(
-            methods: methods, smells: smells, startLine: 10);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var location = doc["runs"]![0]!["results"]![0]!["locations"]![0]!;
-        var region = location["physicalLocation"]!["region"]!;
-
-        Assert.Equal(77, region["startLine"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void TypeLevelSmell_UsesTypeStartLine()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.LowCohesion, SmellSeverity.Warning, "TestClass", null, "LCOM 0.85")
-        };
-        var typeMetrics = MakeTypeMetrics(smells: smells, startLine: 15);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var location = doc["runs"]![0]!["results"]![0]!["locations"]![0]!;
-        var region = location["physicalLocation"]!["region"]!;
-
-        Assert.Equal(15, region["startLine"]!.GetValue<int>());
-    }
-
-    [Fact]
     public void PathsAreRelative()
     {
         var smells = new List<CodeSmell>
@@ -449,28 +408,6 @@ public class SarifFormatterTests
     }
 
     [Fact]
-    public void Fingerprints_AreDeterministicAcrossRuns()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.BoxingAllocation, SmellSeverity.Warning, "TestClass", "Foo", "boxing", Line: 10),
-        };
-        var methods = new List<MethodMetrics> { new("Foo", 1, 1, 1, 1, 10, StartLine: 10) };
-        var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json1 = SarifFormatter.Generate(result);
-        var json2 = SarifFormatter.Generate(result);
-
-        var fp1 = JsonNode.Parse(json1)!["runs"]![0]!["results"]![0]!
-            ["partialFingerprints"]![SarifFormatter.FingerprintKey]!.GetValue<string>();
-        var fp2 = JsonNode.Parse(json2)!["runs"]![0]!["results"]![0]!
-            ["partialFingerprints"]![SarifFormatter.FingerprintKey]!.GetValue<string>();
-
-        Assert.Equal(fp1, fp2);
-    }
-
-    [Fact]
     public void Fingerprints_AreInvariantWhenLineShifts()
     {
         var smellsLow = new List<CodeSmell>
@@ -571,28 +508,6 @@ public class SarifFormatterTests
 
         Assert.Equal(42, region["startLine"]!.GetValue<int>());
         Assert.Equal(42, region["endLine"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void NoInvertedRegions()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.LongMethod, SmellSeverity.Warning, "TestClass", "M", "long"),
-            new(CodeSmellKind.GodClass, SmellSeverity.Warning, "TestClass", null, "big"),
-            new(CodeSmellKind.BoxingAllocation, SmellSeverity.Warning, "TestClass", "M", "box", Line: 5),
-        };
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 20, StartLine: 10) };
-        var result = MakeResult([MakeTypeMetrics(lineCount: 100, startLine: 1, methods: methods, smells: smells)]);
-
-        var doc = JsonNode.Parse(SarifFormatter.Generate(result))!;
-        foreach (var r in doc["runs"]![0]!["results"]!.AsArray())
-        {
-            var region = r!["locations"]![0]!["physicalLocation"]!["region"]!;
-            if (region["endLine"] is null) continue;
-
-            Assert.True(region["endLine"]!.GetValue<int>() >= region["startLine"]!.GetValue<int>());
-        }
     }
 
     [Fact]

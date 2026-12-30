@@ -112,14 +112,6 @@ public sealed class BaselineE2eTests : IDisposable
         Assert.Contains("Baseline file not found", stderr);
     }
 
-    [Fact]
-    public void Baseline_HelpListedInTopLevelHelp()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("baseline", stdout);
-    }
-
     static List<JsonElement> docSmellsWithoutBaseline(string json)
     {
         var doc = JsonDocument.Parse(json);

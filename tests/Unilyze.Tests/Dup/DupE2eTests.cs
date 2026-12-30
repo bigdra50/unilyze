@@ -57,6 +57,7 @@ public sealed class DupE2eTests : IDisposable
         var root = doc.RootElement;
         Assert.Equal(4, root.GetProperty("metricsVersion").GetInt32());
         Assert.True(root.GetProperty("summary").GetProperty("cloneClassCount").GetInt32() >= 1);
+        Assert.True(root.GetProperty("summary").GetProperty("suppressedPairCount").GetInt32() >= 1);
 
         var firstClass = root.GetProperty("cloneClasses")[0];
         Assert.Equal("DuplicatedCode", firstClass.GetProperty("findingKind").GetString());
@@ -87,15 +88,6 @@ public sealed class DupE2eTests : IDisposable
         var (exitCode, _, stderr) = Run("badge", "-p", _tempDir, "--metric", "dup", "--fail-under", "3");
         Assert.Equal(1, exitCode);
         Assert.Contains("--fail-under is not valid with --metric dup", stderr);
-    }
-
-    [Fact]
-    public void Dup_SuppressesSameThirdPartyPairsByDefault()
-    {
-        var (exitCode, stdout, _) = Run("dup", "-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-        var summary = JsonDocument.Parse(stdout).RootElement.GetProperty("summary");
-        Assert.True(summary.GetProperty("suppressedPairCount").GetInt32() >= 1);
     }
 
     [Fact]

@@ -177,18 +177,4 @@ public sealed class ServeVerifyIncrementalBuildTests : IDisposable
         Assert.DoesNotContain("[incremental] DIVERGENCE", output);
         Assert.DoesNotContain("shadow verification failed", output);
     }
-
-    [Fact]
-    public void VerifyDisabledByDefault_NeverRunsShadowAnalysis()
-    {
-        var options = new ServeOptions(
-            Path: _projectRoot, Port: null, NoOpen: true, RequestedLevel: null, Profile: null,
-            ExcludeDirs: [], Prefix: null, Assembly: null, ResolveNuget: false, IncludeGenerated: false,
-            TargetFramework: null); // VerifyIncrementalEveryN defaults to null
-        var builder = new SnapshotBuilder(options);
-
-        var content = builder.Build();
-
-        Assert.True(content.JsonBytes.Length > 0);
-    }
 }

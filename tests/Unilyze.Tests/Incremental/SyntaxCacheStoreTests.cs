@@ -16,20 +16,6 @@ public sealed class SyntaxCacheStoreTests : IDisposable
             Directory.Delete(_projectRoot, true);
     }
 
-    [Fact]
-    public void SaveAndLoad_RoundTripsManifest()
-    {
-        var manifest = SampleManifest("abc123");
-        SyntaxCacheStore.Save(_projectRoot, manifest);
-
-        var loaded = SyntaxCacheStore.TryLoad(_projectRoot, "abc123");
-        Assert.NotNull(loaded);
-        Assert.Equal(manifest.SchemaVersion, loaded!.SchemaVersion);
-        Assert.Equal(manifest.Fingerprint, loaded.Fingerprint);
-        Assert.Single(loaded.Files);
-        Assert.Equal("Foo.cs", loaded.Files[0].RelativePath);
-    }
-
     // UsedTypes(T) round-trip (design doc §4.2): the recorded set must survive a save/reload
     // cycle intact, ordinal-sorted, since Phase A2's RDeps inversion reads it back from disk.
     [Fact]
@@ -47,7 +33,9 @@ public sealed class SyntaxCacheStoreTests : IDisposable
         var loaded = SyntaxCacheStore.TryLoad(_projectRoot, "used-types");
 
         Assert.NotNull(loaded);
-        var loadedEnriched = Assert.Single(loaded!.Files[0].EnrichedTypes);
+        var file = Assert.Single(loaded!.Files);
+        Assert.Equal("Foo.cs", file.RelativePath);
+        var loadedEnriched = Assert.Single(file.EnrichedTypes);
         Assert.Equal(["Asm::Sample.Bar", "Asm::Sample.Baz"], loadedEnriched.UsedTypes);
     }
 

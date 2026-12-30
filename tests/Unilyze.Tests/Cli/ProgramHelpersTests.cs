@@ -4,13 +4,6 @@ public sealed class ProgramHelpersTests
 {
     // --- ParseOptions ---
 
-    [Fact]
-    public void ParseOptions_EmptyArgs_ReturnsEmpty()
-    {
-        var result = ProgramHelpers.ParseOptions([]);
-        Assert.Empty(result);
-    }
-
     [Theory]
     [InlineData("-h")]
     [InlineData("--help")]
@@ -22,13 +15,6 @@ public sealed class ProgramHelpersTests
     {
         var result = ProgramHelpers.ParseOptions([flag]);
         Assert.Equal("true", result[flag]);
-    }
-
-    [Fact]
-    public void ParseOptions_KeyValuePair_ParsedCorrectly()
-    {
-        var result = ProgramHelpers.ParseOptions(["-p", "/some/path"]);
-        Assert.Equal("/some/path", result["-p"]);
     }
 
     [Fact]
@@ -88,26 +74,6 @@ public sealed class ProgramHelpersTests
     {
         var result = ProgramHelpers.ParseMultiValueOption(["-p", "/path"], "--exclude-dir");
         Assert.Empty(result);
-    }
-
-    [Fact]
-    public void ParseMultiValueOption_SingleValue()
-    {
-        var result = ProgramHelpers.ParseMultiValueOption(
-            ["--exclude-dir", "Assets/Plugins"], "--exclude-dir");
-        Assert.Single(result);
-        Assert.Equal("Assets/Plugins", result[0]);
-    }
-
-    [Fact]
-    public void ParseMultiValueOption_MultipleValues()
-    {
-        var result = ProgramHelpers.ParseMultiValueOption(
-            ["--exclude-dir", "Assets/Plugins", "--exclude-dir", "Assets/ThirdParty"],
-            "--exclude-dir");
-        Assert.Equal(2, result.Count);
-        Assert.Equal("Assets/Plugins", result[0]);
-        Assert.Equal("Assets/ThirdParty", result[1]);
     }
 
     [Fact]

@@ -71,24 +71,12 @@ public class HotspotAnalyzerTests
     [Fact]
     public void ParseCommitLog_CrlfLines_ParsedCorrectly()
     {
-        var output = FormatCommit("abc", "Alice", "alice@example.com", 1000, "src/A.cs", "src/B.cs")
+        var output = FormatCommit("abc", "Alice", "alice@example.com", 1000, "src/A.cs", "src/B.cs\n")
                      .Replace("\n", "\r\n");
         var commits = HotspotAnalyzer.ParseCommitLog(output);
 
         Assert.Single(commits);
         Assert.Equal("abc", commits[0].Hash);
-        Assert.Equal(2, commits[0].ChangedFiles.Count);
-        Assert.Equal("src/A.cs", commits[0].ChangedFiles[0]);
-        Assert.Equal("src/B.cs", commits[0].ChangedFiles[1]);
-    }
-
-    [Fact]
-    public void ParseCommitLog_CrlfFilePaths_TrimmedAndCounted()
-    {
-        var output = FormatCommit("abc", "Alice", "alice@example.com", 1000, "src/A.cs\r", "src/B.cs\r\n");
-        var commits = HotspotAnalyzer.ParseCommitLog(output);
-
-        Assert.Single(commits);
         Assert.Equal(2, commits[0].ChangedFiles.Count);
         Assert.Equal("src/A.cs", commits[0].ChangedFiles[0]);
         Assert.Equal("src/B.cs", commits[0].ChangedFiles[1]);

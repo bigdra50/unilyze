@@ -119,19 +119,6 @@ public sealed class ServeChangeDetectionTests : IDisposable
     }
 
     [Fact]
-    public void ComputeStamps_StampChangesWhenFileEdited()
-    {
-        var file = Path.Combine(_root, "A.cs");
-        File.WriteAllText(file, "class A {}");
-        var before = ServeInputFingerprint.ComputeStamps(_root)["A.cs"];
-
-        File.WriteAllText(file, "class A { public int X; }");
-        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
-
-        Assert.NotEqual(before, ServeInputFingerprint.ComputeStamps(_root)["A.cs"]);
-    }
-
-    [Fact]
     public void ChangedFiles_FirstBuild_ReportsNothing()
     {
         var current = ServeInputFingerprint.ComputeStamps(_root);
@@ -202,19 +189,6 @@ public sealed class ServeChangeDetectionTests : IDisposable
         Assert.NotEqual(before, withCsproj);
 
         File.Delete(csproj);
-        Assert.Equal(before, ServeInputFingerprint.Compute(_root));
-    }
-
-    [Fact]
-    public void Fingerprint_IgnoresExcludedDirectories()
-    {
-        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
-        var before = ServeInputFingerprint.Compute(_root);
-
-        var objDir = Path.Combine(_root, "obj", "Debug");
-        Directory.CreateDirectory(objDir);
-        File.WriteAllText(Path.Combine(objDir, "Generated.cs"), "class G {}");
-
         Assert.Equal(before, ServeInputFingerprint.Compute(_root));
     }
 

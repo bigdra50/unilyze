@@ -145,39 +145,10 @@ public sealed class AnalysisPipelineTests : IDisposable
         var foo = types.Single(t => t.Name == "Foo");
         Assert.Equal(TypeIdentity.GetTypeId(ifoo), diEdge.FromTypeId);
         Assert.Equal(TypeIdentity.GetTypeId(foo), diEdge.ToTypeId);
-    }
 
-    [Fact]
-    public void DiRegistration_ResolvedEdge_ReflectsInCouplingMetrics()
-    {
-        WriteFile("VContainer.cs", VContainerStub);
-        WriteFile("Types.cs", """
-            namespace Game.Services;
-
-            public interface IFoo { }
-            public class Foo : IFoo { }
-            """);
-        WriteFile("Installer.cs", """
-            namespace Game;
-            using Game.Services;
-            using VContainer;
-
-            public class Installer {
-                public void Configure(IContainerBuilder builder) {
-                    builder.Register<IFoo, Foo>();
-                }
-            }
-            """);
-
-        var (types, deps) = AnalyzeWithDiEdges();
         var coupling = CouplingMetricsCalculator.Calculate(deps, types);
-
-        var fooId = TypeIdentity.GetTypeId(types.Single(t => t.Name == "Foo"));
-        var ifooId = TypeIdentity.GetTypeId(types.Single(t => t.Name == "IFoo"));
-
-        // The DI edge IFoo -> Foo contributes Ce to IFoo and Ca to Foo.
-        Assert.Equal(1, coupling[ifooId].EfferentCoupling);
-        Assert.Equal(1, coupling[fooId].AfferentCoupling);
+        Assert.Equal(1, coupling[diEdge.FromTypeId!].EfferentCoupling);
+        Assert.Equal(1, coupling[diEdge.ToTypeId!].AfferentCoupling);
     }
 
     [Fact]

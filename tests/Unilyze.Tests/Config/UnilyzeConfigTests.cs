@@ -63,21 +63,6 @@ public sealed class UnilyzeConfigTests : IDisposable
     }
 
     [Fact]
-    public void LoadFile_ValidJson_ParsesExcludeDirs()
-    {
-        var path = WriteTempFile("config.json", """
-            {
-                "excludeDirs": ["Assets/Plugins", "Assets/ThirdParty"]
-            }
-            """);
-        var result = UnilyzeConfig.LoadFile(path);
-        Assert.NotNull(result.ExcludeDirs);
-        Assert.Equal(2, result.ExcludeDirs!.Count);
-        Assert.Contains("Assets/Plugins", result.ExcludeDirs);
-        Assert.Contains("Assets/ThirdParty", result.ExcludeDirs);
-    }
-
-    [Fact]
     public void LoadFile_JsonWithComments_ParsesCorrectly()
     {
         var path = WriteTempFile("config.json", """
@@ -190,24 +175,6 @@ public sealed class UnilyzeConfigTests : IDisposable
     // --- LoadMerged ---
 
     [Fact]
-    public void LoadMerged_ProjectConfig_AppliesExcludes()
-    {
-        var projectRoot = _tempDir;
-        WriteTempFile(".unilyze.json", """
-            { "excludeDirs": ["Assets/Plugins"] }
-            """);
-
-        var result = UnilyzeConfig.LoadMerged(projectRoot);
-
-        Assert.NotNull(result.ExcludeDirs);
-        Assert.Contains(
-            Path.GetFullPath(Path.Combine(projectRoot, "Assets/Plugins")),
-            result.ExcludeDirs!);
-        Assert.Contains(result.ExcludeDirs!,
-            dir => dir.EndsWith($"{Path.DirectorySeparatorChar}obj", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
     public void LoadMerged_CliExcludesAdded()
     {
         var projectRoot = _tempDir;
@@ -220,18 +187,6 @@ public sealed class UnilyzeConfigTests : IDisposable
         Assert.NotNull(result.ExcludeDirs);
         Assert.Contains(Path.GetFullPath(Path.Combine(projectRoot, "Assets/Plugins")), result.ExcludeDirs!);
         Assert.Contains(Path.GetFullPath(Path.Combine(projectRoot, "Assets/Tests")), result.ExcludeDirs!);
-        Assert.Contains(result.ExcludeDirs!,
-            dir => dir.EndsWith($"{Path.DirectorySeparatorChar}obj", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public void LoadMerged_NoConfigFiles_CliOnly()
-    {
-        var projectRoot = _tempDir;
-        var result = UnilyzeConfig.LoadMerged(projectRoot, ["Assets/Plugins"]);
-
-        Assert.NotNull(result.ExcludeDirs);
-        Assert.Contains(Path.GetFullPath(Path.Combine(projectRoot, "Assets/Plugins")), result.ExcludeDirs!);
         Assert.Contains(result.ExcludeDirs!,
             dir => dir.EndsWith($"{Path.DirectorySeparatorChar}obj", StringComparison.OrdinalIgnoreCase));
     }
@@ -317,15 +272,6 @@ public sealed class UnilyzeConfigTests : IDisposable
     }
 
     [Fact]
-    public void AddExcludeDir_Duplicate_ReturnsFalse()
-    {
-        var path = WriteTempFile(".unilyze.json", """{ "excludeDirs": ["Assets/Plugins"] }""");
-        var result = UnilyzeConfig.AddExcludeDir(path, "Assets/Plugins");
-
-        Assert.False(result);
-    }
-
-    [Fact]
     public void AddExcludeDir_DuplicateCaseInsensitive_ReturnsFalse()
     {
         var path = WriteTempFile(".unilyze.json", """{ "excludeDirs": ["Assets/Plugins"] }""");
@@ -376,15 +322,6 @@ public sealed class UnilyzeConfigTests : IDisposable
         var result = UnilyzeConfig.RemoveExcludeDir(path, "Assets/Plugins");
 
         Assert.False(result);
-    }
-
-    // --- Path helpers ---
-
-    [Fact]
-    public void GetProjectConfigPath_ReturnsExpected()
-    {
-        var path = UnilyzeConfig.GetProjectConfigPath("/my/project");
-        Assert.Equal(Path.Combine("/my/project", ".unilyze.json"), path);
     }
 
     // --- Editing keeps everything else in the file ---

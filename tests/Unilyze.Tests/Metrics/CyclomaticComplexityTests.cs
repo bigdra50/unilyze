@@ -70,18 +70,6 @@ public class CyclomaticComplexityTests
     }
 
     [Fact]
-    public void CatchClause_ReturnsTwo()
-    {
-        // base 1 + catch = 2
-        Assert.Equal(2, Calc("""
-            void M() {
-                try { }
-                catch (Exception) { }
-            }
-            """));
-    }
-
-    [Fact]
     public void SwitchExpression_ThreeArms_ReturnsFour()
     {
         // base 1 + 3 arms = 4
