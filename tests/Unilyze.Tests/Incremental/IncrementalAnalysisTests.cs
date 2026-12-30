@@ -334,4 +334,33 @@ public sealed class IncrementalAnalysisTests : IDisposable
         Assert.Equal(0, exitCode);
         return stdout;
     }
+
+    // The first run analyzed the old content, so its cache entry must not match the new one.
+    [Fact]
+    public void FileEditedDuringAnalysis_IsAnalyzedAgain()
+    {
+        var file = Path.Combine(_projectRoot, "EditedMidway.cs");
+        File.WriteAllText(file, "public class EditedMidway { public void A() { } }");
+        Build(new EditAfterParsing(() =>
+            File.WriteAllText(file, "public class EditedMidway { public void A() { } public void B() { } }")));
+
+        var next = Build(null);
+
+        Assert.Equal(2, next.TypeMetrics!.Single(m => m.TypeName == "EditedMidway").MethodCount);
+
+        AnalysisResult Build(IAnalysisLogSink? log) => AnalysisPipeline.Build(
+            _projectRoot, null, null, requestedLevel: AnalysisLevel.Syntax, logSink: log, incremental: true);
+    }
+
+    sealed class EditAfterParsing(Action edit) : IAnalysisLogSink
+    {
+        public void Info(string message) { }
+        public void Warning(string message) { }
+        public void PhaseCompleted(string phase, TimeSpan elapsed) { }
+        public void PhaseStarted(string phase)
+        {
+            if (phase == "aggregate")
+                edit();
+        }
+    }
 }
