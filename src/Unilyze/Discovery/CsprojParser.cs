@@ -142,8 +142,7 @@ internal static class CsprojParser
     {
         return doc.Descendants(ns + "ProjectReference")
             .Select(pr => pr.Attribute("Include")?.Value)
-            .Where(v => v is not null)
-            .Cast<string>()
+            .OfType<string>()
             .ToList();
     }
 
@@ -155,9 +154,7 @@ internal static class CsprojParser
         {
             var value = prop.Value;
             if (string.IsNullOrWhiteSpace(value)) continue;
-            defines.AddRange(value.Split([';', ','], StringSplitOptions.RemoveEmptyEntries)
-                .Select(d => d.Trim())
-                .Where(d => d.Length > 0));
+            defines.AddRange(value.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
         return defines.Distinct().ToList();
@@ -175,9 +172,7 @@ internal static class CsprojParser
         var multi = doc.Descendants(ns + "TargetFrameworks").FirstOrDefault()?.Value;
         if (!string.IsNullOrWhiteSpace(multi))
         {
-            tfms.AddRange(multi.Split([';', ','], StringSplitOptions.RemoveEmptyEntries)
-                .Select(t => t.Trim())
-                .Where(t => t.Length > 0));
+            tfms.AddRange(multi.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
         var single = doc.Descendants(ns + "TargetFramework").FirstOrDefault()?.Value;

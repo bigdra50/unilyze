@@ -12,22 +12,15 @@ internal static class DirectoryGlobMatcher
         var matches = new List<(string Pattern, string Path)>();
 
         foreach (var pattern in patterns)
-            CollectPatternMatches(pattern, seen, matches);
+        {
+            foreach (var path in ExpandPattern(pattern))
+            {
+                if (seen.Add(path))
+                    matches.Add((pattern, path));
+            }
+        }
 
         return matches.OrderBy(m => m.Path, StringComparer.Ordinal).ToList();
-    }
-
-    static void CollectPatternMatches(
-        string pattern,
-        HashSet<string> seen,
-        List<(string Pattern, string Path)> matches)
-    {
-        foreach (var path in ExpandPattern(pattern))
-        {
-            if (!seen.Add(path))
-                continue;
-            matches.Add((pattern, path));
-        }
     }
 
     static IEnumerable<string> ExpandPattern(string pattern)
@@ -38,9 +31,9 @@ internal static class DirectoryGlobMatcher
         var wildcardIndex = pattern.IndexOf('*');
         if (wildcardIndex < 0)
         {
-            var existing = ResolveExistingDirectory(pattern);
-            if (existing is not null)
-                yield return existing;
+            var path = Path.GetFullPath(pattern);
+            if (Directory.Exists(path))
+                yield return path;
             yield break;
         }
 
@@ -49,12 +42,6 @@ internal static class DirectoryGlobMatcher
         var segments = globPart.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
         foreach (var match in MatchSegments(baseDir, segments, 0))
             yield return Path.GetFullPath(match);
-    }
-
-    static string? ResolveExistingDirectory(string pattern)
-    {
-        var path = Path.GetFullPath(pattern);
-        return Directory.Exists(path) ? path : null;
     }
 
     static string ResolveGlobBaseDir(string pattern, int wildcardIndex)
@@ -71,7 +58,7 @@ internal static class DirectoryGlobMatcher
     static IEnumerable<string> MatchSegments(string currentDir, string[] segments, int index)
     {
         if (index >= segments.Length)
-            return YieldIfDirectoryExists(currentDir);
+            return [currentDir];
 
         var segment = segments[index];
         return segment == "**"
@@ -79,24 +66,16 @@ internal static class DirectoryGlobMatcher
             : MatchLiteralSegment(currentDir, segments, index, segment);
     }
 
-    static IEnumerable<string> YieldIfDirectoryExists(string currentDir)
-    {
-        if (Directory.Exists(currentDir))
-            yield return currentDir;
-    }
-
     static IEnumerable<string> MatchDoubleStar(string currentDir, string[] segments, int index)
     {
-        foreach (var match in MatchSegments(currentDir, segments, index + 1))
-            yield return match;
-
         if (!Directory.Exists(currentDir))
             yield break;
 
+        foreach (var match in MatchSegments(currentDir, segments, index + 1))
+            yield return match;
+
         foreach (var child in Directory.EnumerateDirectories(currentDir))
         {
-            foreach (var match in MatchSegments(child, segments, index + 1))
-                yield return match;
             foreach (var match in MatchSegments(child, segments, index))
                 yield return match;
         }

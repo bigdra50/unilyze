@@ -66,8 +66,6 @@ public sealed class NuGetAssetsReferenceResolverTests : TempDirectoryTest
 
         var resolved = NuGetAssetsReferenceResolver.Resolve(
             [Path.Combine(csprojDir, "App.csproj")],
-            ["net8.0", "net10.0"],
-            null,
             "net8.0",
             NullAnalysisLogSink.Null);
 
@@ -84,7 +82,7 @@ public sealed class NuGetAssetsReferenceResolverTests : TempDirectoryTest
         File.WriteAllText(csproj, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
 
         var resolved = NuGetAssetsReferenceResolver.Resolve(
-            [csproj], null, null, null, NullAnalysisLogSink.Null);
+            [csproj], "net8.0", NullAnalysisLogSink.Null);
 
         Assert.Empty(resolved);
     }

@@ -79,7 +79,7 @@ internal static class AnalysisPipelineDiscovery
         }
 
         var resolvedReferences = ResolveReferences(
-            projectRoot, projectKind, csprojFiles, csprojInfo, options, selectedTfm, options.EffectiveLog);
+            projectRoot, projectKind, csprojFiles, options, selectedTfm, options.EffectiveLog);
         var preprocessorSymbols = MergePreprocessorSymbols(projectRoot, csprojInfo);
 
         return new PipelineDiscoverState(
@@ -168,8 +168,6 @@ internal static class AnalysisPipelineDiscovery
 
         return GeneratedSourcesResolver.Collect(
             discover.CsprojFiles,
-            discover.CsprojInfo?.TargetFrameworks,
-            options.TargetFramework,
             discover.SelectedTargetFramework,
             existingPaths,
             discover.PreprocessorSymbols);
@@ -179,7 +177,6 @@ internal static class AnalysisPipelineDiscovery
         string projectRoot,
         string projectKind,
         IReadOnlyList<string> csprojFiles,
-        CsprojInfo? csprojInfo,
         AnalysisBuildOptions options,
         string? selectedTfm,
         IAnalysisLogSink log)
@@ -191,12 +188,7 @@ internal static class AnalysisPipelineDiscovery
         if (!options.ResolveNuget)
             return resolved;
 
-        var nugetPaths = NuGetAssetsReferenceResolver.Resolve(
-            csprojFiles,
-            csprojInfo?.TargetFrameworks,
-            options.TargetFramework,
-            selectedTfm,
-            log);
+        var nugetPaths = NuGetAssetsReferenceResolver.Resolve(csprojFiles, selectedTfm, log);
 
         if (nugetPaths.Count == 0)
             return resolved;

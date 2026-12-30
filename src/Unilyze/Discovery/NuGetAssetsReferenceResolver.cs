@@ -5,12 +5,9 @@ internal static class NuGetAssetsReferenceResolver
 {
     public static IReadOnlyList<string> Resolve(
         IReadOnlyList<string> csprojFiles,
-        IReadOnlyList<string>? csprojTargetFrameworks,
-        string? explicitTfm,
-        string? selectedTfm,
+        string? tfm,
         IAnalysisLogSink log)
     {
-        var tfm = selectedTfm ?? TargetFrameworkSelector.ResolveForProject(csprojFiles, csprojTargetFrameworks, explicitTfm);
         if (tfm is null)
             return [];
 

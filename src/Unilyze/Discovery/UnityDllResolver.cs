@@ -93,8 +93,6 @@ internal static class UnityDllResolver
         return null;
     }
 
-    // --- Editor install path resolution ---
-
     static string? FindEditorInstallPath(string version)
     {
         return GetHubEditorRoots()
@@ -112,29 +110,20 @@ internal static class UnityDllResolver
             yield return envPath;
 
         // 2. Unity Hub config: custom install path
-        var hubConfigPath = GetHubConfigPath();
-        if (hubConfigPath is not null)
-        {
-            var secondaryPath = ReadHubSecondaryInstallPath(hubConfigPath);
-            if (secondaryPath is not null)
-                yield return secondaryPath;
-        }
+        var secondaryPath = ReadHubSecondaryInstallPath(GetHubConfigDir());
+        if (secondaryPath is not null)
+            yield return secondaryPath;
 
         // 3. Default Hub install locations (OS-specific)
         foreach (var root in GetDefaultEditorRoots())
             yield return root;
     }
 
-    static IEnumerable<string> GetDefaultEditorRoots()
-    {
-        var roots = OperatingSystem.IsMacOS() ? GetMacEditorRoots()
-                  : OperatingSystem.IsLinux() ? GetLinuxEditorRoots()
-                  : OperatingSystem.IsWindows() ? GetWindowsDriveEditorRoots()
-                  : Enumerable.Empty<string>();
-
-        foreach (var root in roots)
-            yield return root;
-    }
+    static IEnumerable<string> GetDefaultEditorRoots() =>
+        OperatingSystem.IsMacOS() ? GetMacEditorRoots()
+        : OperatingSystem.IsLinux() ? GetLinuxEditorRoots()
+        : OperatingSystem.IsWindows() ? GetWindowsDriveEditorRoots()
+        : [];
 
     static IEnumerable<string> GetMacEditorRoots()
     {
@@ -161,12 +150,6 @@ internal static class UnityDllResolver
             if (drive.DriveType != DriveType.Fixed) continue;
             yield return Path.Combine(drive.Name, "Program Files", "Unity", "Hub", "Editor");
         }
-    }
-
-    static string? GetHubConfigPath()
-    {
-        var configDir = GetHubConfigDir();
-        return Directory.Exists(configDir) ? configDir : null;
     }
 
     static string GetHubConfigDir()
@@ -201,8 +184,6 @@ internal static class UnityDllResolver
         }
     }
 
-    // --- Contents root resolution (OS abstraction) ---
-
     static string? ResolveContentsRoot(string editorPath)
     {
         // macOS: Editor/<ver>/Unity.app/Contents/
@@ -216,8 +197,6 @@ internal static class UnityDllResolver
         return candidates.FirstOrDefault(Directory.Exists);
     }
 
-    // --- Managed root resolution ---
-
     static string? ResolveManagedRoot(string contentsRoot)
     {
         // Unity 6000.3+ moved to Resources/Scripting/Managed/
@@ -230,8 +209,6 @@ internal static class UnityDllResolver
 
         return candidates.FirstOrDefault(Directory.Exists);
     }
-
-    // --- DLL collection ---
 
     static List<string> CollectCoreDlls(string managedRoot, string contentsRoot)
     {
@@ -278,8 +255,6 @@ internal static class UnityDllResolver
 
         return Directory.EnumerateFiles(scriptAssembliesDir, "*.dll").ToList();
     }
-
-    // --- Helpers ---
 
     static void CollectDllsInDir(List<string> paths, string dir, string[]? exclude = null)
     {

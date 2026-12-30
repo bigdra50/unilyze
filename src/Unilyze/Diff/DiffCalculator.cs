@@ -98,17 +98,7 @@ internal static class DiffCalculator
         ref int lowRiskCount,
         ref int highRiskCount)
     {
-        var beforeByKey = new Dictionary<string, List<MethodMetrics>>();
-        foreach (var method in before)
-        {
-            var key = MethodKey(method);
-            if (!beforeByKey.TryGetValue(key, out var candidates))
-            {
-                candidates = [];
-                beforeByKey[key] = candidates;
-            }
-            candidates.Add(method);
-        }
+        var beforeByKey = before.GroupBy(MethodKey).ToDictionary(g => g.Key, g => g.ToList());
 
         foreach (var method in after)
         {
@@ -212,15 +202,12 @@ internal static class DiffCalculator
         AddIntDelta(deltas, "Dit", b.Dit, a.Dit);
         AddIntDelta(deltas, "AfferentCoupling", b.AfferentCoupling, a.AfferentCoupling);
         AddIntDelta(deltas, "EfferentCoupling", b.EfferentCoupling, a.EfferentCoupling);
-        deltas.AddRange(new MetricDelta<int>[]
-        {
-            new("LineCount", b.LineCount, a.LineCount, a.LineCount - b.LineCount),
-            new("MethodCount", b.MethodCount, a.MethodCount, a.MethodCount - b.MethodCount),
-            new("MaxNestingDepth", b.MaxNestingDepth, a.MaxNestingDepth, a.MaxNestingDepth - b.MaxNestingDepth),
-            new("MaxCognitiveComplexity", b.MaxCognitiveComplexity, a.MaxCognitiveComplexity, a.MaxCognitiveComplexity - b.MaxCognitiveComplexity),
-            new("MaxCyclomaticComplexity", b.MaxCyclomaticComplexity, a.MaxCyclomaticComplexity, a.MaxCyclomaticComplexity - b.MaxCyclomaticComplexity),
-            new("ExcessiveParameterMethodCount", b.ExcessiveParameterMethodCount, a.ExcessiveParameterMethodCount, a.ExcessiveParameterMethodCount - b.ExcessiveParameterMethodCount),
-        });
+        AddIntDelta(deltas, "LineCount", b.LineCount, a.LineCount);
+        AddIntDelta(deltas, "MethodCount", b.MethodCount, a.MethodCount);
+        AddIntDelta(deltas, "MaxNestingDepth", b.MaxNestingDepth, a.MaxNestingDepth);
+        AddIntDelta(deltas, "MaxCognitiveComplexity", b.MaxCognitiveComplexity, a.MaxCognitiveComplexity);
+        AddIntDelta(deltas, "MaxCyclomaticComplexity", b.MaxCyclomaticComplexity, a.MaxCyclomaticComplexity);
+        AddIntDelta(deltas, "ExcessiveParameterMethodCount", b.ExcessiveParameterMethodCount, a.ExcessiveParameterMethodCount);
         return deltas;
     }
 
@@ -289,47 +276,25 @@ internal static class DiffCalculator
         var beforeSmells = (before ?? []).Where(SmellAggregation.CountsForDiff).ToList();
         var afterSmells = (after ?? []).Where(SmellAggregation.CountsForDiff).ToList();
 
-        var beforeCounts = BuildSmellMultiset(beforeSmells);
-        var afterCounts = BuildSmellMultiset(afterSmells);
-
-        var changes = new List<SmellChange>();
-
-        foreach (var s in beforeSmells)
-        {
-            var key = SmellKey(s);
-            if (afterCounts.TryGetValue(key, out var remaining) && remaining > 0)
-            {
-                afterCounts[key] = remaining - 1;
-                continue;
-            }
-            changes.Add(new SmellChange(s, IsResolved: true));
-        }
-
-        var beforeRemaining = BuildSmellMultiset(beforeSmells);
-        foreach (var s in afterSmells)
-        {
-            var key = SmellKey(s);
-            if (beforeRemaining.TryGetValue(key, out var remaining) && remaining > 0)
-            {
-                beforeRemaining[key] = remaining - 1;
-                continue;
-            }
-            changes.Add(new SmellChange(s, IsResolved: false));
-        }
-
+        var changes = UnmatchedSmells(beforeSmells, afterSmells).Select(s => new SmellChange(s, IsResolved: true))
+            .Concat(UnmatchedSmells(afterSmells, beforeSmells).Select(s => new SmellChange(s, IsResolved: false)))
+            .ToList();
         return changes.Count > 0 ? changes : null;
     }
 
-    static Dictionary<string, int> BuildSmellMultiset(IReadOnlyList<CodeSmell> smells)
+    // The smells that remain after each one is paired with an equal smell of the other side.
+    static IEnumerable<CodeSmell> UnmatchedSmells(IReadOnlyList<CodeSmell> smells, IReadOnlyList<CodeSmell> others)
     {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var s in smells)
+        var remaining = others.GroupBy(SmellKey, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        foreach (var smell in smells)
         {
-            var key = SmellKey(s);
-            counts.TryGetValue(key, out var count);
-            counts[key] = count + 1;
+            var key = SmellKey(smell);
+            if (remaining.TryGetValue(key, out var count) && count > 0)
+                remaining[key] = count - 1;
+            else
+                yield return smell;
         }
-        return counts;
     }
 
     static string SmellKey(CodeSmell s)
@@ -396,13 +361,7 @@ internal static class DiffCalculator
         var hasImproved = false;
         var hasDegraded = false;
 
-        foreach (var d in deltas)
-        {
-            if (d.Delta == 0) continue;
-            // All method metrics are lower-is-better
-            if (d.Delta < 0) hasImproved = true;
-            else hasDegraded = true;
-        }
+        ClassifyIntDeltas(deltas, ref hasImproved, ref hasDegraded);
 
         if (hasDegraded) return ChangeStatus.Degraded;
         if (hasImproved) return ChangeStatus.Improved;

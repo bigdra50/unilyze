@@ -7,13 +7,10 @@ internal static class GeneratedSourcesResolver
 {
     public static IReadOnlyList<SyntaxTree> Collect(
         IReadOnlyList<string> csprojFiles,
-        IReadOnlyList<string>? csprojTargetFrameworks,
-        string? explicitTfm,
-        string? selectedTfm,
+        string? tfm,
         IReadOnlySet<string> existingSourcePaths,
         IReadOnlyList<string> preprocessorSymbols)
     {
-        var tfm = selectedTfm ?? TargetFrameworkSelector.ResolveForProject(csprojFiles, csprojTargetFrameworks, explicitTfm);
         if (tfm is null)
             return [];
 
@@ -21,7 +18,9 @@ internal static class GeneratedSourcesResolver
         if (generatedDir is null || !Directory.Exists(generatedDir))
             return [];
 
-        var parseOptions = BuildParseOptions(preprocessorSymbols);
+        var parseOptions = CSharpParseOptions.Default
+            .WithLanguageVersion(LanguageVersion.Latest)
+            .WithPreprocessorSymbols(preprocessorSymbols);
         var trees = new List<SyntaxTree>();
         foreach (var file in Directory.EnumerateFiles(generatedDir, "*.cs", SearchOption.AllDirectories))
         {
@@ -36,14 +35,6 @@ internal static class GeneratedSourcesResolver
         return trees
             .OrderBy(t => t.FilePath, StringComparer.Ordinal)
             .ToList();
-    }
-
-    static CSharpParseOptions BuildParseOptions(IReadOnlyList<string> preprocessorSymbols)
-    {
-        var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-        return preprocessorSymbols is { Count: > 0 }
-            ? options.WithPreprocessorSymbols(preprocessorSymbols)
-            : options;
     }
 
     static string? SelectGeneratedDirectory(IReadOnlyList<string> csprojFiles, string targetFramework)

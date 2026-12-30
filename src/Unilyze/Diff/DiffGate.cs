@@ -1,5 +1,4 @@
 using Unilyze.Output;
-using System.Globalization;
 
 namespace Unilyze.Diff;
 
@@ -19,10 +18,10 @@ internal static class DiffGate
         StatuslineFormatter.Summary before, StatuslineFormatter.Summary after)
     {
         if (after.MinCodeHealth < before.MinCodeHealth - Epsilon)
-            return Regression($"min CodeHealth {Fmt(before.MinCodeHealth)} -> {Fmt(after.MinCodeHealth)}");
+            return Regression($"min CodeHealth {BadgeGate.FormatValue(before.MinCodeHealth)} -> {BadgeGate.FormatValue(after.MinCodeHealth)}");
 
         if (after.AverageCodeHealth < before.AverageCodeHealth - Epsilon)
-            return Regression($"avg CodeHealth {Fmt(before.AverageCodeHealth)} -> {Fmt(after.AverageCodeHealth)}");
+            return Regression($"avg CodeHealth {BadgeGate.FormatValue(before.AverageCodeHealth)} -> {BadgeGate.FormatValue(after.AverageCodeHealth)}");
 
         if (after.CriticalCount > before.CriticalCount)
             return Regression($"critical smells {before.CriticalCount} -> {after.CriticalCount}");
@@ -35,7 +34,4 @@ internal static class DiffGate
 
     static DiffGateResult Regression(string detail) =>
         new(HasRegression: true, Reason: $"regression: {detail}");
-
-    // Matches BadgeGate.Fmt so both gates emit identical numeric precision in reasons.
-    static string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

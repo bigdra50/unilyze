@@ -44,7 +44,7 @@ public sealed class NuGetResolutionPipelineTests : TempDirectoryTest
 
         var csproj = Path.Combine(_tempDir, "App.csproj");
         var dlls = NuGetAssetsReferenceResolver.Resolve(
-            [csproj], ["net8.0"], null, "net8.0", NullAnalysisLogSink.Null);
+            [csproj], "net8.0", NullAnalysisLogSink.Null);
         Assert.Single(dlls);
 
         var with = AnalysisPipeline.Build(_tempDir, null, null, resolveNuget: true);
