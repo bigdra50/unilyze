@@ -1,18 +1,19 @@
 using UnityEngine;
 
-namespace GoldenFixture;
-
-public class WeakTemporizationTarget : MonoBehaviour
+namespace GoldenFixture
 {
-    Vector3 velocity = Vector3.zero;
-
-    void Update()
+    public class WeakTemporizationTarget : MonoBehaviour
     {
-        transform.position += velocity;
-    }
+        Vector3 velocity = Vector3.zero;
 
-    void ScaledUpdate()
-    {
-        transform.position += velocity * Time.deltaTime;
+        void Update()
+        {
+            transform.position += velocity;
+        }
+
+        void ScaledUpdate()
+        {
+            transform.position += velocity * Time.deltaTime;
+        }
     }
 }

@@ -1,15 +1,16 @@
 using VContainer;
 
-namespace GoldenFixture.DI;
-
-public interface IGameService { }
-
-public class GameService : IGameService { }
-
-public class GameInstaller
+namespace GoldenFixture.DI
 {
-    public void Configure(IContainerBuilder builder)
+    public interface IGameService { }
+
+    public class GameService : IGameService { }
+
+    public class GameInstaller
     {
-        builder.Register<IGameService, GameService>();
+        public void Configure(IContainerBuilder builder)
+        {
+            builder.Register<IGameService, GameService>();
+        }
     }
 }

@@ -1,23 +1,24 @@
-namespace Unity.Entities;
-
-public interface ISystem
+namespace Unity.Entities
 {
-    void OnCreate(ref SystemState state);
-    void OnUpdate(ref SystemState state);
-    void OnDestroy(ref SystemState state);
-}
+    public interface ISystem
+    {
+        void OnCreate(ref SystemState state);
+        void OnUpdate(ref SystemState state);
+        void OnDestroy(ref SystemState state);
+    }
 
-public class SystemBase { }
+    public class SystemBase { }
 
-public interface IJobEntity { }
+    public interface IJobEntity { }
 
-public interface IJobChunk { }
+    public interface IJobChunk { }
 
-public interface IComponentData { }
+    public interface IComponentData { }
 
-public struct SystemState { }
+    public struct SystemState { }
 
-public struct Entity
-{
-    public int Index;
+    public struct Entity
+    {
+        public int Index;
+    }
 }

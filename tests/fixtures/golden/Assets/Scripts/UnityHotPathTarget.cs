@@ -1,20 +1,16 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace UnityEngine
+namespace GoldenFixture
 {
-    public class MonoBehaviour { }
-}
-
-namespace GoldenFixture;
-
-public class UnityHotPathTarget : UnityEngine.MonoBehaviour
-{
-    void Update()
+    public class UnityHotPathTarget : UnityEngine.MonoBehaviour
     {
-        GetComponent<object>();
-        var filtered = new[] { 1, 2, 3 }.Where(x => x > 0).ToList();
-        var list = new List<int>();
-        var message = "hello" + "world";
+        void Update()
+        {
+            GetComponent<object>();
+            var filtered = new[] { 1, 2, 3 }.Where(x => x > 0).ToList();
+            var list = new List<int>();
+            var message = "hello" + "world";
+        }
     }
 }
