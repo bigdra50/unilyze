@@ -1259,6 +1259,29 @@ public sealed class CliE2eTests : IDisposable
             Directory.GetFiles(outDir).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData("*/Runtime")]
+    [InlineData("**")]
+    public void Projects_GlobThatMatchesInsideProjects_AnalyzesThoseProjects(string glob)
+    {
+        var monoRoot = WriteMonorepoFixture();
+        foreach (var project in new[] { "a", "b" })
+        {
+            var package = Path.Combine(monoRoot, "packages", project);
+            File.WriteAllText(Path.Combine(package, "Package.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            Directory.CreateDirectory(Path.Combine(package, "Runtime"));
+        }
+        var outDir = Path.Combine(_tempDir, "inside");
+
+        var (exitCode, _, _) = Run(
+            "--projects", Path.Combine(monoRoot, "packages", glob), "-o", outDir, "-f", "json");
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            glob == "**" ? ["a.json", "b.json", "packages.json", "summary.json"] : ["a.json", "b.json", "summary.json"],
+            Directory.GetFiles(outDir).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void Projects_CombinedWithPath_ExitsUsageError()
     {

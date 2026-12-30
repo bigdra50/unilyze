@@ -36,8 +36,10 @@ internal static class MultiProjectRunnerSupport
         foreach (var (pattern, path) in matches)
         {
             var root = ProgramHelpers.ResolveProjectRoot(path);
-            // A glob asks for the directories that it matches, not for a project around them.
-            if (pattern.Contains('*') && IsStrictlyBelow(path, root))
+            // A glob asks for projects below its fixed part, not for one that holds all of its matches.
+            if (DirectoryGlobMatcher.GetGlobBase(pattern) is { } globBase
+                && path != root
+                && (globBase == root || IsStrictlyBelow(globBase, root)))
             {
                 if (matchedDirs.Contains(root) || !ContainsSources(path))
                     continue;
@@ -75,7 +77,7 @@ internal static class MultiProjectRunnerSupport
                 .Select(p => clashing.Contains(p) ? p with { Name = LastSegments(p.ProjectRoot, depth) } : p)
                 .ToList();
             if (renamed.SequenceEqual(projects))
-                return NumberNames(projects);
+                return NumberNames(projects, clashing);
             projects = renamed;
         }
     }
@@ -87,8 +89,23 @@ internal static class MultiProjectRunnerSupport
         return string.Join('-', segments.TakeLast(count)).Replace(":", "", StringComparison.Ordinal);
     }
 
-    static List<ProjectMatch> NumberNames(List<ProjectMatch> projects)
-        => projects.Select((p, i) => p with { Name = $"{p.Name}-{i + 1}" }).ToList();
+    // Only for paths that differ in nothing but case, or a project at the file system root.
+    static List<ProjectMatch> NumberNames(List<ProjectMatch> projects, HashSet<ProjectMatch> clashing)
+    {
+        var used = projects.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return projects
+            .Select(p => clashing.Contains(p) ? p with { Name = FirstUnused(LastSegments(p.ProjectRoot, 1), used) } : p)
+            .ToList();
+    }
+
+    static string FirstUnused(string name, HashSet<string> used)
+    {
+        for (var i = 1; ; i++)
+        {
+            if (used.Add($"{name}-{i}"))
+                return $"{name}-{i}";
+        }
+    }
 
     internal static string? ValidateMatches(IReadOnlyList<ProjectMatch> matches, string? outputDir)
     {

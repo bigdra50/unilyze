@@ -229,7 +229,7 @@ unilyze badge --projects 'packages/*' --metric codehealth --fail-under 7.0 -o ba
 | Per-project badge | `<out>/<name>-<metric>.json` or `.svg` |
 | Aggregate summary | `<out>/summary.json` |
 
-Project `name` is the glob-relative path with directory separators replaced by `-` (e.g. `packages/a/Runtime` → `a-Runtime`). Projects that would get the same name are named after their parent directories too (`x/app` and `y/app` → `x-app` and `y-app`). A glob covers only the directories that it matches: a matched directory without its own project file is analyzed by itself, and skipped if it has no `.cs` files. Exit codes: `0` all gates pass, `1` usage error (zero glob matches, `--projects` with `-p`/`-i`, missing `-o <dir>` when multiple projects match, `-f html`), `2` any gate failure. All badge files are written before a gate failure exits `2`.
+Project `name` is the glob-relative path with directory separators replaced by `-` (e.g. `packages/a/Runtime` → `a-Runtime`). Projects that would get the same name are named after their parent directories too (`x/app` and `y/app` → `x-app` and `y-app`). A project that holds the whole glob is not analyzed: with `packages/*` under a root `App.sln`, each matched directory without its own project file is analyzed by itself, and skipped if it has no `.cs` files. Exit codes: `0` all gates pass, `1` usage error (zero glob matches, `--projects` with `-p`/`-i`, missing `-o <dir>` when multiple projects match, `-f html`), `2` any gate failure. All badge files are written before a gate failure exits `2`.
 
 `summary.json` shape (informal versioning via `toolVersion`):
 
