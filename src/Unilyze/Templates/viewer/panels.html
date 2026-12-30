@@ -1,0 +1,28 @@
+  <div class="left-panel hidden" id="hp">
+    <div class="lp-header">
+      <div class="lp-tabs">
+        <button class="lp-tab active" data-panel="hp" data-tab="methods">Methods</button>
+        <button class="lp-tab" data-panel="hp" data-tab="types">Types</button>
+      </div>
+      <select class="lp-sort" id="hpSort">
+        <option value="cogcc">Sort by CogCC</option>
+        <option value="cyccc">Sort by CycCC</option>
+        <option value="health">Sort by Health</option>
+        <option value="loc">Sort by LOC</option>
+        <option value="nest">Sort by Nesting</option>
+      </select>
+    </div>
+    <div class="lp-list" id="hpList"></div>
+  </div>
+  <div class="left-panel hidden" id="cycp">
+    <div class="lp-header">
+      <div style="font-size:13px;font-weight:600;color:#f97583">Circular Dependencies</div>
+    </div>
+    <div class="lp-list" id="cycList"></div>
+  </div>
+  <div id="cy"></div>
+  <div id="badges"></div>
+  <div class="panel hidden" id="dp">
+    <button class="close-btn" id="cls">&times;</button>
+    <div id="dc"></div>
+  </div>

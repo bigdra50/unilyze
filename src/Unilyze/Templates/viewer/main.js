@@ -119,9 +119,6 @@ function diffBucketBadge(bucket){
     default: return '';
   }
 }
-function diffRowClass(bucket){
-  return bucket ? ' diff-row diff-'+bucket : '';
-}
 function deltaSpan(name, delta, formatter){
   if (delta == null) return '';
   if (typeof delta === 'number' && Math.abs(delta) < 1e-4) return '';
@@ -130,13 +127,6 @@ function deltaSpan(name, delta, formatter){
   const arrow = delta > 0 ? '▲' : '▼';
   const fmt = formatter || (v => Number.isInteger(v) ? String(v) : (+v).toFixed(2).replace(/\.?0+$/,''));
   return '<span class="metric-delta '+cls+'">'+arrow+fmt(Math.abs(delta))+'</span>';
-}
-function buildDeltaMap(td){
-  if(!td) return null;
-  const m={};
-  (td.doubleDeltas||[]).forEach(d=>{m[d.name]=d;});
-  (td.intDeltas||[]).forEach(d=>{m[d.name]=d;});
-  return m;
 }
 function healthColor(score){
   if(score==null) return null;
@@ -202,7 +192,6 @@ function escapeHtml(value){
     .replace(/"/g,'&quot;');
 }
 
-// Used by both the graph and the offline report, so outside the graph-only block below.
 function isEditableTarget(el){
   if(!el) return false;
   const tag=el.tagName;
@@ -223,23 +212,21 @@ function clearSearchInput(){
   return true;
 }
 
-function handleEscapeKey(opts){
-  if(!opts?.offline){
-    const asmOv=document.getElementById('asmOv');
-    if(asmOv&&!asmOv.classList.contains('hidden')){
-      asmOv.classList.add('hidden');
-      return true;
-    }
-    const hp=document.getElementById('hp');
-    if(hp&&!hp.classList.contains('hidden')){
-      document.getElementById('bHot').click();
-      return true;
-    }
-    const cycp=document.getElementById('cycp');
-    if(cycp&&!cycp.classList.contains('hidden')){
-      document.getElementById('bCyc').click();
-      return true;
-    }
+function handleEscapeKey(){
+  const asmOv=document.getElementById('asmOv');
+  if(asmOv&&!asmOv.classList.contains('hidden')){
+    asmOv.classList.add('hidden');
+    return true;
+  }
+  const hp=document.getElementById('hp');
+  if(hp&&!hp.classList.contains('hidden')){
+    document.getElementById('bHot').click();
+    return true;
+  }
+  const cycp=document.getElementById('cycp');
+  if(cycp&&!cycp.classList.contains('hidden')){
+    document.getElementById('bCyc').click();
+    return true;
   }
   const dp=document.getElementById('dp');
   if(dp&&!dp.classList.contains('hidden')){
@@ -249,10 +236,10 @@ function handleEscapeKey(opts){
   return clearSearchInput();
 }
 
-function installViewerKeyboard(opts){
+function installViewerKeyboard(){
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
-      if(handleEscapeKey(opts)) e.preventDefault();
+      if(handleEscapeKey()) e.preventDefault();
       return;
     }
     if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
@@ -261,499 +248,6 @@ function installViewerKeyboard(opts){
       focusSearchInput();
     }
   });
-}
-
-function renderOfflineReport(){
-  document.body.classList.add('offline-mode');
-
-  const graphEl=document.getElementById('cy');
-  const searchEl=document.getElementById('q');
-  const statsEl=document.getElementById('st');
-  const legendEl=document.getElementById('lg');
-  const panelEl=document.getElementById('dp');
-  const panelContentEl=document.getElementById('dc');
-  const closeBtn=document.getElementById('cls');
-
-  ['bExp','bCol','bFit','bLay'].forEach(id=>{
-    const el=document.getElementById(id);
-    if(el) el.style.display='none';
-  });
-
-  const typeStats=new Map();
-  DATA.types.forEach(t=>{
-    typeStats.set(typeKey(t),{outgoing:0,incoming:0});
-  });
-  (DATA.dependencies||[]).forEach(dep=>{
-    const fromId=depFromId(dep),toId=depToId(dep);
-    if(typeStats.has(fromId)) typeStats.get(fromId).outgoing++;
-    if(typeStats.has(toId)) typeStats.get(toId).incoming++;
-  });
-
-  const typeRows=DATA.types.map(t=>{
-    const id=typeKey(t);
-    const metrics=tm[id];
-    const stats=typeStats.get(id)||{outgoing:0,incoming:0};
-    return {
-      id,
-      name:t.name,
-      namespace:t.namespace||'(global)',
-      qualifiedName:t.qualifiedName||qualifiedName(t.namespace,t.name),
-      assembly:t.assembly,
-      kind:t.kind,
-      health:metrics?.codeHealth??null,
-      maxCogCC:metrics?.maxCognitiveComplexity??0,
-      cbo:metrics?.cbo??null,
-      dit:metrics?.dit??null,
-      smellCount:(metrics?.codeSmells||[]).length,
-      outgoing:stats.outgoing,
-      incoming:stats.incoming
-    };
-  });
-
-  // Synthesize rows for types removed in `after` so they still appear in the diff view
-  if (DIFF) {
-    const existing = new Set(typeRows.map(r => r.id));
-    (DIFF.removed||[]).forEach(td => {
-      if (existing.has(diffKey(td))) return;
-      typeRows.push({
-        id: diffKey(td),
-        name: td.typeName,
-        namespace: td.namespace || '(global)',
-        qualifiedName: td.typeKey,
-        assembly: td.assembly,
-        kind: 'removed',
-        health: null, maxCogCC: 0, cbo: null, dit: null,
-        smellCount: 0, outgoing: 0, incoming: 0,
-        _removed: true
-      });
-    });
-  }
-
-  typeRows.sort((a,b)=>{
-    const ah=a.health??999,bh=b.health??999;
-    if(ah!==bh) return ah-bh;
-    return a.qualifiedName.localeCompare(b.qualifiedName);
-  });
-
-  const methodHotspots=[];
-  (DATA.typeMetrics||[]).forEach(typeMetric=>{
-    (typeMetric.methods||[]).forEach(method=>{
-      methodHotspots.push({
-        typeId:metricKey(typeMetric),
-        methodName:method.methodName,
-        typeName:typeMetric.typeName,
-        qualifiedName:typeMetric.qualifiedName||qualifiedName(typeMetric.namespace,typeMetric.typeName),
-        cogcc:method.cognitiveComplexity||0,
-        cyccc:method.cyclomaticComplexity||0,
-        loc:method.lineCount||0,
-        nest:method.maxNestingDepth||0
-      });
-    });
-  });
-  methodHotspots.sort((a,b)=>
-    (b.cogcc-a.cogcc)||
-    (b.cyccc-a.cyccc)||
-    (b.loc-a.loc)||
-    a.qualifiedName.localeCompare(b.qualifiedName));
-
-  const typeHotspots=(DATA.typeMetrics||[]).map(typeMetric=>({
-    typeId:metricKey(typeMetric),
-    typeName:typeMetric.typeName,
-    qualifiedName:typeMetric.qualifiedName||qualifiedName(typeMetric.namespace,typeMetric.typeName),
-    health:typeMetric.codeHealth??null,
-    cogcc:typeMetric.maxCognitiveComplexity||0,
-    cyccc:typeMetric.maxCyclomaticComplexity||0,
-    loc:typeMetric.lineCount||0,
-    nest:typeMetric.maxNestingDepth||0,
-    smells:(typeMetric.codeSmells||[]).length
-  })).sort((a,b)=>{
-    const ah=a.health??999,bh=b.health??999;
-    if(ah!==bh) return ah-bh;
-    return (b.cogcc-a.cogcc)||a.qualifiedName.localeCompare(b.qualifiedName);
-  });
-
-  function buildCycles(){
-    const adj=new Map();
-    DATA.types.forEach(t=>adj.set(typeKey(t),[]));
-    (DATA.dependencies||[]).forEach(dep=>{
-      const fromId=depFromId(dep),toId=depToId(dep);
-      if(adj.has(fromId)&&adj.has(toId)) adj.get(fromId).push(toId);
-    });
-
-    let index=0;
-    const stack=[];
-    const onStack=new Set();
-    const indexMap=new Map();
-    const lowMap=new Map();
-    const found=[];
-
-    function strongConnect(nodeId){
-      indexMap.set(nodeId,index);
-      lowMap.set(nodeId,index);
-      index++;
-      stack.push(nodeId);
-      onStack.add(nodeId);
-
-      (adj.get(nodeId)||[]).forEach(nextId=>{
-        if(!indexMap.has(nextId)){
-          strongConnect(nextId);
-          lowMap.set(nodeId,Math.min(lowMap.get(nodeId),lowMap.get(nextId)));
-        }
-        else if(onStack.has(nextId)){
-          lowMap.set(nodeId,Math.min(lowMap.get(nodeId),indexMap.get(nextId)));
-        }
-      });
-
-      if(lowMap.get(nodeId)===indexMap.get(nodeId)){
-        const component=[];
-        let currentId=null;
-        do{
-          currentId=stack.pop();
-          onStack.delete(currentId);
-          component.push(currentId);
-        } while(currentId!==nodeId);
-        if(component.length>1)
-          found.push(component.sort((a,b)=>(tl[a]?.name||a).localeCompare(tl[b]?.name||b)));
-      }
-    }
-
-    adj.forEach((_,nodeId)=>{
-      if(!indexMap.has(nodeId))
-        strongConnect(nodeId);
-    });
-
-    return found.sort((a,b)=>b.length-a.length);
-  }
-
-  function buildAssemblyData(){
-    const names=[...new Set(DATA.types.map(t=>t.assembly))].sort((a,b)=>a.localeCompare(b));
-    const matrix=new Map();
-    names.forEach(from=>{
-      const row=new Map();
-      names.forEach(to=>row.set(to,0));
-      matrix.set(from,row);
-    });
-
-    (DATA.dependencies||[]).forEach(dep=>{
-      const fromType=tl[depFromId(dep)];
-      const toType=tl[depToId(dep)];
-      if(!fromType||!toType||fromType.assembly===toType.assembly) return;
-      matrix.get(fromType.assembly).set(
-        toType.assembly,
-        matrix.get(fromType.assembly).get(toType.assembly)+1);
-    });
-
-    const coupling=names.map(name=>{
-      let ca=0,ce=0;
-      names.forEach(other=>{
-        if(other===name) return;
-        if(matrix.get(other).get(name)>0) ca++;
-        if(matrix.get(name).get(other)>0) ce++;
-      });
-      return {name,ca,ce,instability:ca+ce>0?ce/(ca+ce):0};
-    }).sort((a,b)=>b.instability-a.instability);
-
-    return {names,matrix,coupling};
-  }
-
-  const cycles=buildCycles();
-  const assemblyData=buildAssemblyData();
-  const avgHealthValues=(DATA.typeMetrics||[]).map(m=>m.codeHealth).filter(v=>v!=null);
-  const avgHealth=avgHealthValues.length
-    ? (avgHealthValues.reduce((sum,value)=>sum+value,0)/avgHealthValues.length).toFixed(1)
-    : null;
-
-  function renderTypeDetail(typeId){
-    const td=dl[typeId];
-    let type=tl[typeId];
-    if(!type){
-      if(!td) return;
-      // Removed-in-after type: synthesize a stub from the TypeDiff
-      type={
-        name:td.typeName, namespace:td.namespace, assembly:td.assembly,
-        kind:'removed', qualifiedName:td.typeKey
-      };
-    }
-
-    const metrics=tm[typeId];
-    const outgoing=(DATA.dependencies||[]).filter(dep=>depFromId(dep)===typeId);
-    const incoming=(DATA.dependencies||[]).filter(dep=>depToId(dep)===typeId);
-    const accent=ac[type.assembly]||'#6e7681';
-
-    let html='<h2 style="color:'+accent+'">';
-    if(td) html+=diffBucketBadge(td._bucket);
-    html+=escapeHtml(type.name)+'</h2>';
-    html+='<div class="meta">'+escapeHtml(type.kind)+' &middot; '+escapeHtml(type.assembly)+'</div>';
-    html+='<div class="meta">'+escapeHtml(type.qualifiedName||qualifiedName(type.namespace,type.name))+'</div>';
-
-    if(metrics){
-      html+='<div class="section-title">Metrics</div>';
-      html+='<div class="member"><span class="badge" style="color:'+healthColor(metrics.codeHealth)+'">Health</span><span class="n">'+metrics.codeHealth+'</span></div>';
-      html+='<div class="member"><span class="badge">CogCC</span><span class="n">avg '+metrics.averageCognitiveComplexity+' / max '+metrics.maxCognitiveComplexity+'</span></div>';
-      html+='<div class="member"><span class="badge">CycCC</span><span class="n">avg '+metrics.averageCyclomaticComplexity+' / max '+metrics.maxCyclomaticComplexity+'</span></div>';
-      html+='<div class="member"><span class="badge">LOC</span><span class="n">'+metrics.lineCount+' lines</span></div>';
-      html+='<div class="member"><span class="badge">M</span><span class="n">'+metrics.methodCount+' methods</span></div>';
-      if(metrics.cbo!=null)
-        html+='<div class="member"><span class="badge">CBO</span><span class="n">'+metrics.cbo+'</span></div>';
-      if(metrics.dit!=null)
-        html+='<div class="member"><span class="badge">DIT</span><span class="n">'+metrics.dit+'</span></div>';
-      if(metrics.lcom!=null)
-        html+='<div class="member"><span class="badge">LCOM</span><span class="n">'+(+metrics.lcom).toFixed(2)+'</span></div>';
-      if(metrics.instability!=null)
-        html+='<div class="member"><span class="badge">I</span><span class="n">'+(+metrics.instability).toFixed(2)+'</span></div>';
-      if(metrics.codeSmells&&metrics.codeSmells.length){
-        html+='<div class="section-title">Code Smells ('+metrics.codeSmells.length+')</div>';
-        metrics.codeSmells.forEach(smell=>{
-          html+='<div class="member"><span class="badge">'+escapeHtml(smell.severity[0])+'</span><span class="n">'+escapeHtml(smell.kind)+' &middot; '+escapeHtml(smell.message)+'</span></div>';
-        });
-      }
-    }
-
-    if(td) html+=renderDiffSections(td);
-
-    if(type.baseType){
-      html+='<div class="section-title">Base Type</div>';
-      html+='<div class="member"><span class="t">'+escapeHtml(type.baseType)+'</span></div>';
-    }
-
-    if(type.interfaces&&type.interfaces.length){
-      html+='<div class="section-title">Interfaces</div>';
-      type.interfaces.forEach(interfaceName=>{
-        html+='<div class="member"><span class="t">'+escapeHtml(interfaceName)+'</span></div>';
-      });
-    }
-
-    if(type.members&&type.members.length){
-      html+='<div class="section-title">Members ('+type.members.length+')</div>';
-      type.members.forEach(member=>{
-        html+='<div class="member"><span class="badge">'+escapeHtml(member.memberKind[0])+'</span><span class="n">'+escapeHtml(member.name)+'</span> <span class="t">'+escapeHtml(member.type)+'</span></div>';
-      });
-    }
-
-    if(outgoing.length){
-      html+='<div class="section-title">Depends On ('+outgoing.length+')</div>';
-      outgoing.forEach(dep=>{
-        const toType=tl[depToId(dep)];
-        html+='<div class="member"><span class="badge">'+escapeHtml(dep.kind)+'</span><span class="t">'+escapeHtml(toType?.qualifiedName||dep.toType)+'</span></div>';
-      });
-    }
-
-    if(incoming.length){
-      html+='<div class="section-title">Depended By ('+incoming.length+')</div>';
-      incoming.forEach(dep=>{
-        const fromType=tl[depFromId(dep)];
-        html+='<div class="member"><span class="badge">'+escapeHtml(dep.kind)+'</span><span class="t">'+escapeHtml(fromType?.qualifiedName||dep.fromType)+'</span></div>';
-      });
-    }
-
-    panelContentEl.innerHTML=html;
-    panelEl.classList.remove('hidden');
-  }
-
-  function renderLegend(){
-    let html='<b>Assemblies</b> ';
-    asm.forEach(assemblyInfo=>{
-      const color=ac[assemblyInfo.name]||'#6e7681';
-      html+='<div class="li"><div class="sw" style="background:'+color+'"></div>'+escapeHtml(assemblyInfo.name.split('.').pop())+'</div>';
-    });
-    html+='<div class="sep" style="width:1px;height:14px;background:#1e2538"></div><b>Edges</b> ';
-    Object.entries(DC).forEach(([kind,color])=>{
-      html+='<div class="li"><div class="el" style="border-bottom:2px solid '+color+'"></div>'+escapeHtml(kind)+'</div>';
-    });
-    legendEl.innerHTML=html;
-  }
-
-  function metricCell(value,formatter){
-    if(value==null) return '<span class="offline-empty">-</span>';
-    return formatter?formatter(value):escapeHtml(value);
-  }
-
-  function render(filterText){
-    const query=(filterText||'').trim().toLowerCase();
-    const queryMatches=row=>!query||[
-      row.name,
-      row.namespace,
-      row.qualifiedName,
-      row.assembly,
-      row.kind
-    ].some(value=>String(value).toLowerCase().includes(query));
-    const passesChangedFilter=row=>{
-      if(!DIFF || !diffState.changedOnly) return true;
-      const td=dl[row.id];
-      return td && td._bucket !== 'unchanged';
-    };
-    const matches=row=>queryMatches(row)&&passesChangedFilter(row);
-
-    const filteredTypes=typeRows.filter(matches);
-    const filteredDeps=(DATA.dependencies||[])
-      .map(dep=>{
-        const fromType=tl[depFromId(dep)];
-        const toType=tl[depToId(dep)];
-        return {
-          dep,
-          fromLabel:fromType?.qualifiedName||dep.fromType,
-          toLabel:toType?.qualifiedName||dep.toType
-        };
-      })
-      .filter(item=>!query||[
-        item.fromLabel,
-        item.toLabel,
-        item.dep.kind
-      ].some(value=>String(value).toLowerCase().includes(query)));
-
-    const dependencyRows=query?filteredDeps:filteredDeps.slice(0,200);
-    const dependencyNote=!query&&filteredDeps.length>dependencyRows.length
-      ? '<div class="sub">Showing first '+dependencyRows.length+' of '+filteredDeps.length+' dependencies. Use search to narrow further.</div>'
-      : '<div class="sub">'+filteredDeps.length+' matching dependencies.</div>';
-
-    const badTypes=filteredTypes.filter(row=>row.health!=null).slice(0,10);
-    const hotMethodRows=methodHotspots
-      .filter(item=>!query||[
-        item.methodName,
-        item.typeName,
-        item.qualifiedName
-      ].some(value=>String(value).toLowerCase().includes(query)))
-      .slice(0,10);
-    const hotTypeRows=typeHotspots
-      .filter(item=>!query||[
-        item.typeName,
-        item.qualifiedName
-      ].some(value=>String(value).toLowerCase().includes(query)))
-      .slice(0,10);
-
-    graphEl.innerHTML='' +
-      '<div class="offline-report">' +
-        '<div class="offline-banner"><b>Offline report view</b><br>Interactive Cytoscape assets could not be loaded, so this viewer switched to a built-in report that still exposes types, dependencies, hotspots, cycles, and assembly coupling.</div>' +
-        '<div class="offline-grid">' +
-          '<div class="offline-card"><div class="k">Types</div><div class="v">'+DATA.types.length+'</div><div class="s">'+filteredTypes.length+' visible in current filter</div></div>' +
-          '<div class="offline-card"><div class="k">Dependencies</div><div class="v">'+DATA.dependencies.length+'</div><div class="s">'+filteredDeps.length+' visible in current filter</div></div>' +
-          '<div class="offline-card"><div class="k">Assemblies</div><div class="v">'+asm.length+'</div><div class="s">'+assemblyData.coupling.length+' coupling entries</div></div>' +
-          '<div class="offline-card"><div class="k">Avg Health</div><div class="v">'+(avgHealth??'-')+'</div><div class="s">'+cycles.length+' cycle'+(cycles.length===1?'':'s')+'</div></div>' +
-        '</div>' +
-        '<div class="offline-split" id="offline-hotspots">' +
-          '<section class="offline-section"><h2>Type Hotspots</h2><div class="sub">Lowest health types in current filter.</div>' +
-            (hotTypeRows.length
-              ? '<div class="offline-list">'+hotTypeRows.map(item=>
-                  '<div class="offline-item">' +
-                    '<button class="offline-link t" data-type-id="'+escapeHtml(item.typeId)+'">'+escapeHtml(item.qualifiedName)+'</button>' +
-                    '<div class="m">Health '+metricCell(item.health)+' · Max CogCC '+item.cogcc+' · Smells '+item.smells+'</div>' +
-                  '</div>').join('')+'</div>'
-              : '<div class="offline-empty">No type hotspots match the current filter.</div>') +
-          '</section>' +
-          '<section class="offline-section"><h2>Method Hotspots</h2><div class="sub">Highest complexity methods in current filter.</div>' +
-            (hotMethodRows.length
-              ? '<div class="offline-list">'+hotMethodRows.map(item=>
-                  '<div class="offline-item">' +
-                    '<button class="offline-link t" data-type-id="'+escapeHtml(item.typeId)+'">'+escapeHtml(item.typeName)+' :: '+escapeHtml(item.methodName)+'</button>' +
-                    '<div class="m">CogCC '+item.cogcc+' · CycCC '+item.cyccc+' · Nest '+item.nest+' · '+item.loc+' lines</div>' +
-                  '</div>').join('')+'</div>'
-              : '<div class="offline-empty">No method hotspots match the current filter.</div>') +
-          '</section>' +
-        '</div>' +
-        '<section class="offline-section" id="offline-types"><h2>Types</h2><div class="sub">Click a type to open the detail panel.</div>' +
-          '<div class="offline-table-wrap"><table class="offline-table"><thead><tr><th>Type</th><th>Assembly</th><th>Kind</th><th>Health</th><th>Max CogCC</th><th>CBO</th><th>DIT</th><th>Smells</th><th>Out</th><th>In</th></tr></thead><tbody>' +
-            (filteredTypes.length
-              ? filteredTypes.map(row=>{
-                  const td=dl[row.id];
-                  const dm=buildDeltaMap(td);
-                  const trClass=td?diffRowClass(td._bucket):'';
-                  const badge=td?diffBucketBadge(td._bucket):'';
-                  const dHealth=dm?dm['CodeHealth']:null;
-                  const dMaxCog=dm?dm['MaxCognitiveComplexity']:null;
-                  const dCbo=dm?dm['Cbo']:null;
-                  const dDit=dm?dm['Dit']:null;
-                  return '<tr class="'+trClass.trim()+'">' +
-                    '<td>'+badge+'<button class="offline-link" data-type-id="'+escapeHtml(row.id)+'">'+escapeHtml(row.qualifiedName)+'</button></td>' +
-                    '<td>'+escapeHtml(row.assembly)+'</td>' +
-                    '<td>'+escapeHtml(row.kind)+'</td>' +
-                    '<td>'+metricCell(row.health,value=>'<span style="color:'+healthColor(value)+'">'+escapeHtml(value)+'</span>')+(dHealth?deltaSpan('CodeHealth',dHealth.delta,v=>v.toFixed(1)):'')+'</td>' +
-                    '<td>'+row.maxCogCC+(dMaxCog?deltaSpan('MaxCognitiveComplexity',dMaxCog.delta):'')+'</td>' +
-                    '<td>'+metricCell(row.cbo)+(dCbo?deltaSpan('Cbo',dCbo.delta):'')+'</td>' +
-                    '<td>'+metricCell(row.dit)+(dDit?deltaSpan('Dit',dDit.delta):'')+'</td>' +
-                    '<td>'+row.smellCount+'</td>' +
-                    '<td>'+row.outgoing+'</td>' +
-                    '<td>'+row.incoming+'</td>' +
-                  '</tr>';
-                }).join('')
-              : '<tr><td colspan="10"><span class="offline-empty">No types match the current filter.</span></td></tr>') +
-          '</tbody></table></div>' +
-        '</section>' +
-        '<section class="offline-section" id="offline-dependencies"><h2>Dependencies</h2>'+dependencyNote +
-          '<div class="offline-table-wrap"><table class="offline-table"><thead><tr><th>From</th><th>Kind</th><th>To</th></tr></thead><tbody>' +
-            (dependencyRows.length
-              ? dependencyRows.map(item=>
-                  '<tr>' +
-                    '<td><button class="offline-link" data-type-id="'+escapeHtml(depFromId(item.dep))+'">'+escapeHtml(item.fromLabel)+'</button></td>' +
-                    '<td><span class="offline-pill">'+escapeHtml(item.dep.kind)+'</span></td>' +
-                    '<td><button class="offline-link" data-type-id="'+escapeHtml(depToId(item.dep))+'">'+escapeHtml(item.toLabel)+'</button></td>' +
-                  '</tr>').join('')
-              : '<tr><td colspan="3"><span class="offline-empty">No dependencies match the current filter.</span></td></tr>') +
-          '</tbody></table></div>' +
-        '</section>' +
-        '<div class="offline-split">' +
-          '<section class="offline-section" id="offline-cycles"><h2>Cycles</h2><div class="sub">Strongly connected components across type dependencies.</div>' +
-            (cycles.length
-              ? '<div class="offline-list">'+cycles.map((cycle,index)=>
-                  '<div class="offline-item">' +
-                    '<div class="t">Cycle '+(index+1)+' · '+cycle.length+' types</div>' +
-                    '<div class="offline-pills">'+cycle.map(typeId=>
-                      '<button class="offline-link offline-pill" data-type-id="'+escapeHtml(typeId)+'">'+escapeHtml(tl[typeId]?.name||typeId)+'</button>').join('')+'</div>' +
-                  '</div>').join('')+'</div>'
-              : '<div class="offline-empty">No circular dependencies detected.</div>') +
-          '</section>' +
-          '<section class="offline-section" id="offline-assemblies"><h2>Assembly Coupling</h2><div class="sub">Cross-assembly dependency counts and instability.</div>' +
-            '<div class="offline-table-wrap"><table class="offline-table"><thead><tr><th>Assembly</th><th>Ca</th><th>Ce</th><th>Instability</th></tr></thead><tbody>' +
-              assemblyData.coupling.map(item=>
-                '<tr>' +
-                  '<td>'+escapeHtml(item.name)+'</td>' +
-                  '<td>'+item.ca+'</td>' +
-                  '<td>'+item.ce+'</td>' +
-                  '<td'+(item.instability>0.7?' style="color:#f97583"':'')+'>'+item.instability.toFixed(2)+'</td>' +
-                '</tr>').join('') +
-            '</tbody></table></div>' +
-            '<div class="offline-table-wrap" style="margin-top:12px"><table class="offline-table"><thead><tr><th></th>' +
-              assemblyData.names.map(name=>'<th>'+escapeHtml(name.split('.').pop())+'</th>').join('') +
-            '</tr></thead><tbody>' +
-              assemblyData.names.map(fromName=>
-                '<tr><th>'+escapeHtml(fromName.split('.').pop())+'</th>' +
-                  assemblyData.names.map(toName=>{
-                    if(fromName===toName) return '<td><span class="offline-empty">-</span></td>';
-                    const count=assemblyData.matrix.get(fromName).get(toName);
-                    return '<td>'+(!count?'<span class="offline-empty">0</span>':count)+'</td>';
-                  }).join('') +
-                '</tr>').join('') +
-            '</tbody></table></div>' +
-          '</section>' +
-        '</div>' +
-      '</div>';
-  }
-
-  graphEl.addEventListener('click',event=>{
-    const target=event.target.closest('[data-type-id]');
-    if(!target) return;
-    renderTypeDetail(target.dataset.typeId);
-  });
-
-  closeBtn.onclick=()=>panelEl.classList.add('hidden');
-
-  searchEl.placeholder='Search types, namespaces, assemblies, dependencies...  ( / )';
-  searchEl.addEventListener('input',()=>render(searchEl.value));
-
-  installViewerKeyboard({offline:true});
-
-  document.getElementById('bHot').onclick=()=>document.getElementById('offline-hotspots')?.scrollIntoView({behavior:'smooth',block:'start'});
-  document.getElementById('bCyc').onclick=()=>document.getElementById('offline-cycles')?.scrollIntoView({behavior:'smooth',block:'start'});
-  document.getElementById('bAsm').onclick=()=>document.getElementById('offline-assemblies')?.scrollIntoView({behavior:'smooth',block:'start'});
-
-  let statsText=DATA.types.length+' types · '+DATA.dependencies.length+' deps · '+asm.length+' assemblies';
-  if(avgHealth!=null)
-    statsText+=' · Health: '+avgHealth;
-  if(cycles.length)
-    statsText+=' · '+cycles.length+' cycle'+(cycles.length===1?'':'s');
-  statsEl.textContent=statsText;
-
-  renderLegend();
-  render(searchEl.value);
 }
 
 // --- Snapshot-derived state (rebuilt per snapshot by buildDerivedState) ---
@@ -966,10 +460,6 @@ buildDerivedState(DATA);
 // --- Init Cytoscape (deferred until fonts are ready when supported) ---
 const fontReady=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
 fontReady.then(()=>{
-if(typeof cytoscape==='undefined'||typeof cytoscapeDagre==='undefined'){
-  renderOfflineReport();
-  return;
-}
 // Pre-measure label widths with loaded font to avoid Cytoscape clipping
 _mc=document.createElement('canvas').getContext('2d');
 els.forEach(e=>{
@@ -1156,6 +646,10 @@ function applyEdgeHover(edge){
 }
 
 // --- Rebuild view ---
+function reparent(node,parentId){
+  if((node.parent().id()??null)!==parentId) node.move({parent:parentId});
+}
+
 function rebuild(){
   performance.mark('unilyze-rebuild-start');
   hideTip();clearEdgeHover();
@@ -1168,33 +662,13 @@ function rebuild(){
     const vis=isVisible(path);
     const exp=expanded.has(path);
 
-    if(vis&&!exp){
-      // Summary mode: visible but collapsed
-      nsN.style('display','element');
-      cpN.style('display','none');
-      if(node.parent&&isVisible(node.parent)&&expanded.has(node.parent)){
-        if(!nsN.parent().length||nsN.parent().id()!=='cp:'+node.parent) nsN.move({parent:'cp:'+node.parent});
-      } else {
-        if(nsN.parent().length) nsN.move({parent:null});
-      }
-      if(cpN.parent().length) cpN.move({parent:null});
-    } else if(vis&&exp){
-      // Compound mode: visible and expanded
-      nsN.style('display','none');
-      cpN.style('display','element');
-      if(node.parent&&isVisible(node.parent)&&expanded.has(node.parent)){
-        if(!cpN.parent().length||cpN.parent().id()!=='cp:'+node.parent) cpN.move({parent:'cp:'+node.parent});
-      } else {
-        if(cpN.parent().length) cpN.move({parent:null});
-      }
-      if(nsN.parent().length) nsN.move({parent:null});
-    } else {
-      // Hidden
-      nsN.style('display','none');
-      cpN.style('display','none');
-      if(nsN.parent().length) nsN.move({parent:null});
-      if(cpN.parent().length) cpN.move({parent:null});
-    }
+    // A visible node always has a visible and expanded parent.
+    const parentId=vis&&node.parent?'cp:'+node.parent:null;
+
+    nsN.style('display',vis&&!exp?'element':'none');
+    cpN.style('display',vis&&exp?'element':'none');
+    reparent(nsN,exp?null:parentId);
+    reparent(cpN,exp?parentId:null);
   });
 
   const desiredNamespaces=new Set();
@@ -1263,7 +737,6 @@ function rebuild(){
 }
 
 let _layoutRequest=0;
-let _elkWorkerUrl=null;
 
 function layout(fit=true){
   const vis=cy.elements().filter(e=>e.style('display')!=='none');
@@ -1281,17 +754,6 @@ function layoutDagre(vis,fit=true){
     name:'dagre',rankDir:'TB',nodeSep:80,rankSep:100,edgeSep:30,
     animate:true,animationDuration:250,fit:fit,padding:40
   }).run();
-}
-
-function elkWorkerUrl(){
-  // serve runs ELK on the main thread (no cross-origin blob worker) so a strict
-  // CSP and an embedded same-origin ELK suffice; the static file:// output keeps the
-  // unpkg blob worker for parity with its existing offline behavior.
-  if(window.__UNILYZE_ELK_MAIN_THREAD__) return null;
-  if(_elkWorkerUrl) return _elkWorkerUrl;
-  const source='importScripts("https://unpkg.com/elkjs@0.9.3/lib/elk-worker.min.js");';
-  _elkWorkerUrl=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
-  return _elkWorkerUrl;
 }
 
 function buildElkGraph(vis){
@@ -1343,18 +805,12 @@ async function layoutElk(vis,fit=true){
   performance.mark('unilyze-layout-start');
   const graph=buildElkGraph(vis);
   let result;
-  const wurl=elkWorkerUrl();
   try{
-    result=await (wurl?new ELK({workerUrl:wurl}):new ELK()).layout(graph);
-  }catch(workerError){
-    console.warn('Unilyze ELK worker unavailable; using main-thread ELK.',workerError);
-    try{
-      result=await new ELK().layout(graph);
-    }catch(elkError){
-      console.warn('Unilyze ELK layout failed; using dagre.',elkError);
-      if(request===_layoutRequest) layoutDagre(vis);
-      return;
-    }
+    result=await new ELK().layout(graph);
+  }catch(elkError){
+    console.warn('Unilyze ELK layout failed; using dagre.',elkError);
+    if(request===_layoutRequest) layoutDagre(vis);
+    return;
   }
   if(request!==_layoutRequest) return;
   vis.layout({
@@ -1829,7 +1285,7 @@ if(_spClose) _spClose.onclick=()=>{
   if(_sp) _sp.classList.add('hidden');
 };
 
-// --- Search UX (#75): helpers shared with offline keyboard handling ---
+// --- Search UX (#75): helpers ---
 const SEARCH_EXPAND_CAP=50;
 const searchFilters={lowHealth:false,smells:false,cycles:false};
 let cycleTypeSet=new Set();
@@ -2038,7 +1494,7 @@ document.getElementById('sNext')?.addEventListener('click',()=>focusMatch(search
 
 document.getElementById('q').addEventListener('input',scheduleGraphSearch);
 wireFilterChips(scheduleGraphSearch);
-installViewerKeyboard({offline:false});
+installViewerKeyboard();
 
 // --- Edge Style Toggle (Bezier / Taxi / ELK) ---
 document.getElementById('edgeStyle').addEventListener('change',function(){

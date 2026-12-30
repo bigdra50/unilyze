@@ -33,7 +33,7 @@
     <!-- serve-only same-origin assets (CSP script-src 'self'): raw viewer JS/CSS + serve client + page shell -->
     <EmbeddedResource Include="Templates\viewer\main.js" LogicalName="Unilyze.Templates.viewer.main.js" />
     <EmbeddedResource Include="Templates\viewer\styles.css" LogicalName="Unilyze.Templates.viewer.styles.css" />
-    <EmbeddedResource Include="Templates\serve\index.html" LogicalName="Unilyze.Templates.serve.index.html" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)serve-index.html" LogicalName="Unilyze.Templates.serve.index.html" Visible="false" />
     <EmbeddedResource Include="Templates\serve\serve-client.js" LogicalName="Unilyze.Templates.serve.serve-client.js" />
     <!-- Bundled vendor JS (offline graph): cytoscape.min.js v3.30.4 SHA256 1bb5340e549511e111b31e5684872c949ad33d40ea5dba0ad8e7d90c62c7b3b9 MIT -->
     <EmbeddedResource Include="Templates\vendor\cytoscape.min.js" LogicalName="Unilyze.Templates.vendor.cytoscape.min.js" />
@@ -55,11 +55,14 @@
     </PropertyGroup>
   </Target>
 
+  <ItemGroup>
+    <ViewerFragment Include="Templates\viewer\*;Templates\serve\index.html" />
+  </ItemGroup>
   <Target Name="CombineViewerTemplate" BeforeTargets="PrepareForBuild"
-          Inputs="Templates/viewer/index.html;Templates/viewer/styles.css;Templates/viewer/main.js;Templates/viewer/combine.py"
-          Outputs="$(IntermediateOutputPath)viewer.html">
+          Inputs="@(ViewerFragment)"
+          Outputs="$(IntermediateOutputPath)viewer.html;$(IntermediateOutputPath)serve-index.html">
     <MakeDir Directories="$(IntermediateOutputPath)" />
-    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/Templates/viewer/combine.py&quot; &quot;$(IntermediateOutputPath)viewer.html&quot;" />
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/Templates/viewer/combine.py&quot; &quot;$(IntermediateOutputPath).&quot;" />
   </Target>
 
 </Project>

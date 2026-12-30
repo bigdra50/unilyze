@@ -123,11 +123,6 @@ public class Foo<T> { public int G(int x) { ${body} return x; } }
       if (!await closed()) fail('Escape does not close the panel ' + panel);
     }
 
-    await page.addInitScript(() => Object.defineProperty(window, 'cytoscape', { get: () => undefined, set() {} }));
-    await page.reload();
-    const rows = await page.locator('#offline-types tbody tr').count();
-    if (rows !== 4) fail('offline report shows ' + rows + ' types instead of 4');
-    await page.screenshot({ path: join(outDir, '07-offline-report.png') });
     if (errors.length) fail('static report page errors: ' + errors.join(' | '));
   } finally {
     await page.close();
