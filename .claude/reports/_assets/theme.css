@@ -31,18 +31,6 @@
   --diff-del-bg: rgba(248, 81, 73, 0.15);
   --diff-del-line: rgba(248, 81, 73, 0.4);
 
-  /* Type colors (report types - 6 種スキーマ) */
-  --type-decision: #a371f7;       /* 紫: 旧 adr 色を継承 */
-  --type-plan: #3fb950;            /* 緑 */
-  --type-brief: #f0883e;           /* 橙: 伝達系で目立たせる */
-  --type-review: #58a6ff;          /* 青 */
-  --type-retrospective: #ec6cb9;   /* ピンク: 振り返り */
-  --type-architecture: #5bd3c7;    /* ティール: 地図・俯瞰の質感 */
-
-  /* 後方互換 (旧 type 用) */
-  --type-audit: var(--type-brief);
-  --type-adr: var(--type-decision);
-
   /* Spacing */
   --sp-1: 4px;
   --sp-2: 8px;
@@ -97,10 +85,6 @@ body {
   max-width: 1080px;
   margin: 0 auto;
   padding: var(--sp-12) var(--sp-8);
-}
-
-.container-wide {
-  max-width: 1400px;
 }
 
 /* ============================================================
