@@ -71,6 +71,51 @@ public sealed class IncrementalAnalysisTests : IDisposable
         Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(incremental));
     }
 
+    // Smells of a partial type come from every declaration, so editing, adding or removing one
+    // declaration must re-read the other files even though they did not change.
+    [Theory]
+    [InlineData("Split.A.cs", "edit")]
+    [InlineData("Split.B.cs", "edit")]
+    [InlineData("Split.A.cs", "delete")]
+    [InlineData("Split.B.cs", "delete")]
+    [InlineData("Split.A.cs", "remove-declaration")]
+    [InlineData("Split.B.cs", "remove-declaration")]
+    [InlineData("Split.C.cs", "edit")]
+    public void PartialDeclarationMutations_StayEquivalentToFullRun(string file, string mutation)
+    {
+        WriteClosureDeclaration("Split.A.cs", "First", captures: 1);
+        WriteClosureDeclaration("Split.B.cs", "Second", captures: 1);
+        Analyze(fullIncremental: true); // seed cache
+
+        switch (mutation)
+        {
+            case "edit":
+                WriteClosureDeclaration(file, Path.GetFileNameWithoutExtension(file).Replace('.', '_'), captures: 2);
+                break;
+            case "delete":
+                File.Delete(Path.Combine(_projectRoot, file));
+                break;
+            case "remove-declaration":
+                File.WriteAllText(Path.Combine(_projectRoot, file), "namespace Sample;");
+                break;
+        }
+
+        var incremental = Analyze(fullIncremental: true);
+        var full = Analyze(fullIncremental: false);
+        Assert.Contains("ClosureCapture", full);
+        Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(incremental));
+        // The merged result is also what gets cached
+        Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(Analyze(fullIncremental: true)));
+    }
+
+    void WriteClosureDeclaration(string file, string method, int captures)
+    {
+        var lambdas = string.Concat(Enumerable.Range(0, captures)
+            .Select(i => $"        System.Func<int> f{i} = () => x + {i};\n"));
+        File.WriteAllText(Path.Combine(_projectRoot, file),
+            $"namespace Sample;\n\npublic partial class Split\n{{\n    public void {method}(int x)\n    {{\n{lambdas}    }}\n}}\n");
+    }
+
     [Fact]
     public async Task ConcurrentIncrementalRuns_DoNotCorruptCache()
     {

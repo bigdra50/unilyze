@@ -9,7 +9,7 @@ namespace Unilyze.Incremental;
 
 internal static class SyntaxIncrementalCollector
 {
-    sealed record FileScanEntry(
+    internal sealed record FileScanEntry(
         string RelativePath,
         string AbsolutePath,
         string Assembly,
@@ -49,8 +49,11 @@ internal static class SyntaxIncrementalCollector
             filesToParse.Add(entry.AbsolutePath);
         }
 
-        ExpandPartialInvalidations(rawTypesByFile, filesToParse);
+        var staleRawTypes = PartialTypeInvalidation.GetStaleRawTypes(existingByPath, scannedFiles, filesToParse);
         var reparsedFiles = new HashSet<string>(StringComparer.Ordinal);
+        ParseFiles(filesToParse, rawTypesByFile, syntaxTrees, parseOptions, scannedFiles, reparsedFiles, log);
+
+        PartialTypeInvalidation.Expand(rawTypesByFile, staleRawTypes, filesToParse);
         ParseFiles(filesToParse, rawTypesByFile, syntaxTrees, parseOptions, scannedFiles, reparsedFiles, log);
 
         ExpandInterfaceInvalidations(
@@ -478,26 +481,6 @@ internal static class SyntaxIncrementalCollector
             parsed.Add(tree);
         });
         syntaxTrees.AddRange(parsed);
-    }
-
-    static void ExpandPartialInvalidations(
-        IReadOnlyDictionary<string, IReadOnlyList<TypeNodeInfo>> rawTypesByFile,
-        HashSet<string> filesToParse)
-    {
-        var partialGroups = rawTypesByFile.Values
-            .SelectMany(types => types)
-            .Where(t => t.Modifiers.Contains("partial"))
-            .GroupBy(TypeIdentity.GetTypeId, StringComparer.Ordinal);
-
-        foreach (var group in partialGroups)
-        {
-            var groupFiles = group.Select(t => Path.GetFullPath(t.FilePath)).Distinct(StringComparer.Ordinal).ToList();
-            if (groupFiles.Any(filesToParse.Contains))
-            {
-                foreach (var file in groupFiles)
-                    filesToParse.Add(file);
-            }
-        }
     }
 
     static void ExpandInterfaceInvalidations(
