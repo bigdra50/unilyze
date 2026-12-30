@@ -76,7 +76,10 @@ function buildTypeIndexes(){
     // Foo and Foo<T>, and differs from the TypeId of nested and generic types.
     ['improved','degraded','unchanged','added','removed'].forEach(bucket => {
       (DIFF[bucket]||[]).forEach(td => {
-        dl[diffKey(td)] = Object.assign({_bucket: bucket}, td);
+        const entry = Object.assign({_bucket: bucket}, td);
+        dl[diffKey(td)] = entry;
+        // Types of snapshots written before typeId existed are keyed by their name (typeKey()).
+        if (!dl[td.typeKey]) dl[td.typeKey] = entry;
       });
     });
   }
