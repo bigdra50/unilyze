@@ -7,29 +7,7 @@ public class WeakTemporizationDetectorTests
     const string UnityStub = """
         namespace UnityEngine
         {
-            public class MonoBehaviour { public Transform transform = new(); }
-            public struct Vector3
-            {
-                public static Vector3 zero;
-                public static Vector3 operator +(Vector3 a, Vector3 b) => default;
-                public static Vector3 operator *(Vector3 a, float b) => default;
-            }
-            public class Transform
-            {
-                public Vector3 position;
-                public void Translate(Vector3 translation) { }
-                public void Rotate(Vector3 eulers) { }
-                public void RotateAround(Vector3 point, Vector3 axis, float angle) { }
-            }
-            public static class Time
-            {
-                public static float deltaTime;
-                public static float time;
-            }
-            public static class Mathf
-            {
-                public static float Sin(float f) => f;
-            }
+            public class MonoBehaviour { }
         }
         """;
 
@@ -75,127 +53,41 @@ public class WeakTemporizationDetectorTests
         return new WeakTemporizationSmellDetector().Detect(typeDecl, model);
     }
 
-    [Fact]
-    public void Update_CompoundAssign_Unscaled_Flags()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
+    static string PlayerWith(string method, string body) => $$"""
+        class Player : UnityEngine.MonoBehaviour
+        {
+            Vector3 velocity;
+            float speed;
+            void {{method}}()
             {
-                Vector3 velocity;
-                void Update()
-                {
-                    transform.position += velocity;
-                }
+                {{body}}
             }
-            """);
+        }
+        """;
 
-        Assert.Contains(findings, f => f.MethodName == "Update");
+    [Theory]
+    [InlineData("Update", "transform.position += velocity;")]
+    [InlineData("LateUpdate", "transform.position += velocity;")]
+    [InlineData("Update", "transform.position = transform.position + velocity;")]
+    [InlineData("Update", "transform.Translate(velocity * speed);")]
+    public void UnscaledMovement_Flags(string method, string body)
+    {
+        var findings = Analyze(PlayerWith(method, body));
+
+        Assert.Contains(findings, f => f.MethodName == method);
     }
 
-    [Fact]
-    public void LateUpdate_CompoundAssign_Unscaled_Flags()
+    [Theory]
+    [InlineData("Update", "transform.position += velocity * UnityEngine.Time.deltaTime;")]
+    [InlineData("Update", "var step = speed * UnityEngine.Time.deltaTime; transform.position += step;")]
+    [InlineData("Update", "transform.Translate(velocity * speed * UnityEngine.Time.deltaTime);")]
+    [InlineData("Update", "transform.position = UnityEngine.Vector3.zero;")]
+    [InlineData("Update", "transform.position += new UnityEngine.Vector3(UnityEngine.Mathf.Sin(UnityEngine.Time.time), 0, 0);")]
+    [InlineData("FixedUpdate", "transform.position += velocity;")]
+    [InlineData("Move", "transform.position += velocity;")]
+    public void ScaledOrNonFrameMovement_DoesNotFlag(string method, string body)
     {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 velocity;
-                void LateUpdate()
-                {
-                    transform.position += velocity;
-                }
-            }
-            """);
-
-        Assert.Contains(findings, f => f.MethodName == "LateUpdate");
-    }
-
-    [Fact]
-    public void Update_IncrementalSimpleAssign_Unscaled_Flags()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 delta;
-                void Update()
-                {
-                    transform.position = transform.position + delta;
-                }
-            }
-            """);
-
-        Assert.Contains(findings, f => f.MethodName == "Update");
-    }
-
-    [Fact]
-    public void Update_Translate_Unscaled_Flags()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 dir;
-                float speed;
-                void Update()
-                {
-                    transform.Translate(dir * speed);
-                }
-            }
-            """);
-
-        Assert.Contains(findings, f => f.MethodName == "Update");
-    }
-
-    [Fact]
-    public void Update_DirectDeltaTimeScaling_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 velocity;
-                void Update()
-                {
-                    transform.position += velocity * UnityEngine.Time.deltaTime;
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
-    }
-
-    [Fact]
-    public void Update_LocalStepPropagation_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 velocity;
-                float speed;
-                void Update()
-                {
-                    var step = speed * UnityEngine.Time.deltaTime;
-                    transform.position += step;
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
-    }
-
-    [Fact]
-    public void Update_TranslateWithDeltaTime_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 dir;
-                float speed;
-                void Update()
-                {
-                    transform.Translate(dir * speed * UnityEngine.Time.deltaTime);
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
+        Assert.Empty(Analyze(PlayerWith(method, body)));
     }
 
     [Fact]
@@ -209,72 +101,6 @@ public class WeakTemporizationDetectorTests
                 void Update()
                 {
                     transform.position += velocity;
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
-    }
-
-    [Fact]
-    public void FixedUpdate_Unscaled_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 velocity;
-                void FixedUpdate()
-                {
-                    transform.position += velocity;
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
-    }
-
-    [Fact]
-    public void RegularMethod_Unscaled_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                Vector3 velocity;
-                void Move()
-                {
-                    transform.position += velocity;
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
-    }
-
-    [Fact]
-    public void Update_AbsoluteAssign_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    transform.position = UnityEngine.Vector3.zero;
-                }
-            }
-            """);
-
-        Assert.Empty(findings);
-    }
-
-    [Fact]
-    public void Update_SinTime_DoesNotFlag()
-    {
-        var findings = Analyze("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    transform.position += new UnityEngine.Vector3(UnityEngine.Mathf.Sin(UnityEngine.Time.time), 0, 0);
                 }
             }
             """);

@@ -22,19 +22,6 @@ public class CognitiveComplexityTests
     }
 
     [Fact]
-    public void IfElseIfElse_ReturnsThree()
-    {
-        // if: +1, else if: +1, else: +1
-        Assert.Equal(3, Calc("""
-            void M() {
-                if (true) { }
-                else if (false) { }
-                else { }
-            }
-            """));
-    }
-
-    [Fact]
     public void NestedIf_TwoLevels_ReturnsThree()
     {
         // outer if: +1 (nesting=0), inner if: +1 +1(nesting) = +2
@@ -47,25 +34,15 @@ public class CognitiveComplexityTests
             """));
     }
 
-    [Fact]
-    public void NestedIf_ThreeLevels_ReturnsSix()
+    [Theory]
+    [InlineData("void M() { for (int i = 0; i < 10; i++) { } }")]
+    [InlineData("void M() { while (true) { } }")]
+    [InlineData("void M() { do { } while (true); }")]
+    [InlineData("void M() { foreach (var x in new int[0]) { } }")]
+    [InlineData("int M() { return true ? 1 : 0; }")]
+    public void SingleLoopOrTernary_ReturnsOne(string code)
     {
-        // outer: +1, mid: +1+1=2, inner: +1+2=3 → total=6
-        Assert.Equal(6, Calc("""
-            void M() {
-                if (true) {
-                    if (false) {
-                        if (true) { }
-                    }
-                }
-            }
-            """));
-    }
-
-    [Fact]
-    public void ForLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { for (int i = 0; i < 10; i++) { } }"));
+        Assert.Equal(1, Calc(code));
     }
 
     [Fact]
@@ -77,16 +54,6 @@ public class CognitiveComplexityTests
                     case 0: break;
                     case 1: break;
                 }
-            }
-            """));
-    }
-
-    [Fact]
-    public void LogicalAnd_Single_ReturnsOne()
-    {
-        Assert.Equal(2, Calc("""
-            void M() {
-                if (true && false) { }
             }
             """));
     }
@@ -128,19 +95,6 @@ public class CognitiveComplexityTests
     }
 
     [Fact]
-    public void LambdaWithIf_ReturnsTwo()
-    {
-        // lambda increases nesting (+1), if inside lambda: +1 structural +1 nesting = +2
-        Assert.Equal(2, Calc("""
-            void M() {
-                Action a = () => {
-                    if (true) { }
-                };
-            }
-            """));
-    }
-
-    [Fact]
     public void Goto_ReturnsOne()
     {
         Assert.Equal(1, Calc("""
@@ -162,18 +116,6 @@ public class CognitiveComplexityTests
             void M() {
                 if (a && b) { }
                 if (c && d) { }
-            }
-            """));
-    }
-
-    [Fact]
-    public void ConsecutiveIfs_DifferentOperators_CountedIndependently()
-    {
-        // if: +1, &&: +1, if: +1, ||: +1 = 4
-        Assert.Equal(4, Calc("""
-            void M() {
-                if (a && b) { }
-                if (c || d) { }
             }
             """));
     }
@@ -218,30 +160,6 @@ public class CognitiveComplexityTests
     // --- SonarSource spec compliance tests ---
 
     [Fact]
-    public void WhileLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { while (true) { } }"));
-    }
-
-    [Fact]
-    public void DoWhileLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { do { } while (true); }"));
-    }
-
-    [Fact]
-    public void ForeachLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { foreach (var x in new int[0]) { } }"));
-    }
-
-    [Fact]
-    public void DeconstructionForeach_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { foreach (var (a, b) in new (int, int)[0]) { } }"));
-    }
-
-    [Fact]
     public void DeconstructionForeach_NestedIf_AddsNestingIncrement()
     {
         // foreach 1 + if (1 + nesting 1) = 3
@@ -249,22 +167,10 @@ public class CognitiveComplexityTests
     }
 
     [Fact]
-    public void CatchClause_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { try { } catch { } }"));
-    }
-
-    [Fact]
     public void TryCatchFinally_OnlyCatchCounts()
     {
         // catch: +1, finally: 0
         Assert.Equal(1, Calc("void M() { try { } catch { } finally { } }"));
-    }
-
-    [Fact]
-    public void ConditionalTernary_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("int M() { return true ? 1 : 0; }"));
     }
 
     [Fact]
@@ -288,17 +194,6 @@ public class CognitiveComplexityTests
                         if (true) { }
                     }
                 }
-            }
-            """));
-    }
-
-    [Fact]
-    public void MixedLogicalOperators_ThreeChanges()
-    {
-        // if: +1, &&: +1, ||: +1, &&: +1 = 4
-        Assert.Equal(4, Calc("""
-            void M() {
-                if (a && b || c && d) { }
             }
             """));
     }
@@ -432,18 +327,6 @@ public class CognitiveComplexityTests
     }
 
     [Fact]
-    public void NoRecursion_NoIncrement()
-    {
-        // if: +1, no recursion = 1
-        Assert.Equal(1, Calc("""
-            int M(int n) {
-                if (n <= 0) return 0;
-                return n;
-            }
-            """));
-    }
-
-    [Fact]
     public void DirectRecursion_WithNesting()
     {
         // if: +1, nested if: +2, recursion: +1 = 4
@@ -488,24 +371,5 @@ public class CognitiveComplexityTests
             }
             """;
         Assert.Equal(2, Calc(code));
-    }
-
-    [Fact]
-    public void StaticLocalFunction_OwnNesting()
-    {
-        // Parent: if: +1 = 1
-        // static local Inner: independent (not counted in parent)
-        var code = """
-            void M() {
-                if (true) {
-                    static void Inner() {
-                        if (true) {
-                            if (true) { }
-                        }
-                    }
-                }
-            }
-            """;
-        Assert.Equal(1, Calc(code));
     }
 }

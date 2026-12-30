@@ -1,28 +1,7 @@
 namespace Unilyze.Tests.Pipeline;
 
-public class TypeAnalyzerTests : IDisposable
+public class TypeAnalyzerTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public TypeAnalyzerTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_TypeAnalyzerTests_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
-
     // --- 1. Empty directory ---
 
     [Fact]
@@ -161,6 +140,7 @@ public class TypeAnalyzerTests : IDisposable
         Assert.Single(widgets);
 
         var widget = widgets[0];
+        Assert.Equal(2, widget.Declarations!.Count);
         var memberNames = widget.Members.Select(m => m.Name).OrderBy(n => n).ToList();
         Assert.Contains("X", memberNames);
         Assert.Contains("Y", memberNames);
@@ -393,6 +373,7 @@ public class TypeAnalyzerTests : IDisposable
         var type = Assert.Single(result);
         foreach (var member in type.Members)
         {
+            Assert.StartsWith("Asm::", member.MemberId);
             Assert.NotNull(member.Location);
             Assert.True(member.Location!.StartLine > 0, $"{member.MemberKind} {member.Name} has no StartLine");
             Assert.True(member.Location.EndLine >= member.Location.StartLine,
@@ -409,30 +390,6 @@ public class TypeAnalyzerTests : IDisposable
         Assert.Contains("Operator", kinds);
         Assert.Contains("ConversionOperator", kinds);
         Assert.Contains("Method", kinds);
-    }
-
-    [Fact]
-    public void PartialTypes_MergeDeclarations()
-    {
-        WriteFile("PartA.cs", """
-            namespace Sample;
-            public partial class PartialTarget
-            {
-                public void A() { }
-            }
-            """);
-        WriteFile("PartB.cs", """
-            namespace Sample;
-            public partial class PartialTarget
-            {
-                public void B() { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
-        var type = Assert.Single(result);
-        Assert.NotNull(type.Declarations);
-        Assert.Equal(2, type.Declarations!.Count);
     }
 
     [Fact]
@@ -454,99 +411,24 @@ public class TypeAnalyzerTests : IDisposable
         Assert.True(decl.EndLine >= decl.StartLine);
     }
 
-    [Fact]
-    public void AllMemberKinds_HaveMemberId()
+    [Theory]
+    [InlineData("public void Do() { } public void Do(int x) { } public void Do(string s, int x) { }", 3)]
+    [InlineData("public void Process<T>(T item) { } public void Process<T, U>(T a, U b) { }", 2)]
+    [InlineData("public void Do() { } void IFoo.Do() { }", 2)]
+    public void MethodsSharingAName_GetDistinctMemberIds(string methods, int expectedCount)
     {
-        WriteFile("WithId.cs", """
-            namespace Sample;
-            public class WithId
-            {
-                private int _field;
-                public string Name { get; set; }
-                public event System.EventHandler Changed;
-                public int this[int i] => i;
-                public WithId() { }
-                ~WithId() { }
-                public static WithId operator +(WithId a, WithId b) => a;
-                public static implicit operator int(WithId a) => 0;
-                public void Method() { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var type = Assert.Single(result);
-        foreach (var member in type.Members)
-        {
-            Assert.NotNull(member.MemberId);
-            Assert.StartsWith("App::", member.MemberId!);
-        }
-    }
-
-    [Fact]
-    public void Overloads_GetDistinctMemberIds()
-    {
-        WriteFile("Overloads.cs", """
-            namespace Sample;
-            public class Overloaded
-            {
-                public void Do() { }
-                public void Do(int x) { }
-                public void Do(string s, int x) { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var type = Assert.Single(result);
-        var methodIds = type.Members
-            .Where(m => m.MemberKind == "Method")
-            .Select(m => m.MemberId)
-            .ToList();
-        Assert.Equal(3, methodIds.Count);
-        Assert.Equal(3, methodIds.Distinct().Count());
-    }
-
-    [Fact]
-    public void GenericMethods_GetDistinctMemberIds()
-    {
-        WriteFile("Generics.cs", """
-            namespace Sample;
-            public class GenericMethods
-            {
-                public void Process<T>(T item) { }
-                public void Process<T, U>(T a, U b) { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var type = Assert.Single(result);
-        var methodIds = type.Members
-            .Where(m => m.MemberKind == "Method")
-            .Select(m => m.MemberId)
-            .ToList();
-        Assert.Equal(2, methodIds.Count);
-        Assert.Equal(2, methodIds.Distinct().Count());
-    }
-
-    [Fact]
-    public void ExplicitInterface_GetsDistinctMemberId()
-    {
-        WriteFile("ExplicitIface.cs", """
+        WriteFile("Sample.cs", $$"""
             namespace Sample;
             public interface IFoo { void Do(); }
-            public class ExplicitImpl : IFoo
-            {
-                public void Do() { }
-                void IFoo.Do() { }
-            }
+            public class Impl : IFoo { {{methods}} }
             """);
 
         var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var impl = result.Single(t => t.Name == "ExplicitImpl");
-        var methodIds = impl.Members
+        var methodIds = result.Single(t => t.Name == "Impl").Members
             .Where(m => m.MemberKind == "Method")
             .Select(m => m.MemberId)
             .ToList();
-        Assert.Equal(2, methodIds.Count);
-        Assert.Equal(2, methodIds.Distinct().Count());
+        Assert.Equal(expectedCount, methodIds.Count);
+        Assert.Equal(expectedCount, methodIds.Distinct().Count());
     }
 }

@@ -159,8 +159,6 @@ public class CogCCCrossValidationTests(ITestOutputHelper output)
         // Threshold set ~2pp below measured values to detect regressions without flaking on normal variation.
         Assert.True(exactMatchRate >= 0.95,
             $"Exact match rate ({exactMatchRate:P1}) should be >= 95%\n{report}");
-        Assert.True(within1Rate >= 0.95,
-            $"Within +-1 rate ({within1Rate:P1}) should be >= 95%\n{report}");
     }
 
     private static double CalculateSpearmanRho(double[] x, double[] y)

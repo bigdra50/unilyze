@@ -68,74 +68,33 @@ public class UnityHotPathSmellDetectorTests
     static List<DetectedSmell> Filter(List<DetectedSmell> smells, CodeSmellKind kind) =>
         smells.Where(s => s.Kind == kind).ToList();
 
-    [Fact]
-    public void Detect_GetComponentInUpdate_ReportsExpensiveUnityApi()
+    [Theory]
+    [InlineData(nameof(CodeSmellKind.ExpensiveUnityApiInHotPath), "GetComponent<UnityEngine.Component>();")]
+    [InlineData(nameof(CodeSmellKind.ExpensiveUnityApiInHotPath), "GetComponentInChildren<UnityEngine.Component>();")]
+    [InlineData(nameof(CodeSmellKind.ExpensiveUnityApiInHotPath), "UnityEngine.Object.FindObjectOfType<UnityEngine.Component>();")]
+    [InlineData(nameof(CodeSmellKind.ExpensiveUnityApiInHotPath), "var cam = UnityEngine.Camera.main;")]
+    [InlineData(nameof(CodeSmellKind.CollectionAllocationInHotPath), "var list = new System.Collections.Generic.List<int>();")]
+    [InlineData(nameof(CodeSmellKind.CollectionAllocationInHotPath), "var arr = new int[3];")]
+    [InlineData(nameof(CodeSmellKind.CollectionAllocationInHotPath), "int[] arr = [1, 2];")]
+    [InlineData(nameof(CodeSmellKind.StringConcatenationInHotPath), "var s = \"a\" + \"b\";")]
+    [InlineData(nameof(CodeSmellKind.StringConcatenationInHotPath), "var s = $\"value {1}\";")]
+    [InlineData(nameof(CodeSmellKind.StringConcatenationInHotPath), "var s = string.Format(\"{0}\", 1);")]
+    public void Detect_StatementInUpdate_ReportsSmell(string kind, string statement)
     {
-        var smells = Filter(DetectSmells("""
+        var smells = Filter(DetectSmells($$"""
             class Player : UnityEngine.MonoBehaviour
             {
                 void Update()
                 {
-                    GetComponent<UnityEngine.Component>();
+                    {{statement}}
                 }
             }
-            """), CodeSmellKind.ExpensiveUnityApiInHotPath);
+            """), Enum.Parse<CodeSmellKind>(kind));
 
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-        Assert.Equal(SmellSeverity.Warning, smells[0].Severity);
-        Assert.True(smells[0].Line > 0);
-    }
-
-    [Fact]
-    public void Detect_GetComponentInChildrenInUpdate_ReportsExpensiveUnityApi()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    GetComponentInChildren<UnityEngine.Component>();
-                }
-            }
-            """), CodeSmellKind.ExpensiveUnityApiInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-    }
-
-    [Fact]
-    public void Detect_FindObjectOfTypeInUpdate_ReportsExpensiveUnityApi()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    UnityEngine.Object.FindObjectOfType<UnityEngine.Component>();
-                }
-            }
-            """), CodeSmellKind.ExpensiveUnityApiInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-    }
-
-    [Fact]
-    public void Detect_CameraMainInUpdate_ReportsExpensiveUnityApi()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    var cam = UnityEngine.Camera.main;
-                }
-            }
-            """), CodeSmellKind.ExpensiveUnityApiInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
+        var smell = Assert.Single(smells);
+        Assert.Equal("Update", smell.MethodName);
+        Assert.Equal(SmellSeverity.Warning, smell.Severity);
+        Assert.True(smell.Line > 0);
     }
 
     [Fact]
@@ -157,134 +116,15 @@ public class UnityHotPathSmellDetectorTests
         Assert.True(smells[0].Line > 0);
     }
 
-    [Fact]
-    public void Detect_NewListInUpdate_ReportsCollectionAllocation()
+    [Theory]
+    [InlineData("Awake")]
+    [InlineData("Start")]
+    public void Detect_GetComponentInSetupMethod_DoesNotReport(string method)
     {
-        var smells = Filter(DetectSmells("""
-            using System.Collections.Generic;
+        var smells = Filter(DetectSmells($$"""
             class Player : UnityEngine.MonoBehaviour
             {
-                void Update()
-                {
-                    var list = new List<int>();
-                }
-            }
-            """), CodeSmellKind.CollectionAllocationInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-        Assert.True(smells[0].Line > 0);
-    }
-
-    [Fact]
-    public void Detect_ArrayCreationInUpdate_ReportsCollectionAllocation()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    var arr = new int[3];
-                }
-            }
-            """), CodeSmellKind.CollectionAllocationInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-    }
-
-    [Fact]
-    public void Detect_CollectionExpressionInUpdate_ReportsCollectionAllocation()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    int[] arr = [1, 2];
-                }
-            }
-            """), CodeSmellKind.CollectionAllocationInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-    }
-
-    [Fact]
-    public void Detect_StringConcatInUpdate_ReportsStringConcatenation()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    var s = "a" + "b";
-                }
-            }
-            """), CodeSmellKind.StringConcatenationInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-        Assert.True(smells[0].Line > 0);
-    }
-
-    [Fact]
-    public void Detect_InterpolatedStringInUpdate_ReportsStringConcatenation()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    var s = $"value {1}";
-                }
-            }
-            """), CodeSmellKind.StringConcatenationInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-    }
-
-    [Fact]
-    public void Detect_StringFormatInUpdate_ReportsStringConcatenation()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    var s = string.Format("{0}", 1);
-                }
-            }
-            """), CodeSmellKind.StringConcatenationInHotPath);
-
-        Assert.Single(smells);
-        Assert.Equal("Update", smells[0].MethodName);
-    }
-
-    [Fact]
-    public void Detect_GetComponentInAwake_DoesNotReport()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Awake()
-                {
-                    GetComponent<UnityEngine.Component>();
-                }
-            }
-            """), CodeSmellKind.ExpensiveUnityApiInHotPath);
-
-        Assert.Empty(smells);
-    }
-
-    [Fact]
-    public void Detect_GetComponentInStart_DoesNotReport()
-    {
-        var smells = Filter(DetectSmells("""
-            class Player : UnityEngine.MonoBehaviour
-            {
-                void Start()
+                void {{method}}()
                 {
                     GetComponent<UnityEngine.Component>();
                 }

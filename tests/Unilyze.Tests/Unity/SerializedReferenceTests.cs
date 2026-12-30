@@ -1,28 +1,7 @@
 namespace Unilyze.Tests.Unity;
 
-public sealed class SerializedReferenceTests : IDisposable
+public sealed class SerializedReferenceTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public SerializedReferenceTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_SerializedReference_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
-
     void WriteUnityProject(string sceneYaml, string? prefabYaml = null)
     {
         WriteFile("ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 2022.3.0f1\n");

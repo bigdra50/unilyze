@@ -1,31 +1,7 @@
 namespace Unilyze.Tests.Discovery;
 
-public sealed class NuGetResolutionPipelineTests : IDisposable
+public sealed class NuGetResolutionPipelineTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public NuGetResolutionPipelineTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_NuGetPipeline_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    [Fact]
-    public void Build_DefaultAndResolveNuget_ProduceIdenticalTypeCounts()
-    {
-        var defaultResult = AnalysisPipeline.Build(_tempDir, null, null);
-        var nugetResult = AnalysisPipeline.Build(_tempDir, null, null, resolveNuget: true);
-        Assert.Equal(defaultResult.Types.Count, nugetResult.Types.Count);
-        Assert.Null(defaultResult.ResolveNuget);
-        Assert.True(nugetResult.ResolveNuget);
-    }
-
     [Fact]
     public void Build_WithPackageAssets_ResolvesNuGetDllsWhenEnabled()
     {
@@ -74,7 +50,9 @@ public sealed class NuGetResolutionPipelineTests : IDisposable
         var with = AnalysisPipeline.Build(_tempDir, null, null, resolveNuget: true);
         Assert.True(with.ResolveNuget);
         Assert.Equal("net8.0", with.TargetFramework);
-        Assert.Equal(AnalysisPipeline.Build(_tempDir, null, null).Types.Count, with.Types.Count);
+        var without = AnalysisPipeline.Build(_tempDir, null, null);
+        Assert.Null(without.ResolveNuget);
+        Assert.Equal(without.Types.Count, with.Types.Count);
     }
 
     [Fact]

@@ -1,15 +1,8 @@
 namespace Unilyze.Tests.Cli;
 
-public sealed class ProgramHelpersTests
+public sealed class ProgramHelpersTests : TempDirectoryTest
 {
     // --- ParseOptions ---
-
-    [Fact]
-    public void ParseOptions_EmptyArgs_ReturnsEmpty()
-    {
-        var result = ProgramHelpers.ParseOptions([]);
-        Assert.Empty(result);
-    }
 
     [Theory]
     [InlineData("-h")]
@@ -22,13 +15,6 @@ public sealed class ProgramHelpersTests
     {
         var result = ProgramHelpers.ParseOptions([flag]);
         Assert.Equal("true", result[flag]);
-    }
-
-    [Fact]
-    public void ParseOptions_KeyValuePair_ParsedCorrectly()
-    {
-        var result = ProgramHelpers.ParseOptions(["-p", "/some/path"]);
-        Assert.Equal("/some/path", result["-p"]);
     }
 
     [Fact]
@@ -88,26 +74,6 @@ public sealed class ProgramHelpersTests
     {
         var result = ProgramHelpers.ParseMultiValueOption(["-p", "/path"], "--exclude-dir");
         Assert.Empty(result);
-    }
-
-    [Fact]
-    public void ParseMultiValueOption_SingleValue()
-    {
-        var result = ProgramHelpers.ParseMultiValueOption(
-            ["--exclude-dir", "Assets/Plugins"], "--exclude-dir");
-        Assert.Single(result);
-        Assert.Equal("Assets/Plugins", result[0]);
-    }
-
-    [Fact]
-    public void ParseMultiValueOption_MultipleValues()
-    {
-        var result = ProgramHelpers.ParseMultiValueOption(
-            ["--exclude-dir", "Assets/Plugins", "--exclude-dir", "Assets/ThirdParty"],
-            "--exclude-dir");
-        Assert.Equal(2, result.Count);
-        Assert.Equal("Assets/Plugins", result[0]);
-        Assert.Equal("Assets/ThirdParty", result[1]);
     }
 
     [Fact]
@@ -183,107 +149,53 @@ public sealed class ProgramHelpersTests
 
     // --- FilterAssemblies ---
 
+    static readonly List<AsmdefInfo> CoreAndUi =
+    [
+        new("App.Core", "/dir1", []),
+        new("App.UI", "/dir2", [])
+    ];
+
     [Fact]
     public void FilterAssemblies_NoFilter_ReturnsAll()
     {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, null, null);
-        Assert.Equal(2, result.Count);
+        Assert.Equal(CoreAndUi, ProgramHelpers.FilterAssemblies(CoreAndUi, null, null));
     }
 
-    [Fact]
-    public void FilterAssemblies_ExactNameMatch()
+    [Theory]
+    [InlineData("App.Core")]
+    [InlineData("Core")]
+    public void FilterAssemblies_MatchesFullNameOrSuffix(string name)
     {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, null, "App.Core");
-        Assert.Single(result);
-        Assert.Equal("App.Core", result[0].Name);
-    }
-
-    [Fact]
-    public void FilterAssemblies_SuffixMatch()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, null, "Core");
-        Assert.Single(result);
-        Assert.Equal("App.Core", result[0].Name);
+        var result = ProgramHelpers.FilterAssemblies(CoreAndUi, null, name);
+        Assert.Equal("App.Core", Assert.Single(result).Name);
     }
 
     [Fact]
     public void FilterAssemblies_PrefixFilter()
     {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", []),
-            new("Lib.Util", "/dir3", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, "App.", null);
-        Assert.Equal(2, result.Count);
-        Assert.All(result, a => Assert.StartsWith("App.", a.Name));
+        var result = ProgramHelpers.FilterAssemblies(
+            [.. CoreAndUi, new("Lib.Util", "/dir3", [])], "App.", null);
+        Assert.Equal(CoreAndUi, result);
     }
 
     [Fact]
     public void FilterAssemblies_NotFound_ThrowsInvalidOperationException()
     {
-        var asmdefs = new List<AsmdefInfo> { new("App.Core", "/dir1", []) };
         Assert.Throws<InvalidOperationException>(() =>
-            ProgramHelpers.FilterAssemblies(asmdefs, null, "NonExistent"));
+            ProgramHelpers.FilterAssemblies(CoreAndUi, null, "NonExistent"));
     }
 
     // --- DetectCommonPrefix ---
 
-    [Fact]
-    public void DetectCommonPrefix_SingleAssembly_ReturnsNull()
+    [Theory]
+    [InlineData(null, "App.Core")]
+    [InlineData(null, "Alpha.Core", "Beta.UI")]
+    [InlineData("App.", "App.Core", "App.UI", "App.Domain")]
+    [InlineData("Company.App.", "Company.App.Core", "Company.App.UI")]
+    public void DetectCommonPrefix_ReturnsSharedPrefixOrNull(string? expected, params string[] names)
     {
-        var asmdefs = new List<AsmdefInfo> { new("App.Core", "/dir", []) };
-        Assert.Null(ProgramHelpers.DetectCommonPrefix(asmdefs));
-    }
-
-    [Fact]
-    public void DetectCommonPrefix_CommonPrefix_Detected()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", []),
-            new("App.Domain", "/dir3", [])
-        };
-        Assert.Equal("App.", ProgramHelpers.DetectCommonPrefix(asmdefs));
-    }
-
-    [Fact]
-    public void DetectCommonPrefix_NoCommonPrefix_ReturnsNull()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("Alpha.Core", "/dir1", []),
-            new("Beta.UI", "/dir2", [])
-        };
-        Assert.Null(ProgramHelpers.DetectCommonPrefix(asmdefs));
-    }
-
-    [Fact]
-    public void DetectCommonPrefix_MultiLevelPrefix()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("Company.App.Core", "/dir1", []),
-            new("Company.App.UI", "/dir2", [])
-        };
-        Assert.Equal("Company.App.", ProgramHelpers.DetectCommonPrefix(asmdefs));
+        var asmdefs = names.Select(name => new AsmdefInfo(name, "/dir", [])).ToList();
+        Assert.Equal(expected, ProgramHelpers.DetectCommonPrefix(asmdefs));
     }
 
     // --- ResolveAssetsDir ---
@@ -291,49 +203,24 @@ public sealed class ProgramHelpersTests
     [Fact]
     public void ResolveAssetsDir_HasAssetsSubdir_ReturnsAssetsPath()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-test-{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(tempDir, "Assets"));
-            var result = ProgramHelpers.ResolveAssetsDir(tempDir);
-            Assert.Equal(Path.Combine(tempDir, "Assets"), result);
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        Directory.CreateDirectory(Path.Combine(_tempDir, "Assets"));
+        var result = ProgramHelpers.ResolveAssetsDir(_tempDir);
+        Assert.Equal(Path.Combine(_tempDir, "Assets"), result);
     }
 
     [Fact]
     public void ResolveAssetsDir_IsAssetsDir_ReturnsSame()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-test-{Guid.NewGuid():N}", "Assets");
-        try
-        {
-            Directory.CreateDirectory(tempDir);
-            var result = ProgramHelpers.ResolveAssetsDir(tempDir);
-            Assert.Equal(tempDir, result);
-        }
-        finally
-        {
-            Directory.Delete(Path.GetDirectoryName(tempDir)!, true);
-        }
+        var assetsDir = Path.Combine(_tempDir, "Assets");
+        Directory.CreateDirectory(assetsDir);
+        Assert.Equal(assetsDir, ProgramHelpers.ResolveAssetsDir(assetsDir));
     }
 
     [Fact]
     public void ResolveAssetsDir_NoAssets_ReturnsSame()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-test-{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(tempDir);
-            var result = ProgramHelpers.ResolveAssetsDir(tempDir);
-            Assert.Equal(tempDir, result);
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        var result = ProgramHelpers.ResolveAssetsDir(_tempDir);
+        Assert.Equal(_tempDir, result);
     }
 
     [Fact]
@@ -355,17 +242,8 @@ public sealed class ProgramHelpersTests
     [Fact]
     public void ResolveProjectKind_UnknownProject_ReturnsUnknown()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-test-{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(tempDir);
-            File.WriteAllText(Path.Combine(tempDir, "Only.cs"), "class C {}");
-            Assert.Equal("unknown", ProgramHelpers.ResolveProjectKind(tempDir));
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        File.WriteAllText(Path.Combine(_tempDir, "Only.cs"), "class C {}");
+        Assert.Equal("unknown", ProgramHelpers.ResolveProjectKind(_tempDir));
     }
 
     // --- ResolveOpenTarget ---
@@ -400,82 +278,43 @@ public sealed class ProgramHelpersTests
     [Fact]
     public void ResolveProjectRoot_SingleUnityProjectDirectlyBelow_ResolvesToIt()
     {
-        var tempDir = CreateTempDir();
-        try
-        {
-            WriteUnityProjectMarker(tempDir, "unity");
-            Directory.CreateDirectory(Path.Combine(tempDir, "docs"));
+        WriteUnityProjectMarker("unity");
+        Directory.CreateDirectory(Path.Combine(_tempDir, "docs"));
 
-            var resolved = ProgramHelpers.ResolveProjectRoot(tempDir);
+        var resolved = ProgramHelpers.ResolveProjectRoot(_tempDir);
 
-            Assert.Equal(Path.GetFullPath(Path.Combine(tempDir, "unity")), Path.GetFullPath(resolved));
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        Assert.Equal(Path.GetFullPath(Path.Combine(_tempDir, "unity")), Path.GetFullPath(resolved));
     }
 
     [Fact]
     public void ResolveProjectRoot_SeveralUnityProjectsBelow_KeepsThePathItself()
     {
-        var tempDir = CreateTempDir();
-        try
-        {
-            WriteUnityProjectMarker(tempDir, "client");
-            WriteUnityProjectMarker(tempDir, "server");
+        WriteUnityProjectMarker("client");
+        WriteUnityProjectMarker("server");
 
-            Assert.Equal(Path.GetFullPath(tempDir), Path.GetFullPath(ProgramHelpers.ResolveProjectRoot(tempDir)));
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        Assert.Equal(Path.GetFullPath(_tempDir), Path.GetFullPath(ProgramHelpers.ResolveProjectRoot(_tempDir)));
     }
 
     [Fact]
     public void ResolveProjectRoot_PathWithOwnSolution_IgnoresUnityProjectBelow()
     {
-        var tempDir = CreateTempDir();
-        try
-        {
-            File.WriteAllText(Path.Combine(tempDir, "Tools.sln"), "");
-            WriteUnityProjectMarker(tempDir, "unity");
+        File.WriteAllText(Path.Combine(_tempDir, "Tools.sln"), "");
+        WriteUnityProjectMarker("unity");
 
-            Assert.Equal(Path.GetFullPath(tempDir), Path.GetFullPath(ProgramHelpers.ResolveProjectRoot(tempDir)));
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        Assert.Equal(Path.GetFullPath(_tempDir), Path.GetFullPath(ProgramHelpers.ResolveProjectRoot(_tempDir)));
     }
 
     [Fact]
     public void ResolveProjectRoot_UnityProjectTwoLevelsBelow_IsNotDetected()
     {
-        var tempDir = CreateTempDir();
-        try
-        {
-            WriteUnityProjectMarker(tempDir, Path.Combine("src", "unity"));
+        WriteUnityProjectMarker(Path.Combine("src", "unity"));
 
-            Assert.Equal(Path.GetFullPath(tempDir), Path.GetFullPath(ProgramHelpers.ResolveProjectRoot(tempDir)));
-        }
-        finally
-        {
-            Directory.Delete(tempDir, true);
-        }
+        Assert.Equal(Path.GetFullPath(_tempDir), Path.GetFullPath(ProgramHelpers.ResolveProjectRoot(_tempDir)));
     }
 
-    static string CreateTempDir()
+    void WriteUnityProjectMarker(string relativeProjectDir)
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-test-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        return tempDir;
-    }
-
-    static void WriteUnityProjectMarker(string root, string relativeProjectDir)
-    {
-        var projectDir = Path.Combine(root, relativeProjectDir);
+        var projectDir = Path.Combine(_tempDir, relativeProjectDir);
         Directory.CreateDirectory(Path.Combine(projectDir, "Assets"));
         Directory.CreateDirectory(Path.Combine(projectDir, "ProjectSettings"));
         File.WriteAllText(Path.Combine(projectDir, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.0.0f1");

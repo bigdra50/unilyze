@@ -2,21 +2,11 @@ using System.Diagnostics;
 
 namespace Unilyze.Tests.Incremental;
 
-public sealed class IncrementalAnalysisTests : IDisposable
+public sealed class IncrementalAnalysisTests : TempDirectoryTest
 {
-    readonly string _projectRoot;
-
     public IncrementalAnalysisTests()
     {
-        _projectRoot = Path.Combine(Path.GetTempPath(), $"unilyze-inc-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_projectRoot);
         WriteInitialProject();
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_projectRoot))
-            Directory.Delete(_projectRoot, true);
     }
 
     [Fact]
@@ -33,7 +23,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
     public void WithoutIncremental_DoesNotCreateCache()
     {
         Analyze(fullIncremental: false);
-        Assert.False(Directory.Exists(SyntaxCacheStore.GetCacheDirectory(_projectRoot)));
+        Assert.False(Directory.Exists(SyntaxCacheStore.GetCacheDirectory(_tempDir)));
     }
 
     [Fact]
@@ -47,10 +37,10 @@ public sealed class IncrementalAnalysisTests : IDisposable
     [Fact]
     public void IncrementalAtSemanticLevel_BuildsCacheWithoutWarning()
     {
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--incremental", "-f", "json");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--incremental", "-f", "json");
         Assert.Equal(0, exitCode);
         Assert.DoesNotContain("syntax-level analysis only", stderr);
-        Assert.True(Directory.Exists(SyntaxCacheStore.GetCacheDirectory(_projectRoot)));
+        Assert.True(Directory.Exists(SyntaxCacheStore.GetCacheDirectory(_tempDir)));
     }
 
     [Theory]
@@ -63,10 +53,11 @@ public sealed class IncrementalAnalysisTests : IDisposable
     [InlineData("define")]
     public void Mutations_StayEquivalentToFullRun(string mutation)
     {
-        Analyze(fullIncremental: true); // seed cache
+        var seed = Analyze(fullIncremental: true);
         ApplyMutation(mutation);
         var incremental = Analyze(fullIncremental: true);
         var full = Analyze(fullIncremental: false);
+        Assert.NotEqual(IncrementalCliHelper.Normalize(seed), IncrementalCliHelper.Normalize(full));
         Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(incremental));
     }
 
@@ -92,10 +83,10 @@ public sealed class IncrementalAnalysisTests : IDisposable
                 WriteClosureDeclaration(file, Path.GetFileNameWithoutExtension(file).Replace('.', '_'), captures: 2);
                 break;
             case "delete":
-                File.Delete(Path.Combine(_projectRoot, file));
+                File.Delete(Path.Combine(_tempDir, file));
                 break;
             case "remove-declaration":
-                File.WriteAllText(Path.Combine(_projectRoot, file), "namespace Sample;");
+                File.WriteAllText(Path.Combine(_tempDir, file), "namespace Sample;");
                 break;
         }
 
@@ -113,11 +104,11 @@ public sealed class IncrementalAnalysisTests : IDisposable
     public void PartialTypesChainedThroughSharedFile_StayEquivalentToFullRun()
     {
         const string callsUnknown = "{ void Q() { var t = new Unknown(); System.Console.WriteLine(t); } }";
-        File.WriteAllText(Path.Combine(_projectRoot, "Chain.A.cs"),
+        File.WriteAllText(Path.Combine(_tempDir, "Chain.A.cs"),
             "public partial class First { public int M(int x) { if (x > 0) { return 1; } return 2; } }");
-        File.WriteAllText(Path.Combine(_projectRoot, "Chain.B.cs"),
+        File.WriteAllText(Path.Combine(_tempDir, "Chain.B.cs"),
             $"public partial class First {callsUnknown}\npublic partial class Second {{ }}");
-        var edited = Path.Combine(_projectRoot, "Chain.C.cs");
+        var edited = Path.Combine(_tempDir, "Chain.C.cs");
         File.WriteAllText(edited, "public partial class Second { int f; }");
         Analyze(fullIncremental: true); // seed cache
 
@@ -132,7 +123,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
     {
         var lambdas = string.Concat(Enumerable.Range(0, captures)
             .Select(i => $"        System.Func<int> f{i} = () => x + {i};\n"));
-        File.WriteAllText(Path.Combine(_projectRoot, file),
+        File.WriteAllText(Path.Combine(_tempDir, file),
             $"namespace Sample;\n\npublic partial class Split\n{{\n    public void {method}(int x)\n    {{\n{lambdas}    }}\n}}\n");
     }
 
@@ -150,7 +141,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
         };
         psi.ArgumentList.Add(IncrementalCliHelper.AppDllPath);
         psi.ArgumentList.Add("-p");
-        psi.ArgumentList.Add(_projectRoot);
+        psi.ArgumentList.Add(_tempDir);
         psi.ArgumentList.Add("--level");
         psi.ArgumentList.Add("syntax");
         psi.ArgumentList.Add("--incremental");
@@ -236,22 +227,25 @@ public sealed class IncrementalAnalysisTests : IDisposable
 
     void WriteInitialProject()
     {
-        File.WriteAllText(Path.Combine(_projectRoot, "App.csproj"), """
+        File.WriteAllText(Path.Combine(_tempDir, "App.csproj"), """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net8.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Alpha.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Alpha.cs"), """
             namespace Sample;
 
             public class Alpha
             {
                 public int Value { get; set; }
+            #if INCREMENTAL_TEST
+                public int Conditional { get; set; }
+            #endif
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Beta.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Beta.cs"), """
             namespace Sample;
 
             public partial class Beta
@@ -259,7 +253,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
                 public void PartOne() { }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Beta.Part.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Beta.Part.cs"), """
             namespace Sample;
 
             public partial class Beta
@@ -267,12 +261,12 @@ public sealed class IncrementalAnalysisTests : IDisposable
                 public void PartTwo() { }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Gamma.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Gamma.cs"), """
             namespace Sample;
 
             public class Gamma : Delta { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Delta.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
             namespace Sample;
 
             public class Delta { }
@@ -284,33 +278,34 @@ public sealed class IncrementalAnalysisTests : IDisposable
         switch (mutation)
         {
             case "edit":
-                File.AppendAllText(Path.Combine(_projectRoot, "Alpha.cs"), "\n// touch\n");
+                File.AppendAllText(Path.Combine(_tempDir, "Alpha.cs"), "\npublic class AlphaTwo { }\n");
                 break;
             case "add":
-                File.WriteAllText(Path.Combine(_projectRoot, "Added.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "Added.cs"), """
                     namespace Sample;
                     public class Added { }
                     """);
                 break;
             case "delete":
-                File.Delete(Path.Combine(_projectRoot, "Gamma.cs"));
+                File.Delete(Path.Combine(_tempDir, "Gamma.cs"));
                 break;
             case "partial":
-                File.AppendAllText(Path.Combine(_projectRoot, "Beta.Part.cs"), "\n// partial touch\n");
+                File.AppendAllText(Path.Combine(_tempDir, "Beta.Part.cs"),
+                    "\npublic partial class Beta { public void PartThree() { } }\n");
                 break;
             case "interface-flip":
-                File.WriteAllText(Path.Combine(_projectRoot, "Delta.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
                     namespace Sample;
                     public interface Delta { }
                     """);
                 break;
             case "threshold":
-                File.WriteAllText(Path.Combine(_projectRoot, ".unilyze.json"), """
-                    { "smells": { "godClass": { "linesWarning": 9999 } } }
+                File.WriteAllText(Path.Combine(_tempDir, ".unilyze.json"), """
+                    { "smells": { "GodClass": { "lines": 2 } } }
                     """);
                 break;
             case "define":
-                File.WriteAllText(Path.Combine(_projectRoot, "App.csproj"), """
+                File.WriteAllText(Path.Combine(_tempDir, "App.csproj"), """
                     <Project Sdk="Microsoft.NET.Sdk">
                       <PropertyGroup>
                         <TargetFramework>net8.0</TargetFramework>
@@ -326,7 +321,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
 
     string Analyze(bool fullIncremental)
     {
-        var args = new List<string> { "-p", _projectRoot, "--level", "syntax", "-f", "json" };
+        var args = new List<string> { "-p", _tempDir, "--level", "syntax", "-f", "json" };
         if (fullIncremental)
             args.Add("--incremental");
         var (exitCode, stdout, stderr) = IncrementalCliHelper.Run(args.ToArray());
@@ -338,7 +333,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
     [Fact]
     public void FileEditedDuringAnalysis_IsAnalyzedAgain()
     {
-        var file = Path.Combine(_projectRoot, "EditedMidway.cs");
+        var file = Path.Combine(_tempDir, "EditedMidway.cs");
         File.WriteAllText(file, "public class EditedMidway { public void A() { } }");
         Build(new EditAfterParsing(() =>
             File.WriteAllText(file, "public class EditedMidway { public void A() { } public void B() { } }")));
@@ -348,7 +343,7 @@ public sealed class IncrementalAnalysisTests : IDisposable
         Assert.Equal(2, next.TypeMetrics!.Single(m => m.TypeName == "EditedMidway").MethodCount);
 
         AnalysisResult Build(IAnalysisLogSink? log) => AnalysisPipeline.Build(
-            _projectRoot, null, null, requestedLevel: AnalysisLevel.Syntax, logSink: log, incremental: true);
+            _tempDir, null, null, requestedLevel: AnalysisLevel.Syntax, logSink: log, incremental: true);
     }
 
     sealed class EditAfterParsing(Action edit) : IAnalysisLogSink

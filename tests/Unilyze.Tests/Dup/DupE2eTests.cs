@@ -2,24 +2,11 @@ using System.Text.Json;
 
 namespace Unilyze.Tests.Dup;
 
-public sealed class DupE2eTests : IDisposable
+public sealed class DupE2eTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
     public DupE2eTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-dup-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
         WriteCloneFixture(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
     }
 
     static void WriteCloneFixture(string root)
@@ -45,7 +32,7 @@ public sealed class DupE2eTests : IDisposable
     }
 
     static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-        => CliE2eTestsHelper.Run(args);
+        => IncrementalCliHelper.Run(args);
 
     [Fact]
     public void DupJson_DetectsCrossFileClone()
@@ -57,6 +44,7 @@ public sealed class DupE2eTests : IDisposable
         var root = doc.RootElement;
         Assert.Equal(4, root.GetProperty("metricsVersion").GetInt32());
         Assert.True(root.GetProperty("summary").GetProperty("cloneClassCount").GetInt32() >= 1);
+        Assert.True(root.GetProperty("summary").GetProperty("suppressedPairCount").GetInt32() >= 1);
 
         var firstClass = root.GetProperty("cloneClasses")[0];
         Assert.Equal("DuplicatedCode", firstClass.GetProperty("findingKind").GetString());
@@ -87,15 +75,6 @@ public sealed class DupE2eTests : IDisposable
         var (exitCode, _, stderr) = Run("badge", "-p", _tempDir, "--metric", "dup", "--fail-under", "3");
         Assert.Equal(1, exitCode);
         Assert.Contains("--fail-under is not valid with --metric dup", stderr);
-    }
-
-    [Fact]
-    public void Dup_SuppressesSameThirdPartyPairsByDefault()
-    {
-        var (exitCode, stdout, _) = Run("dup", "-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-        var summary = JsonDocument.Parse(stdout).RootElement.GetProperty("summary");
-        Assert.True(summary.GetProperty("suppressedPairCount").GetInt32() >= 1);
     }
 
     [Fact]

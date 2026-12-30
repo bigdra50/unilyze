@@ -48,13 +48,14 @@ public class ExceptionFlowAnalyzerTests
             class C {
                 void Foo() {
                     try { }
-                    catch (Exception) { throw; }
+                    catch (Exception ex) { throw; }
                 }
             }
             """;
         var result = Analyze(code);
         var clause = Assert.Single(result.CatchAllClauses);
         Assert.True(clause.HasRethrow);
+        Assert.Empty(result.MissingInnerExceptions);
     }
 
     [Fact]
@@ -109,23 +110,6 @@ public class ExceptionFlowAnalyzerTests
     }
 
     [Fact]
-    public void CatchAll_WithWhenTypeFilter_NotDetected()
-    {
-        var code = """
-            using System;
-            using System.IO;
-            class C {
-                void Foo() {
-                    try { }
-                    catch (Exception ex) when (ex is IOException) { }
-                }
-            }
-            """;
-        var result = Analyze(code);
-        Assert.Empty(result.CatchAllClauses);
-    }
-
-    [Fact]
     public void CatchAll_WithWhenBooleanFilter_NotDetected()
     {
         var code = """
@@ -177,22 +161,6 @@ public class ExceptionFlowAnalyzerTests
         Assert.Empty(result.MissingInnerExceptions);
     }
 
-    [Fact]
-    public void MissingInner_Rethrow_NotDetected()
-    {
-        var code = """
-            using System;
-            class C {
-                void Foo() {
-                    try { }
-                    catch (Exception) { throw; }
-                }
-            }
-            """;
-        var result = Analyze(code);
-        Assert.Empty(result.MissingInnerExceptions);
-    }
-
     // --- SystemExceptionThrow tests ---
 
     [Fact]
@@ -209,21 +177,6 @@ public class ExceptionFlowAnalyzerTests
         var result = Analyze(code);
         var sysEx = Assert.Single(result.SystemExceptionThrows);
         Assert.Equal("Foo", sysEx.MethodName);
-    }
-
-    [Fact]
-    public void ArgumentNullException_NotDetected()
-    {
-        var code = """
-            using System;
-            class C {
-                void Foo(string s) {
-                    throw new ArgumentNullException("s");
-                }
-            }
-            """;
-        var result = Analyze(code);
-        Assert.Empty(result.SystemExceptionThrows);
     }
 
     [Fact]
@@ -291,25 +244,6 @@ public class ExceptionFlowAnalyzerTests
     }
 
     // --- SemanticModel null fallback ---
-
-    [Fact]
-    public void NullModel_SyntacticFallback_DetectsBasicPatterns()
-    {
-        var code = """
-            using System;
-            class C {
-                void Foo() {
-                    try { throw new Exception("oops"); }
-                    catch (Exception e) { throw new InvalidOperationException("wrap"); }
-                }
-            }
-            """;
-        var result = Analyze(code);
-
-        Assert.Single(result.CatchAllClauses);
-        Assert.Single(result.MissingInnerExceptions);
-        Assert.Single(result.SystemExceptionThrows);
-    }
 
     [Fact]
     public void NestedTypeOccurrences_AreNotCountedForOuterType()

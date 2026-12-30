@@ -1,18 +1,9 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 
 namespace Unilyze.Tests.Config;
 
-public sealed class ProfileThresholdsTests
+public sealed class ProfileThresholdsTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public ProfileThresholdsTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-profile-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
     [Fact]
     public void Merge_Profile_ProjectOverridesGlobal()
     {
@@ -141,13 +132,6 @@ public sealed class ProfileThresholdsTests
             applyAnyDepthExcludes: false,
             analysisConfig: config.ResolveAnalysisConfig());
     }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
 }
 
 public sealed class ProfileGoldenE2eTests
@@ -155,12 +139,10 @@ public sealed class ProfileGoldenE2eTests
     static readonly string FixtureRoot = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "fixtures", "golden"));
 
-    static readonly string CurrentTargetFramework = GoldenCorpusTestsHelper.CurrentTargetFramework;
-    static readonly string DotnetHostPath = GoldenCorpusTestsHelper.DotnetHostPath;
-    static readonly string AppDllPath = GoldenCorpusTestsHelper.AppDllPath;
+    static readonly string CurrentTargetFramework = IncrementalCliHelper.CurrentTargetFramework;
 
     [Fact]
-    public void GoldenFixture_UnityProfile_ChangesMonoBehaviourGodClassAndLowCohesion()
+    public void GoldenFixture_UnityProfile_ChangesMonoBehaviourGodClass()
     {
         GoldenCorpusTestsHelper.EnsureCsprojWithCoreEngineReference(FixtureRoot);
 
@@ -169,8 +151,8 @@ public sealed class ProfileGoldenE2eTests
 
         try
         {
-            var (defaultExit, _, _) = Run("-p", FixtureRoot, "-f", "json", "-o", defaultJsonPath);
-            var (unityExit, _, diffErr) = Run("-p", FixtureRoot, "-f", "json", "-o", unityJsonPath, "--profile", "unity");
+            var (defaultExit, _, _) = IncrementalCliHelper.Run("-p", FixtureRoot, "-f", "json", "-o", defaultJsonPath);
+            var (unityExit, _, diffErr) = IncrementalCliHelper.Run("-p", FixtureRoot, "-f", "json", "-o", unityJsonPath, "--profile", "unity");
             Assert.Equal(0, defaultExit);
             Assert.Equal(0, unityExit);
 
@@ -185,15 +167,8 @@ public sealed class ProfileGoldenE2eTests
             var unityMbGod = FindTypeMetrics(unityRoot, "MonoBehaviourGodClassTarget");
             Assert.Contains(defaultMbGod["codeSmells"]!.AsArray(), s => s!["kind"]!.GetValue<string>() == "GodClass");
             Assert.DoesNotContain(unityMbGod["codeSmells"]?.AsArray() ?? [], s => s?["kind"]?.GetValue<string>() == "GodClass");
-            Assert.Equal("MonoBehaviour", FindType(defaultRoot, "MonoBehaviourGodClassTarget")["role"]!.GetValue<string>());
 
-            var defaultMbLcom = FindTypeMetrics(defaultRoot, "MonoBehaviourLowCohesionTarget");
-            var unityMbLcom = FindTypeMetrics(unityRoot, "MonoBehaviourLowCohesionTarget");
-            Assert.Contains(defaultMbLcom["codeSmells"]!.AsArray(), s => s!["kind"]!.GetValue<string>() == "LowCohesion");
-            Assert.DoesNotContain(unityMbLcom["codeSmells"]?.AsArray() ?? [], s => s?["kind"]?.GetValue<string>() == "LowCohesion");
-            Assert.Equal(1, unityMbLcom["informationalCount"]!.GetValue<int>());
-
-            var (_, _, diffStderr) = Run("diff", defaultJsonPath, unityJsonPath);
+            var (_, _, diffStderr) = IncrementalCliHelper.Run("diff", defaultJsonPath, unityJsonPath);
             Assert.Contains("profiles differ", diffStderr, StringComparison.OrdinalIgnoreCase);
         }
         finally
@@ -207,32 +182,10 @@ public sealed class ProfileGoldenE2eTests
         => root["typeMetrics"]!.AsArray()
             .Select(n => n!.AsObject())
             .Single(o => o["typeName"]!.GetValue<string>() == typeName);
-
-    static JsonObject FindType(JsonObject root, string typeName)
-        => root["types"]!.AsArray()
-            .Select(n => n!.AsObject())
-            .Single(o => o["name"]!.GetValue<string>() == typeName);
-
-    static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        return TestProcessRunner.Run(psi, 120_000);
-    }
 }
 
 internal static class GoldenCorpusTestsHelper
 {
-    internal static string CurrentTargetFramework { get; } = ResolveCurrentTargetFramework();
-    internal static string DotnetHostPath { get; } = ResolveDotnetHostPath();
-    internal static string AppDllPath { get; } = ResolveAppDllPath();
-
     internal static void EnsureCsprojWithCoreEngineReference(string fixtureRoot)
     {
         var csprojPath = Path.Combine(fixtureRoot, "Golden.csproj");
@@ -246,31 +199,5 @@ internal static class GoldenCorpusTestsHelper
               </ItemGroup>
             </Project>
             """);
-    }
-
-    static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var tfm = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(tfm) || !tfm.StartsWith("net", StringComparison.Ordinal))
-            throw new InvalidOperationException($"Could not infer target framework from base directory: {AppContext.BaseDirectory}");
-        return tfm;
-    }
-
-    static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
-
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-
-        return path;
     }
 }

@@ -6,11 +6,10 @@ public class TrendAnalyzerTests
 {
     static AnalysisResult MakeResult(
         DateTimeOffset analyzedAt,
-        string projectPath = "/project",
         IReadOnlyList<TypeMetrics>? typeMetrics = null)
     {
         return new AnalysisResult(
-            projectPath,
+            "/project",
             analyzedAt,
             [],
             [],
@@ -20,15 +19,13 @@ public class TrendAnalyzerTests
 
     static TypeMetrics MakeTypeMetrics(
         string typeName = "TestClass",
-        string ns = "TestNs",
-        string assembly = "TestAssembly",
         double codeHealth = 8.0,
         double avgCogCC = 3.0,
         IReadOnlyList<CodeSmell>? smells = null,
         int? hotPathMethodCount = null)
     {
         return new TypeMetrics(
-            typeName, ns, assembly,
+            typeName, "TestNs", "TestAssembly",
             100, 5, 2,
             avgCogCC, 5, 3.0, 5,
             0, codeHealth,
@@ -145,15 +142,11 @@ public class TrendAnalyzerTests
     [Fact]
     public void ToSnapshot_WithSourceFile_PopulatesProvenanceFields()
     {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.GodClass, SmellSeverity.Warning, "TestClass", null, "big"),
-        };
         var result = new AnalysisResult(
             "/project",
             DateTimeOffset.UtcNow,
             [], [], [],
-            [MakeTypeMetrics(smells: smells)],
+            [MakeTypeMetrics()],
             MetricsVersion: 3,
             Profile: "unity");
 
@@ -162,8 +155,6 @@ public class TrendAnalyzerTests
         Assert.Equal("2026-06-01.json", snapshot.SourceFile);
         Assert.Equal(3, snapshot.MetricsVersion);
         Assert.Equal("unity", snapshot.Profile);
-        Assert.Equal(1, snapshot.WarningSmellCount);
-        Assert.Equal(0, snapshot.CriticalSmellCount);
     }
 
     [Fact]

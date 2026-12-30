@@ -1,12 +1,10 @@
 using System.Text.Json;
+using static Unilyze.Tests.Helpers.GoldenCorpusTestSupport;
 
 namespace Unilyze.Tests.Query;
 
 public sealed class QueryEvidenceTests
 {
-    static readonly string GoldenFixturePath = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "fixtures", "golden", "expected.json"));
-
     [Fact]
     public void SelectWorst_OrdersByCodeHealthAscending()
     {
@@ -149,22 +147,6 @@ public sealed class QueryEvidenceTests
         Assert.Contains("### API Surface", markdown);
         Assert.Contains("#### Identifiers", markdown);
     }
-
-    static AnalysisResult LoadGoldenAnalysis()
-    {
-        var json = File.ReadAllText(GoldenFixturePath);
-        return JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)
-               ?? throw new InvalidOperationException("Failed to load golden fixture");
-    }
-
-    static TypeMetrics CreateType(string name, string ns, double codeHealth) =>
-        new(
-            name, ns, "Test", 10, 1, 0, 0, 0, 0, 0, 0, codeHealth,
-            [],
-            FilePath: $"{ns}/{name}.cs",
-            StartLine: 1,
-            QualifiedName: $"{ns}.{name}",
-            TypeId: $"Test::{ns}.{name}");
 
     static bool IsSortedAscending<T>(IReadOnlyList<T> items, Func<T, double> keySelector)
     {

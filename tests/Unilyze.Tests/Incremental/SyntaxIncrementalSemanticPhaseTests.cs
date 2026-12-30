@@ -50,17 +50,7 @@ public sealed class SyntaxIncrementalSemanticPhaseTests
         var allTypes = BuildTypes(10);
         // SEED = 8/10 = 80% > 60% threshold, but the precise path was never engaged.
         var reparsed = allTypes.Take(8).Select(t => t.FilePath).ToHashSet(StringComparer.Ordinal);
-        var collect = new SyntaxIncrementalCollectResult(
-            Types: allTypes,
-            SyntaxTrees: [],
-            RawTypesByFile: new Dictionary<string, IReadOnlyList<TypeNodeInfo>>(StringComparer.Ordinal),
-            CachedEnrichmentByTypeId: new Dictionary<string, SyntaxCacheEnrichedType>(StringComparer.Ordinal),
-            ReparsedFiles: reparsed,
-            ManifestDraft: SampleManifestDraft(),
-            RequiresFullReEnrich: false,
-            UsingsHashByFile: null,
-            PreciseExtraReEnrichTypeIds: null,
-            PreciseLogSuffix: null);
+        var collect = EmptyCollect(allTypes) with { ReparsedFiles = reparsed };
         var log = new RecordingLogSink();
 
         var (typeIds, suffix) = SyntaxIncrementalSemanticPhase.DetermineTypesToReEnrich(allTypes, collect, log);
@@ -74,14 +64,7 @@ public sealed class SyntaxIncrementalSemanticPhaseTests
     public void RequiresFullReEnrich_IgnoresPreciseExtrasAndReturnsEveryType()
     {
         var allTypes = BuildTypes(5);
-        var collect = new SyntaxIncrementalCollectResult(
-            Types: allTypes,
-            SyntaxTrees: [],
-            RawTypesByFile: new Dictionary<string, IReadOnlyList<TypeNodeInfo>>(StringComparer.Ordinal),
-            CachedEnrichmentByTypeId: new Dictionary<string, SyntaxCacheEnrichedType>(StringComparer.Ordinal),
-            ReparsedFiles: new HashSet<string>(StringComparer.Ordinal),
-            ManifestDraft: SampleManifestDraft(),
-            RequiresFullReEnrich: true);
+        var collect = EmptyCollect(allTypes) with { RequiresFullReEnrich = true };
         var log = new RecordingLogSink();
 
         var (typeIds, suffix) = SyntaxIncrementalSemanticPhase.DetermineTypesToReEnrich(allTypes, collect, log);
@@ -187,20 +170,14 @@ public sealed class SyntaxIncrementalSemanticPhaseTests
         IReadOnlyList<string> membersChanged,
         IReadOnlyList<string> baseChanged,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? rdeps) =>
-        new(
-            Types: allTypes,
-            SyntaxTrees: [],
-            RawTypesByFile: new Dictionary<string, IReadOnlyList<TypeNodeInfo>>(StringComparer.Ordinal),
-            CachedEnrichmentByTypeId: new Dictionary<string, SyntaxCacheEnrichedType>(StringComparer.Ordinal),
-            ReparsedFiles: new HashSet<string>(StringComparer.Ordinal),
-            ManifestDraft: SampleManifestDraft(),
-            RequiresFullReEnrich: false,
-            UsingsHashByFile: null,
-            PreciseExtraReEnrichTypeIds: new HashSet<string>(StringComparer.Ordinal),
-            PreciseLogSuffix: "(rdi: sig=0 members=0 base=0 using=0)",
-            MembersChangedTypeIds: membersChanged,
-            BaseChangedTypeIds: baseChanged,
-            Rdeps: rdeps);
+        EmptyCollect(allTypes) with
+        {
+            PreciseExtraReEnrichTypeIds = new HashSet<string>(StringComparer.Ordinal),
+            PreciseLogSuffix = "(rdi: sig=0 members=0 base=0 using=0)",
+            MembersChangedTypeIds = membersChanged,
+            BaseChangedTypeIds = baseChanged,
+            Rdeps = rdeps,
+        };
 
     static List<TypeNodeInfo> BuildTypes(int count) =>
         Enumerable.Range(0, count)
@@ -213,17 +190,22 @@ public sealed class SyntaxIncrementalSemanticPhaseTests
 
     static SyntaxIncrementalCollectResult BuildCollect(
         List<TypeNodeInfo> allTypes, string seedFile, IReadOnlySet<string> preciseExtra, string suffix) =>
+        EmptyCollect(allTypes) with
+        {
+            ReparsedFiles = new HashSet<string>(StringComparer.Ordinal) { seedFile },
+            PreciseExtraReEnrichTypeIds = preciseExtra,
+            PreciseLogSuffix = suffix,
+        };
+
+    static SyntaxIncrementalCollectResult EmptyCollect(List<TypeNodeInfo> allTypes) =>
         new(
             Types: allTypes,
             SyntaxTrees: [],
             RawTypesByFile: new Dictionary<string, IReadOnlyList<TypeNodeInfo>>(StringComparer.Ordinal),
             CachedEnrichmentByTypeId: new Dictionary<string, SyntaxCacheEnrichedType>(StringComparer.Ordinal),
-            ReparsedFiles: new HashSet<string>(StringComparer.Ordinal) { seedFile },
+            ReparsedFiles: new HashSet<string>(StringComparer.Ordinal),
             ManifestDraft: SampleManifestDraft(),
-            RequiresFullReEnrich: false,
-            UsingsHashByFile: null,
-            PreciseExtraReEnrichTypeIds: preciseExtra,
-            PreciseLogSuffix: suffix);
+            RequiresFullReEnrich: false);
 
     static SyntaxCacheManifest SampleManifestDraft() =>
         new(1, "fingerprint", new Dictionary<string, string>(StringComparer.Ordinal), []);

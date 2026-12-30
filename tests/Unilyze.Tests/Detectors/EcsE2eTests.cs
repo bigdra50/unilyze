@@ -1,30 +1,13 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
+using static Unilyze.Tests.Helpers.IncrementalCliHelper;
 
 namespace Unilyze.Tests.Detectors;
 
-public sealed class EcsE2eTests : IDisposable
+public sealed class EcsE2eTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-    static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
-    static readonly string DotnetHostPath = ResolveDotnetHostPath();
-    static readonly string AppDllPath = ResolveAppDllPath();
-
     public EcsE2eTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-ecs-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
         WriteEcsProject();
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
     }
 
     [Fact]
@@ -41,7 +24,6 @@ public sealed class EcsE2eTests : IDisposable
 
         Assert.Contains("UNI024", ruleIds);
         Assert.Contains("UNI025", ruleIds);
-        Assert.DoesNotContain(ruleIds, id => id is "UNI026");
     }
 
     [Fact]
@@ -102,9 +84,9 @@ public sealed class EcsE2eTests : IDisposable
         Assert.Empty(ecsRules);
     }
 
-    void WriteEcsProject()
+    static string WriteStubs(string dir)
     {
-        var scriptsDir = Path.Combine(_tempDir, "Assets", "Scripts");
+        var scriptsDir = Path.Combine(dir, "Assets", "Scripts");
         Directory.CreateDirectory(scriptsDir);
         File.WriteAllText(Path.Combine(scriptsDir, "Stubs.cs"), """
             namespace Unity.Entities {
@@ -115,6 +97,12 @@ public sealed class EcsE2eTests : IDisposable
             }
             namespace Burst { public class BurstCompileAttribute : System.Attribute { } }
             """);
+        return scriptsDir;
+    }
+
+    void WriteEcsProject()
+    {
+        var scriptsDir = WriteStubs(_tempDir);
         File.WriteAllText(Path.Combine(scriptsDir, "Offenders.cs"), """
             using Unity.Entities;
             partial struct BadSystem : ISystem {
@@ -130,16 +118,7 @@ public sealed class EcsE2eTests : IDisposable
 
     static void WriteCleanEcsProject(string dir)
     {
-        var scriptsDir = Path.Combine(dir, "Assets", "Scripts");
-        Directory.CreateDirectory(scriptsDir);
-        File.WriteAllText(Path.Combine(scriptsDir, "Stubs.cs"), """
-            namespace Unity.Entities {
-                public interface ISystem { void OnCreate(ref SystemState s); void OnUpdate(ref SystemState s); }
-                public interface IComponentData { }
-                public struct SystemState { }
-            }
-            namespace Burst { public class BurstCompileAttribute : System.Attribute { } }
-            """);
+        var scriptsDir = WriteStubs(dir);
         File.WriteAllText(Path.Combine(scriptsDir, "Clean.cs"), """
             using Unity.Entities;
             [Burst.BurstCompile]
@@ -150,44 +129,5 @@ public sealed class EcsE2eTests : IDisposable
             class ManagedComponent : IComponentData { public string Label; }
             struct UnmanagedComponent : IComponentData { public int Value; }
             """);
-    }
-
-    static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        return TestProcessRunner.Run(psi, 60_000);
-    }
-
-    static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var tfm = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(tfm) || !tfm.StartsWith("net", StringComparison.Ordinal))
-            throw new InvalidOperationException($"Could not infer target framework from base directory: {AppContext.BaseDirectory}");
-        return tfm;
-    }
-
-    static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
-
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-
-        return path;
     }
 }

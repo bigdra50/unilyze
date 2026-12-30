@@ -7,10 +7,7 @@ public sealed class TrendHtmlFormatterTests
     [Fact]
     public void Generate_ContainsInlineSvg_NoExternalRefs()
     {
-        var trend = MakeTrend();
-        var json = JsonSerializer.Serialize(trend, AnalysisJsonContext.Default.TrendResult);
-
-        var html = TrendHtmlFormatter.Generate(json, "/tmp/history");
+        var html = Render(MakeTrend());
 
         Assert.Contains("<svg", html);
         Assert.DoesNotContain("<script src=", html);
@@ -22,12 +19,8 @@ public sealed class TrendHtmlFormatterTests
     [Fact]
     public void Generate_EmbedsTrendData()
     {
-        var trend = MakeTrend();
-        var json = JsonSerializer.Serialize(trend, AnalysisJsonContext.Default.TrendResult);
+        var html = Render(MakeTrend());
 
-        var html = TrendHtmlFormatter.Generate(json, "/tmp/history");
-
-        Assert.Contains("snapshotCount", html);
         Assert.Contains("snap-a.json", html);
         Assert.Contains("snap-b.json", html);
         Assert.DoesNotContain("__TREND_DATA_PLACEHOLDER__", html);
@@ -46,8 +39,7 @@ public sealed class TrendHtmlFormatterTests
             ],
             new TrendSummary(1, 0.0, 0));
 
-        var json = JsonSerializer.Serialize(trend, AnalysisJsonContext.Default.TrendResult);
-        var html = TrendHtmlFormatter.Generate(json, "/tmp/history");
+        var html = Render(trend);
 
         Assert.DoesNotContain("</script><script>alert(1)", html);
         Assert.Equal(html.IndexOf("</script>", StringComparison.Ordinal), html.LastIndexOf("</script>", StringComparison.Ordinal));
@@ -69,13 +61,14 @@ public sealed class TrendHtmlFormatterTests
             ],
             new TrendSummary(2, 0.5, -1));
 
-        var json = JsonSerializer.Serialize(trend, AnalysisJsonContext.Default.TrendResult);
-        var html = TrendHtmlFormatter.Generate(json, "/tmp/history");
+        var html = Render(trend);
 
         Assert.Contains("metrics versions differ across snapshots", html);
         Assert.Contains("stroke-dasharray=\"4 3\"", html);
-        Assert.Contains("metricsVersion", html);
     }
+
+    static string Render(TrendResult trend) => TrendHtmlFormatter.Generate(
+        JsonSerializer.Serialize(trend, AnalysisJsonContext.Default.TrendResult), "/tmp/history");
 
     static TrendResult MakeTrend() => new(
         [

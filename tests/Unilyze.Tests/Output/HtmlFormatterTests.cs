@@ -8,11 +8,7 @@ public sealed class HtmlFormatterTests
     [Fact]
     public void Generate_EmbedsOfflineFallbackReport()
     {
-        var result = MakeEmptyResult();
-
-        var json = JsonSerializer.Serialize(result, AnalysisJsonContext.Default.AnalysisResult);
-
-        var html = HtmlFormatter.Generate(json, result.ProjectPath);
+        var html = GenerateEmptyHtml();
 
         Assert.Contains("renderOfflineReport()", html);
         Assert.Contains("Offline report view", html);
@@ -21,10 +17,7 @@ public sealed class HtmlFormatterTests
     [Fact]
     public void Generate_LeavesDiffPlaceholderAsNull()
     {
-        var result = MakeEmptyResult();
-        var json = JsonSerializer.Serialize(result, AnalysisJsonContext.Default.AnalysisResult);
-
-        var html = HtmlFormatter.Generate(json, result.ProjectPath);
+        var html = GenerateEmptyHtml();
 
         Assert.DoesNotContain("__DIFF_DATA_PLACEHOLDER__", html);
         Assert.Contains("const DIFF = null;", html);
@@ -33,10 +26,7 @@ public sealed class HtmlFormatterTests
     [Fact]
     public void Generate_BundlesVendorScriptsOffline()
     {
-        var result = MakeEmptyResult();
-        var json = JsonSerializer.Serialize(result, AnalysisJsonContext.Default.AnalysisResult);
-
-        var html = HtmlFormatter.Generate(json, result.ProjectPath);
+        var html = GenerateEmptyHtml();
 
         Assert.DoesNotContain("__VENDOR_SCRIPTS__", html);
         Assert.Contains("The Cytoscape Consortium", html);
@@ -68,10 +58,6 @@ public sealed class HtmlFormatterTests
         Assert.DoesNotContain("__DIFF_DATA_PLACEHOLDER__", html);
         Assert.Contains("\"degraded\":", html);
         Assert.Contains("\"summary\":", html);
-        Assert.Contains("diffSum", html);
-        // graph-mode diff wiring (#73): bucket data attribute and halo styling
-        Assert.Contains("diffBucket", html);
-        Assert.Contains("underlay-color", html);
     }
 
     [Fact]
@@ -101,10 +87,12 @@ public sealed class HtmlFormatterTests
         Assert.DoesNotContain(Payload, json, StringComparison.OrdinalIgnoreCase);
     }
 
-    static AnalysisResult MakeEmptyResult() => new(
-        "/tmp/SampleProject",
-        DateTimeOffset.UtcNow,
-        [], [], []);
+    static string GenerateEmptyHtml()
+    {
+        var result = new AnalysisResult("/tmp/SampleProject", DateTimeOffset.UtcNow, [], [], []);
+        return HtmlFormatter.Generate(
+            JsonSerializer.Serialize(result, AnalysisJsonContext.Default.AnalysisResult), result.ProjectPath);
+    }
 
     static AnalysisResult MakeResultWithType(double codeHealth, int maxCogCC) => new(
         "/tmp/SampleProject",

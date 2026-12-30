@@ -6,22 +6,8 @@ namespace Unilyze.Tests.Pipeline;
 // Regression guard: the semantic CycCC recalculation must bind each overload to its OWN
 // declaration. Keying the method lookup by bare name made every overload pick up the first
 // declaration's body, collapsing a complex overload's cyclomatic complexity to the simple one's.
-public sealed class SemanticEnricherOverloadTests : IDisposable
+public sealed class SemanticEnricherOverloadTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public SemanticEnricherOverloadTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-overload-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
-    }
-
     [Fact]
     public void Enrich_Overloads_EachKeepsItsOwnCyclomaticComplexity()
     {

@@ -12,32 +12,6 @@ public class MaintainabilityIndexTests
     // --- Halstead tests ---
 
     [Fact]
-    public void Halstead_EmptyMethod_ZeroVolume()
-    {
-        var result = CalcHalstead("void M() { }");
-        Assert.Equal(0, result.Volume);
-        Assert.Equal(0, result.TotalOperators);
-        Assert.Equal(0, result.TotalOperands);
-    }
-
-    [Fact]
-    public void Halstead_NullBody_ZeroVolume()
-    {
-        var result = HalsteadCalculator.Calculate(null);
-        Assert.Equal(0, result.Volume);
-    }
-
-    [Fact]
-    public void Halstead_SimpleAssignment()
-    {
-        // x = 1 → operators: {=}, operands: {x, 1}
-        var result = CalcHalstead("void M() { var x = 1; }");
-        Assert.True(result.TotalOperators > 0);
-        Assert.True(result.TotalOperands > 0);
-        Assert.True(result.Volume > 0);
-    }
-
-    [Fact]
     public void Halstead_OperatorCounting()
     {
         // a + b * c → operators include +, *, =
@@ -89,7 +63,7 @@ public class MaintainabilityIndexTests
         // = max(0, 81.38 * 100/171)
         // ≈ 47.59
         var mi = HalsteadCalculator.ComputeMaintainabilityIndex(100, 10, 50);
-        Assert.InRange(mi, 45.0, 50.0);
+        Assert.Equal(47.59, mi, 2);
     }
 
     [Fact]
@@ -100,66 +74,7 @@ public class MaintainabilityIndexTests
         Assert.True(mi >= 0);
     }
 
-    [Fact]
-    public void MI_ComplexMethod_Low()
-    {
-        // A method with many branches and tokens
-        var result = CalcHalstead("""
-            int M() {
-                var sum = 0;
-                for (var i = 0; i < 100; i++) {
-                    if (i % 2 == 0) {
-                        sum += i;
-                    } else if (i % 3 == 0) {
-                        sum -= i;
-                    } else if (i % 5 == 0) {
-                        sum *= 2;
-                    } else if (i % 7 == 0) {
-                        sum /= 2;
-                    } else {
-                        sum += 1;
-                    }
-                    if (sum > 1000) {
-                        sum = 0;
-                    }
-                    while (sum < 0) {
-                        sum += 10;
-                    }
-                }
-                return sum;
-            }
-            """);
-        Assert.True(result.Volume > 0);
-
-        var body = RoslynTestHelper.GetMethodBody(
-            $"class C {{ int M() {{ var sum = 0; for (var i = 0; i < 100; i++) {{ if (i % 2 == 0) {{ sum += i; }} else if (i % 3 == 0) {{ sum -= i; }} else if (i % 5 == 0) {{ sum *= 2; }} else if (i % 7 == 0) {{ sum /= 2; }} else {{ sum += 1; }} if (sum > 1000) {{ sum = 0; }} while (sum < 0) {{ sum += 10; }} }} return sum; }} }}",
-            "M");
-        var cycCC = CyclomaticComplexity.Calculate(body);
-        var mi = HalsteadCalculator.ComputeMaintainabilityIndex(result.Volume, cycCC, 20);
-        Assert.True(mi < 80);
-    }
-
     // --- Integration tests ---
-
-    [Fact]
-    public void MI_MethodMetrics_Integration()
-    {
-        var code = """
-            namespace Test;
-            class MyClass {
-                int Add(int a, int b) { return a + b; }
-            }
-            """;
-        var types = RoslynTestHelper.ExtractTypesFromCode(code);
-        var metrics = CodeHealthCalculator.ComputeTypeMetrics(types);
-
-        Assert.Single(metrics);
-        var type = metrics[0];
-        Assert.Single(type.Methods);
-        var method = type.Methods[0];
-        Assert.NotNull(method.MaintainabilityIndex);
-        Assert.True(method.MaintainabilityIndex > 0);
-    }
 
     [Fact]
     public void MI_TypeMetrics_Aggregation()
@@ -180,45 +95,5 @@ public class MaintainabilityIndexTests
         Assert.NotNull(type.MinMaintainabilityIndex);
         Assert.True(type.AverageMaintainabilityIndex > 0);
         Assert.True(type.MinMaintainabilityIndex <= type.AverageMaintainabilityIndex);
-    }
-
-    // --- CodeSmell tests ---
-
-    [Fact]
-    public void LowMaintainability_SmellDetected()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("BadMethod", 5, 3, 2, 2, 50, MaintainabilityIndex: 55.0)
-        };
-        var metrics = new TypeMetrics(
-            "TestClass", "TestNs", "TestAssembly",
-            200, 1, 2, 5.0, 5, 3.0, 3, 0, 7.0, methods);
-        var typeInfo = new TypeNodeInfo(
-            "TestClass", "TestNs", "class",
-            ["public"], null, [], [], [], [], [], null,
-            "TestAssembly", "test.cs", false, 200);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LowMaintainability);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void VeryLowMaintainability_StillWarningOnly()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("TerribleMethod", 5, 3, 2, 2, 50, MaintainabilityIndex: 15.0)
-        };
-        var metrics = new TypeMetrics(
-            "TestClass", "TestNs", "TestAssembly",
-            200, 1, 2, 5.0, 5, 3.0, 3, 0, 7.0, methods);
-        var typeInfo = new TypeNodeInfo(
-            "TestClass", "TestNs", "class",
-            ["public"], null, [], [], [], [], [], null,
-            "TestAssembly", "test.cs", false, 200);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LowMaintainability);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
     }
 }

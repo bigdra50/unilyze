@@ -23,21 +23,8 @@ public class AssemblyMetricsTests
         Assert.Equal(0, result.PublicTypeCount);
         Assert.Equal(0, result.SealedTypeCount);
         Assert.Equal(0, result.TotalMembers);
+        Assert.Equal(0.0, result.Abstractness);
         Assert.Empty(result.Namespaces);
-    }
-
-    [Fact]
-    public void SingleClass_TypeAndClassCountOne()
-    {
-        var types = new[] { MakeType("Foo", "class") };
-        var result = AssemblyMetrics.Compute("TestAsm", types);
-
-        Assert.Equal(1, result.TypeCount);
-        Assert.Equal(1, result.ClassCount);
-        Assert.Equal(0, result.RecordCount);
-        Assert.Equal(0, result.InterfaceCount);
-        Assert.Equal(0, result.EnumCount);
-        Assert.Equal(0, result.DelegateCount);
     }
 
     [Fact]
@@ -140,13 +127,6 @@ public class AssemblyMetricsTests
     // --- T4: Abstractness ---
 
     [Fact]
-    public void Abstractness_EmptyTypes_ReturnsZero()
-    {
-        var result = AssemblyMetrics.Compute("TestAsm", []);
-        Assert.Equal(0.0, result.Abstractness);
-    }
-
-    [Fact]
     public void Abstractness_NoAbstractTypes_ReturnsZero()
     {
         var types = new[]
@@ -194,64 +174,22 @@ public class AssemblyMetricsTests
         Assert.Null(result.DistanceFromMainSequence);
     }
 
-    [Fact]
-    public void DfMS_A0_I1_ReturnsZero()
+    // D = |A + I - 1|: A is the abstract share of the types, I = Ce / (Ca + Ce), or 0 without coupling.
+    [Theory]
+    [InlineData(new[] { "class" }, 0, 5, 0.0)]
+    [InlineData(new[] { "interface" }, 5, 0, 0.0)]
+    [InlineData(new[] { "interface", "class" }, 3, 3, 0.0)]
+    [InlineData(new[] { "class" }, 0, 0, 1.0)]
+    public void DfMS_IsDistanceFromMainSequence(string[] kinds, int ca, int ce, double expected)
     {
-        // A=0 (no abstract), I=1 (all Ce, no Ca) => D=|0+1-1|=0
-        var types = new[] { MakeType("C1", "class") };
-        var typeId = TypeIdentity.GetTypeId(types[0]);
-        var couplingMap = new Dictionary<string, CouplingInfo>
-        {
-            [typeId] = new CouplingInfo(AfferentCoupling: 0, EfferentCoupling: 5, Instability: 1.0)
-        };
-        var result = AssemblyMetrics.Compute("TestAsm", types, couplingMap: couplingMap);
-        Assert.Equal(0.0, result.DistanceFromMainSequence);
-    }
+        var types = kinds.Select((kind, i) => MakeType($"T{i}", kind)).ToArray();
+        double? instability = ca + ce == 0 ? null : (double)ce / (ca + ce);
+        var couplingMap = types.ToDictionary(
+            TypeIdentity.GetTypeId, _ => new CouplingInfo(ca, ce, instability));
 
-    [Fact]
-    public void DfMS_A1_I0_ReturnsZero()
-    {
-        // A=1 (all abstract), I=0 (all Ca, no Ce) => D=|1+0-1|=0
-        var types = new[] { MakeType("I1", "interface") };
-        var typeId = TypeIdentity.GetTypeId(types[0]);
-        var couplingMap = new Dictionary<string, CouplingInfo>
-        {
-            [typeId] = new CouplingInfo(AfferentCoupling: 5, EfferentCoupling: 0, Instability: 0.0)
-        };
         var result = AssemblyMetrics.Compute("TestAsm", types, couplingMap: couplingMap);
-        Assert.Equal(0.0, result.DistanceFromMainSequence);
-    }
 
-    [Fact]
-    public void DfMS_A05_I05_ReturnsZero()
-    {
-        // A=0.5 (1 abstract / 2 total), I=0.5 => D=|0.5+0.5-1|=0
-        var types = new[]
-        {
-            MakeType("I1", "interface"),
-            MakeType("C1", "class"),
-        };
-        var couplingMap = new Dictionary<string, CouplingInfo>
-        {
-            [TypeIdentity.GetTypeId(types[0])] = new(AfferentCoupling: 3, EfferentCoupling: 3, Instability: 0.5),
-            [TypeIdentity.GetTypeId(types[1])] = new(AfferentCoupling: 2, EfferentCoupling: 2, Instability: 0.5),
-        };
-        var result = AssemblyMetrics.Compute("TestAsm", types, couplingMap: couplingMap);
-        Assert.Equal(0.0, result.DistanceFromMainSequence);
-    }
-
-    [Fact]
-    public void DfMS_A0_I0_ReturnsOne()
-    {
-        // A=0 (no abstract), I=0 (no coupling at all => 0) => D=|0+0-1|=1
-        var types = new[] { MakeType("C1", "class") };
-        var typeId = TypeIdentity.GetTypeId(types[0]);
-        var couplingMap = new Dictionary<string, CouplingInfo>
-        {
-            [typeId] = new CouplingInfo(AfferentCoupling: 0, EfferentCoupling: 0, Instability: null)
-        };
-        var result = AssemblyMetrics.Compute("TestAsm", types, couplingMap: couplingMap);
-        Assert.Equal(1.0, result.DistanceFromMainSequence);
+        Assert.Equal(expected, result.DistanceFromMainSequence);
     }
 
     // --- T6: RelationalCohesion ---

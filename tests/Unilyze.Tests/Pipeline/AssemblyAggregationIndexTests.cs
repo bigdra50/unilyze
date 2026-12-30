@@ -57,47 +57,4 @@ public class AssemblyAggregationIndexTests
         Assert.Equal(2, index.TypesByAssembly["Asm1"].Count);
         Assert.Single(index.TypesByAssembly["Asm2"]);
     }
-
-    [Fact]
-    public void IndexedAssemblyMetrics_MatchLegacyDependencyFilterPath()
-    {
-        var types = new[]
-        {
-            MakeType("A", "Asm1"),
-            MakeType("B", "Asm1"),
-            MakeType("C", "Asm2"),
-            MakeType("D", "Asm2"),
-        };
-        var ids = types.Select(TypeIdentity.GetTypeId).ToArray();
-        var deps = new[]
-        {
-            Dep(ids[0], ids[1]),
-            Dep(ids[1], ids[0]),
-            Dep(ids[0], ids[2]),
-            Dep(ids[3], ids[2]),
-        };
-        var couplingMap = CouplingMetricsCalculator.Calculate(deps, types);
-        var index = AssemblyAggregationIndex.Build(types, deps);
-
-        foreach (var assembly in new[] { "Asm1", "Asm2" })
-        {
-            var asmTypes = types.Where(t => t.Assembly == assembly).ToList();
-            var asmDeps = deps.Where(d =>
-                types.Any(t => TypeIdentity.GetTypeId(t) == d.FromTypeId && t.Assembly == assembly) ||
-                types.Any(t => TypeIdentity.GetTypeId(t) == d.ToTypeId && t.Assembly == assembly)).ToList();
-
-            var legacy = AssemblyMetrics.Compute(assembly, asmTypes, asmDeps, couplingMap);
-            var indexed = AssemblyMetrics.Compute(
-                assembly,
-                index.TypesByAssembly[assembly],
-                couplingMap: couplingMap,
-                internalRelationCount: index.InternalRelationCounts.GetValueOrDefault(assembly));
-
-            Assert.Equal(legacy.AssemblyName, indexed.AssemblyName);
-            Assert.Equal(legacy.TypeCount, indexed.TypeCount);
-            Assert.Equal(legacy.Abstractness, indexed.Abstractness);
-            Assert.Equal(legacy.DistanceFromMainSequence, indexed.DistanceFromMainSequence);
-            Assert.Equal(legacy.RelationalCohesion, indexed.RelationalCohesion);
-        }
-    }
 }

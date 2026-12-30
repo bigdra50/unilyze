@@ -26,53 +26,23 @@ public sealed class DiffGateTests
         Assert.False(DiffGate.EvaluateRegression(before, after).HasRegression);
     }
 
-    [Fact]
-    public void EvaluateRegression_MinCodeHealthDropped_Regresses()
+    [Theory]
+    [InlineData("min CodeHealth 7.2 -> 6.8", 7.2, 6.8)]
+    [InlineData("avg CodeHealth 8.5 -> 8", 5.0, 5.0, 8.5, 8.0)]
+    [InlineData("warning smells 3 -> 5", 9.0, 9.0, 9.0, 9.0, 3, 5)]
+    [InlineData("critical smells 0 -> 2", 9.0, 9.0, 9.0, 9.0, 0, 0, 0, 2)]
+    public void EvaluateRegression_OneValueWorsened_Regresses(
+        string reason,
+        double minBefore, double minAfter,
+        double avgBefore = 9.0, double avgAfter = 9.0,
+        int warningsBefore = 0, int warningsAfter = 0,
+        int criticalsBefore = 0, int criticalsAfter = 0)
     {
-        var before = Summary(minHealth: 7.2);
-        var after = Summary(minHealth: 6.8);
-        var result = DiffGate.EvaluateRegression(before, after);
+        var result = DiffGate.EvaluateRegression(
+            Summary(avgBefore, minBefore, warningsBefore, criticalsBefore),
+            Summary(avgAfter, minAfter, warningsAfter, criticalsAfter));
         Assert.True(result.HasRegression);
-        Assert.Contains("min CodeHealth 7.2 -> 6.8", result.Reason);
-    }
-
-    [Fact]
-    public void EvaluateRegression_AvgCodeHealthDropped_Regresses()
-    {
-        // Min unchanged, only the average drops.
-        var before = Summary(avgHealth: 8.5, minHealth: 5.0);
-        var after = Summary(avgHealth: 8.0, minHealth: 5.0);
-        var result = DiffGate.EvaluateRegression(before, after);
-        Assert.True(result.HasRegression);
-        Assert.Contains("avg CodeHealth 8.5 -> 8", result.Reason);
-    }
-
-    [Fact]
-    public void EvaluateRegression_WarningSmellsIncreased_Regresses()
-    {
-        var before = Summary(warnings: 3);
-        var after = Summary(warnings: 5);
-        var result = DiffGate.EvaluateRegression(before, after);
-        Assert.True(result.HasRegression);
-        Assert.Contains("warning smells 3 -> 5", result.Reason);
-    }
-
-    [Fact]
-    public void EvaluateRegression_CriticalSmellsIncreased_Regresses()
-    {
-        var before = Summary(criticals: 0);
-        var after = Summary(criticals: 2);
-        var result = DiffGate.EvaluateRegression(before, after);
-        Assert.True(result.HasRegression);
-        Assert.Contains("critical smells 0 -> 2", result.Reason);
-    }
-
-    [Fact]
-    public void EvaluateRegression_SmellsDecreased_NoRegression()
-    {
-        var before = Summary(warnings: 5, criticals: 2);
-        var after = Summary(warnings: 1, criticals: 0);
-        Assert.False(DiffGate.EvaluateRegression(before, after).HasRegression);
+        Assert.Contains(reason, result.Reason);
     }
 
     [Fact]

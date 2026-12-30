@@ -4,11 +4,8 @@ using System.Text.Json.Nodes;
 
 namespace Unilyze.Tests.Helpers;
 
-// Shared CLI-invocation + JSON-normalization support for the incremental-analysis differential
-// tests (IncrementalAnalysisTests, SemanticIncrementalEquivalenceTests, MutationDifferentialTests).
-// Extracted so the three suites share one implementation instead of three near-identical copies
-// (design doc §7.1: "reuse the existing Normalize helper verbatim"; this repo also dogfoods its
-// own clone detector in CI, so duplicating this block three times would be a smell it would flag).
+// Shared CLI invocation for the E2E tests, plus the JSON normalization that the incremental-analysis
+// differential tests compare with.
 internal static class IncrementalCliHelper
 {
     public static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
@@ -19,13 +16,20 @@ internal static class IncrementalCliHelper
     public static readonly string DotnetHostPath = ResolveDotnetHostPath();
     public static readonly string AppDllPath = ResolveAppDllPath();
 
-    public static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
+    public static (int ExitCode, string StdOut, string StdErr) Run(params string[] args) =>
+        TestProcessRunner.Run(CreateStartInfo(args), 120_000);
+
+    public static (int ExitCode, string StdOut, string StdErr) RunWithInput(string stdin, params string[] args) =>
+        TestProcessRunner.RunWithStdin(CreateStartInfo(args), stdin, 120_000);
+
+    static ProcessStartInfo CreateStartInfo(string[] args)
     {
+        // Reuse the SDK-selected host to avoid apphost/runtime lookup mismatches in CI and local dev.
         var psi = new ProcessStartInfo { FileName = DotnetHostPath };
         psi.ArgumentList.Add(AppDllPath);
         foreach (var arg in args)
             psi.ArgumentList.Add(arg);
-        return TestProcessRunner.Run(psi, 120_000);
+        return psi;
     }
 
     // Strips run-to-run noise (timestamp, tool version) and resolves the sourceTable-indexed
@@ -76,8 +80,11 @@ internal static class IncrementalCliHelper
 
     static string ResolveAppDllPath()
     {
-        return Path.GetFullPath(Path.Combine(
+        var path = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "Unilyze", "bin", Configuration, CurrentTargetFramework, "Unilyze.dll"));
+        return File.Exists(path)
+            ? path
+            : throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
     }
 }

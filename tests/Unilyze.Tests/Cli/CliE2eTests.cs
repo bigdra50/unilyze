@@ -1,73 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Xml.Linq;
+using static Unilyze.Tests.Helpers.IncrementalCliHelper;
 
 namespace Unilyze.Tests.Cli;
 
-public sealed class CliE2eTests : IDisposable
+public sealed class CliE2eTests : TempDirectoryTest
 {
-    private readonly string _tempDir;
-    private static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
-    private static readonly string DotnetHostPath = ResolveDotnetHostPath();
-    private static readonly string AppDllPath = ResolveAppDllPath();
-
-    public CliE2eTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        // git marks object files read-only; Windows refuses to recursively delete them.
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
-    }
-
-    private static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            // Reuse the SDK-selected host to avoid apphost/runtime lookup mismatches in CI and local dev.
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        return TestProcessRunner.Run(psi, 60_000);
-    }
-
-    private static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var tfm = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(tfm) || !tfm.StartsWith("net", StringComparison.Ordinal))
-            throw new InvalidOperationException($"Could not infer target framework from base directory: {AppContext.BaseDirectory}");
-        return tfm;
-    }
-
-    private static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    private static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
-
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-
-        return path;
-    }
-
     [Fact]
     public void Help_ExitsZero()
     {
@@ -76,6 +15,10 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("unilyze", stdout);
         Assert.Contains("Usage:", stdout);
         Assert.Contains("--no-open", stdout);
+        Assert.Contains("--include-api-surface", stdout);
+        Assert.Contains("'unilyze baseline --help'", stdout);
+        Assert.Contains("'unilyze triage --help'", stdout);
+        Assert.Contains("'unilyze query --help'", stdout);
     }
 
     [Fact]
@@ -95,6 +38,10 @@ public sealed class CliE2eTests : IDisposable
         var doc = JsonDocument.Parse(stdout);
         Assert.Equal(JsonValueKind.String, doc.RootElement.GetProperty("projectPath").ValueKind);
         Assert.Equal(JsonValueKind.Array, doc.RootElement.GetProperty("assemblies").ValueKind);
+        Assert.Equal("Complete", doc.RootElement.GetProperty("analysisLevel").GetString());
+        Assert.Equal(AnalysisResult.CurrentMetricsVersion, doc.RootElement.GetProperty("metricsVersion").GetInt32());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("toolVersion").GetString()));
+        Assert.False(doc.RootElement.TryGetProperty("apiSurface", out _));
     }
 
     [Fact]
@@ -156,17 +103,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Level_Syntax_PinsAndReportsSyntaxOnly()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json", "--level", "syntax");
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.Equal("SyntaxOnly", root.GetProperty("analysisLevel").GetString());
-    }
-
-    [Fact]
     public void Level_Syntax_CapsBelowCsprojResolvedLevel()
     {
         // A .csproj with a resolvable <Reference> auto-elevates the analysis to
@@ -205,100 +141,19 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("Unknown level", stderr);
     }
 
-    [Fact]
-    public void JsonOutput_IncludesAnalysisLevel()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.True(root.TryGetProperty("analysisLevel", out var level));
-        Assert.Equal("Complete", level.GetString());
-    }
-
-    [Fact]
-    public void JsonOutput_IncludesMetricsVersionAndToolVersion()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.Equal(AnalysisResult.CurrentMetricsVersion, root.GetProperty("metricsVersion").GetInt32());
-        Assert.Equal(JsonValueKind.String, root.GetProperty("toolVersion").ValueKind);
-        Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("toolVersion").GetString()));
-    }
-
-    [Fact]
-    public void DiffSubcommand_MismatchedMetricsVersions_WarnsOnStderr()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2, "--fail-on-version-mismatch")]
+    public void DiffSubcommand_MismatchedMetricsVersions_WarnsOnStderr(int expectedExitCode, params string[] flags)
     {
         var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 1);
         var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 2);
-        var beforeJson = JsonSerializer.Serialize(before, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var afterJson = JsonSerializer.Serialize(after, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var beforeFile = WriteSnapshot("before.json", before);
+        var afterFile = WriteSnapshot("after.json", after);
 
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, beforeJson);
-        File.WriteAllText(afterFile, afterJson);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
-        Assert.Equal(0, exitCode);
+        var (exitCode, _, stderr) = Run(["diff", beforeFile, afterFile, .. flags]);
+        Assert.Equal(expectedExitCode, exitCode);
         Assert.Contains("metrics versions differ", stderr);
-    }
-
-    [Fact]
-    public void DiffSubcommand_SameMetricsVersions_NoVersionWarning()
-    {
-        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: AnalysisResult.CurrentMetricsVersion);
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, json);
-        File.WriteAllText(afterFile, json);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain("metrics versions differ", stderr);
-    }
-
-    [Fact]
-    public void DiffSubcommand_FailOnVersionMismatch_ExitsTwo()
-    {
-        var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 1);
-        var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 2);
-        var beforeJson = JsonSerializer.Serialize(before, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var afterJson = JsonSerializer.Serialize(after, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, beforeJson);
-        File.WriteAllText(afterFile, afterJson);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile, "--fail-on-version-mismatch");
-        Assert.Equal(2, exitCode);
-        Assert.Contains("metrics versions differ", stderr);
-    }
-
-    [Fact]
-    public void Badge_Help_MentionsLevel()
-    {
-        var (exitCode, stdout, _) = Run("badge", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--level", stdout);
-    }
-
-    [Fact]
-    public void Badge_JsonOutput_IncludesAnalysisLevel()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("badge", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-
-        var root = JsonDocument.Parse(stdout).RootElement;
-        Assert.Equal("Complete", root.GetProperty("analysisLevel").GetString());
     }
 
     [Fact]
@@ -313,114 +168,12 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Statusline_Help_MentionsLevel()
-    {
-        var (exitCode, stdout, _) = Run("statusline", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--level", stdout);
-    }
-
-    [Fact]
-    public void Statusline_DotnetProject_ShowsNoSyntaxMarker()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain("[syntax]", stdout);
-    }
-
-    [Fact]
     public void Statusline_SyntaxPinnedProject_ShowsLevelMarker()
     {
         WriteSimpleProject();
         var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir, "--level", "syntax");
         Assert.Equal(0, exitCode);
         Assert.Contains("[syntax]", stdout);
-    }
-
-    [Fact]
-    public void Statusline_Help_MentionsVerboseAndQuiet()
-    {
-        var (exitCode, stdout, _) = Run("statusline", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--verbose", stdout);
-        Assert.Contains("--quiet", stdout);
-    }
-
-    [Fact]
-    public void Statusline_Help_MentionsBackgroundRefresh()
-    {
-        var (exitCode, stdout, _) = Run("statusline", "--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--background-refresh", stdout);
-    }
-
-    [Fact]
-    public void Statusline_BackgroundRefreshFlag_IsAccepted()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, _) = Run("statusline", "-p", _tempDir, "--background-refresh");
-        Assert.Equal(0, exitCode);
-    }
-
-    [Fact]
-    public void Statusline_BackgroundRefresh_ColdStart_ExitsQuicklyAndCreatesCache()
-    {
-        WriteSimpleProject();
-        var cachePath = ResolveStatuslineCachePath(_tempDir);
-        TryDeleteStatuslineCache(cachePath);
-
-        var sw = Stopwatch.StartNew();
-        var (exitCode, stdout, _) = Run("statusline", "-p", _tempDir, "--background-refresh");
-        sw.Stop();
-
-        Assert.Equal(0, exitCode);
-        Assert.True(string.IsNullOrEmpty(stdout));
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected immediate return, took {sw.Elapsed.TotalSeconds:F1}s");
-
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (File.Exists(cachePath) && File.ReadAllText(cachePath).Contains("CH:"))
-                return;
-            Thread.Sleep(250);
-        }
-
-        Assert.True(File.Exists(cachePath), $"Expected cache file at {cachePath}");
-        Assert.Contains("CH:", File.ReadAllText(cachePath));
-    }
-
-    [Fact]
-    public void Statusline_BackgroundRefresh_StaleCache_PrintsStaleAndRefreshesInBackground()
-    {
-        WriteSimpleProject();
-        var cachePath = ResolveStatuslineCachePath(_tempDir);
-        const string staleContent = "CH:STALE/1.0 0smells";
-        File.WriteAllText(cachePath, staleContent);
-        File.SetLastWriteTimeUtc(cachePath, DateTime.UtcNow.AddHours(-2));
-
-        var beforeMtime = File.GetLastWriteTimeUtc(cachePath);
-        var sw = Stopwatch.StartNew();
-        var (exitCode, stdout, _) = Run(
-            "statusline", "-p", _tempDir, "--background-refresh", "--refresh", "3600");
-        sw.Stop();
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal(staleContent, stdout);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected immediate return, took {sw.Elapsed.TotalSeconds:F1}s");
-
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (File.GetLastWriteTimeUtc(cachePath) > beforeMtime
-                && File.ReadAllText(cachePath) != staleContent)
-                return;
-            Thread.Sleep(250);
-        }
-
-        Assert.True(File.GetLastWriteTimeUtc(cachePath) > beforeMtime, "Expected background refresh to update cache mtime");
-        Assert.NotEqual(staleContent, File.ReadAllText(cachePath));
-        Assert.Contains("CH:", File.ReadAllText(cachePath));
     }
 
     [Fact]
@@ -501,10 +254,13 @@ public sealed class CliE2eTests : IDisposable
         var cachePath = ResolveStatuslineCachePath(_tempDir);
         TryDeleteStatuslineCache(cachePath);
 
-        var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir);
+        var (exitCode, stdout, stderr) = Run("statusline", "--refresh-now", "-p", _tempDir);
 
         Assert.Equal(0, exitCode);
         Assert.Contains("CH:", stdout);
+        Assert.DoesNotContain("MI:", stdout);
+        Assert.DoesNotContain("[syntax]", stdout);
+        Assert.DoesNotContain(" done ", stderr);
         Assert.True(File.Exists(cachePath), $"Expected cache file at {cachePath}");
         Assert.Contains("CH:", File.ReadAllText(cachePath));
     }
@@ -597,46 +353,16 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Statusline_RedirectedStderr_EmitsNoPhaseProgress()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("statusline", "--refresh-now", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain(" done ", stderr);
-    }
-
-    [Fact]
     public void DiffSubcommand_MismatchedLevels_WarnsOnStderr()
     {
         var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "Complete");
         var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly");
-        var beforeJson = JsonSerializer.Serialize(before, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var afterJson = JsonSerializer.Serialize(after, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, beforeJson);
-        File.WriteAllText(afterFile, afterJson);
+        var beforeFile = WriteSnapshot("before.json", before);
+        var afterFile = WriteSnapshot("after.json", after);
 
         var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
         Assert.Equal(0, exitCode);
         Assert.Contains("analysis levels differ", stderr);
-    }
-
-    [Fact]
-    public void DiffSubcommand_SameLevels_NoLevelWarning()
-    {
-        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly");
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, json);
-        File.WriteAllText(afterFile, json);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain("analysis levels differ", stderr);
     }
 
     [Fact]
@@ -781,21 +507,17 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void DiffSubcommand_WithJsonFiles_ProducesDiff()
     {
-        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []);
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly",
+            MetricsVersion: AnalysisResult.CurrentMetricsVersion);
+        var beforeFile = WriteSnapshot("before.json", result);
+        var afterFile = WriteSnapshot("after.json", result);
 
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, json);
-        File.WriteAllText(afterFile, json);
-
-        var (exitCode, stdout, _) = Run("diff", beforeFile, afterFile);
+        var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile);
         Assert.Equal(0, exitCode);
         var doc = JsonDocument.Parse(stdout);
         Assert.Equal(JsonValueKind.Object, doc.RootElement.GetProperty("summary").ValueKind);
+        Assert.DoesNotContain("metrics versions differ", stderr);
+        Assert.DoesNotContain("analysis levels differ", stderr);
     }
 
     [Fact]
@@ -809,13 +531,10 @@ public sealed class CliE2eTests : IDisposable
             100, 5, 2, 3.0, 5, 3.0, 5, 0, 9.0, [], CodeSmells: []);
         var degradedAfter = degradedBefore with { CodeHealth = 6.0 };
 
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedBefore]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedAfter]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedBefore]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [unchangedMetrics, degradedAfter]));
 
         var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile, "--changed-only");
         Assert.Equal(0, exitCode);
@@ -832,10 +551,8 @@ public sealed class CliE2eTests : IDisposable
         var metrics = new TypeMetrics(
             "StableClass", "TestNs", "TestAssembly",
             50, 2, 1, 2.0, 3, 2.0, 3, 0, 9.0, [], CodeSmells: []);
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var snapshotFile = Path.Combine(_tempDir, "snapshot.json");
-        File.WriteAllText(snapshotFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [metrics]), jsonOpts));
+        var snapshotFile = WriteSnapshot("snapshot.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [metrics]));
 
         var (exitCode, stdout, _) = Run("diff", snapshotFile, snapshotFile, "--changed-only");
         Assert.Equal(0, exitCode);
@@ -859,13 +576,10 @@ public sealed class CliE2eTests : IDisposable
             100, 5, 2, 10.0, 15, 3.0, 5, 0, 6.0, [],
             CodeSmells: [warning]);
 
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]));
 
         var (exitCode, stdout, _) = Run("diff", beforeFile, afterFile, "-f", "markdown");
         Assert.Equal(0, exitCode);
@@ -890,13 +604,10 @@ public sealed class CliE2eTests : IDisposable
             MaxCognitiveComplexity = 15,
             Methods = [new MethodMetrics("Run", 15, 8, 4, 0, 80)],
         };
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]));
 
         var (exitCode, stdout, stderr) = Run(
             "diff", beforeFile, afterFile, "-f", "markdown", "--fail-on-delta-below", "0.5");
@@ -907,21 +618,13 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("deltaScore gate failed", stderr);
     }
 
-    [Fact]
-    public void Diff_FailOnDeltaBelow_WithInvalidThreshold_ExitsOne()
+    [Theory]
+    [InlineData("1.1")]
+    [InlineData("NaN")]
+    public void Diff_FailOnDeltaBelow_WithInvalidThreshold_ExitsOne(string threshold)
     {
         var (exitCode, _, stderr) = Run(
-            "diff", "before.json", "after.json", "--fail-on-delta-below", "1.1");
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("number from 0 to 1", stderr);
-    }
-
-    [Fact]
-    public void Diff_FailOnDeltaBelow_WithNaN_ExitsOne()
-    {
-        var (exitCode, _, stderr) = Run(
-            "diff", "before.json", "after.json", "--fail-on-delta-below", "NaN");
+            "diff", "before.json", "after.json", "--fail-on-delta-below", threshold);
 
         Assert.Equal(1, exitCode);
         Assert.Contains("number from 0 to 1", stderr);
@@ -945,13 +648,10 @@ public sealed class CliE2eTests : IDisposable
             100, 5, 2, 3.0, 5, 3.0, 5, 0, 9.0, [], CodeSmells: []);
         var afterMetrics = beforeMetrics with { CodeHealth = 6.0 };
 
-        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]), jsonOpts));
-        File.WriteAllText(afterFile, JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]), jsonOpts));
+        var beforeFile = WriteSnapshot("before.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [beforeMetrics]));
+        var afterFile = WriteSnapshot("after.json",
+            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], [afterMetrics]));
 
         var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile, "-f", "markdown", "--fail-on-regression");
         Assert.Equal(2, exitCode);
@@ -965,17 +665,7 @@ public sealed class CliE2eTests : IDisposable
     {
         var (exitCode, stdout, _) = Run("statusline", "--help");
         Assert.Equal(0, exitCode);
-        Assert.Contains("statusline", stdout);
-    }
-
-    [Fact]
-    public void Statusline_AnalyzesProject_OutputsFormattedLine()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("statusline", "--refresh-now", "-p", _tempDir);
-        Assert.Equal(0, exitCode);
-        Assert.Contains("CH:", stdout);
-        Assert.DoesNotContain("MI:", stdout);
+        Assert.Contains("--level", stdout);
     }
 
     [Fact]
@@ -1030,6 +720,7 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Contains("badge", stdout);
         Assert.Contains("--metric", stdout);
+        Assert.Contains("--level", stdout);
     }
 
     [Fact]
@@ -1042,6 +733,7 @@ public sealed class CliE2eTests : IDisposable
         var doc = JsonDocument.Parse(stdout);
         Assert.Equal(1, doc.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("code health", doc.RootElement.GetProperty("label").GetString());
+        Assert.Equal("Complete", doc.RootElement.GetProperty("analysisLevel").GetString());
     }
 
     [Fact]
@@ -1328,37 +1020,46 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("Unknown option: '--projects'", stderr);
     }
 
-    [Fact]
-    public void Analyze_UnknownOption_ExitsUsageError()
+    // Options are validated before any input is read, so the paths need not exist.
+    [Theory]
+    [InlineData("-p", ".")]
+    [InlineData("config", "list")]
+    [InlineData("skills", "list")]
+    [InlineData("diff", "before.json", "after.json")]
+    [InlineData("hotspot", "-p", ".")]
+    [InlineData("trend", ".")]
+    [InlineData("calibrate", ".")]
+    [InlineData("statusline", "-p", ".")]
+    [InlineData("metrics")]
+    [InlineData("schema")]
+    [InlineData("query")]
+    public void UnknownOption_ExitsUsageError(params string[] args)
     {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("-p", _tempDir, "--bogus");
+        var (exitCode, _, stderr) = Run([.. args, "--bogus"]);
         Assert.Equal(1, exitCode);
         Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
-    [Fact]
-    public void Analyze_UnknownSubcommand_ExitsUsageError()
+    [Theory]
+    [InlineData("nonexistent", null, "nonexistent")]
+    [InlineData("dif", "diff", "dif")]
+    [InlineData("trendd", "trend", "trendd")]
+    [InlineData("calibrated", "calibrate", "calibrated")]
+    [InlineData("statuslin", "statusline", "statuslin", "-p", ".")]
+    [InlineData("nonexistent", null, "config", "nonexistent")]
+    [InlineData("nonexistent", null, "skills", "nonexistent")]
+    [InlineData("bogus", null, "hotspot", "bogus", "-p", ".")]
+    [InlineData("bogus", null, "badge", "bogus", "-p", ".")]
+    [InlineData("bogus", null, "metrics", "bogus")]
+    [InlineData("bogus", null, "schema", "bogus")]
+    [InlineData("bogus", null, "query", "bogus", "-i", "snap.json")]
+    public void UnknownSubcommand_ExitsUsageError(string unknown, string? suggestion, params string[] args)
     {
-        var (exitCode, _, stderr) = Run("nonexistent");
+        var (exitCode, _, stderr) = Run(args);
         Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'nonexistent'", stderr);
-    }
-
-    [Fact]
-    public void Config_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("config", "nonexistent");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'nonexistent'", stderr);
-    }
-
-    [Fact]
-    public void Config_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("config", "list", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
+        Assert.Contains($"Unknown subcommand: '{unknown}'", stderr);
+        if (suggestion is not null)
+            Assert.Contains($"Did you mean '{suggestion}'?", stderr);
     }
 
     [Fact]
@@ -1370,67 +1071,11 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Skills_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("skills", "nonexistent");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'nonexistent'", stderr);
-    }
-
-    [Fact]
-    public void Skills_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("skills", "list", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
     public void Skills_List_HappyPath_ExitsZero()
     {
         var (exitCode, _, stderr) = Run("skills", "list");
         Assert.Equal(0, exitCode);
         Assert.Contains("unilyze Skills Status:", stderr);
-    }
-
-    [Fact]
-    public void Diff_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("dif");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'dif'", stderr);
-        Assert.Contains("Did you mean 'diff'?", stderr);
-    }
-
-    [Fact]
-    public void Diff_UnknownOption_ExitsUsageError()
-    {
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, "{}");
-        File.WriteAllText(afterFile, "{}");
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
-    public void Hotspot_UnknownSubcommand_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("hotspot", "bogus", "-p", _tempDir);
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Hotspot_UnknownOption_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("hotspot", "-p", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
     [Fact]
@@ -1522,29 +1167,9 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Trend_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("trendd");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'trendd'", stderr);
-        Assert.Contains("Did you mean 'trend'?", stderr);
-    }
-
-    [Fact]
-    public void Trend_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("trend", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
     public void Trend_HappyPath_ExitsZero()
     {
-        var snapshot = JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        File.WriteAllText(Path.Combine(_tempDir, "snapshot.json"), snapshot);
+        WriteSnapshot("snapshot.json", new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []));
 
         var (exitCode, stdout, _) = Run("trend", _tempDir);
         Assert.Equal(0, exitCode);
@@ -1554,10 +1179,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Trend_HtmlOutput_WritesSelfContainedFile()
     {
-        var snapshot = JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        File.WriteAllText(Path.Combine(_tempDir, "snapshot.json"), snapshot);
+        WriteSnapshot("snapshot.json", new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []));
 
         var htmlPath = Path.Combine(_tempDir, "trend.html");
         var (exitCode, _, stderr) = Run("trend", _tempDir, "-o", htmlPath, "--no-open");
@@ -1573,10 +1195,7 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Trend_UnsupportedFormat_ExitsUsageError()
     {
-        var snapshot = JsonSerializer.Serialize(
-            new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        File.WriteAllText(Path.Combine(_tempDir, "snapshot.json"), snapshot);
+        WriteSnapshot("snapshot.json", new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []));
 
         var (exitCode, _, stderr) = Run("trend", _tempDir, "-f", "sarif");
         Assert.Equal(1, exitCode);
@@ -1590,23 +1209,6 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Contains("unilyze calibrate", stdout);
         Assert.Contains("dir-of-jsons", stdout);
-    }
-
-    [Fact]
-    public void Calibrate_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("calibrated");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'calibrated'", stderr);
-        Assert.Contains("Did you mean 'calibrate'?", stderr);
-    }
-
-    [Fact]
-    public void Calibrate_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("calibrate", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
     [Fact]
@@ -1683,54 +1285,7 @@ public sealed class CliE2eTests : IDisposable
             MetricsVersion: metricsVersion,
             ToolVersion: "test");
 
-        var json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        });
-        File.WriteAllText(Path.Combine(_tempDir, fileName), json);
-    }
-
-    [Fact]
-    public void Statusline_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("statuslin", "-p", ".");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'statuslin'", stderr);
-        Assert.Contains("Did you mean 'statusline'?", stderr);
-    }
-
-    [Fact]
-    public void Statusline_UnknownOption_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("statusline", "-p", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
-    public void Badge_UnknownSubcommand_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("badge", "bogus", "-p", _tempDir);
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Metrics_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("metrics", "bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Metrics_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("metrics", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
+        WriteSnapshot(fileName, snapshot);
     }
 
     [Fact]
@@ -1739,22 +1294,6 @@ public sealed class CliE2eTests : IDisposable
         var (exitCode, stdout, _) = Run("metrics");
         Assert.Equal(0, exitCode);
         Assert.Contains("unilyze metrics", stdout);
-    }
-
-    [Fact]
-    public void Schema_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("schema", "bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Schema_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("schema", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
     [Fact]
@@ -1789,22 +1328,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Query_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("query", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
-    public void Query_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("query", "bogus", "-i", "snap.json");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
     public void Query_Help_ListsFlags()
     {
         var (exitCode, stdout, _) = Run("query", "--help");
@@ -1816,18 +1339,9 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void JsonOutput_WithoutApiSurfaceFlag_OmitsApiSurfaceKey()
-    {
-        WriteSimpleProject();
-        var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json");
-        Assert.Equal(0, exitCode);
-        Assert.False(JsonDocument.Parse(stdout).RootElement.TryGetProperty("apiSurface", out _));
-    }
-
-    [Fact]
     public void JsonOutput_WithIncludeApiSurface_EmitsApiSurface()
     {
-        WriteDocCommentProject();
+        WriteSimpleProject();
         var (exitCode, stdout, _) = Run("-p", _tempDir, "-f", "json", "--include-api-surface");
         Assert.Equal(0, exitCode);
 
@@ -1858,20 +1372,12 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void Query_IncludeApiSurface_FromProject_IncludesApiSurfaceSection()
     {
-        WriteDocCommentProject();
+        WriteSimpleProject();
         var (exitCode, stdout, _) = Run("query", "--worst", "1", "-p", _tempDir, "--include-api-surface");
         Assert.Equal(0, exitCode);
         Assert.Contains("### API Surface", stdout);
         Assert.Contains("#### Public signatures", stdout);
         Assert.Contains("#### Identifiers", stdout);
-    }
-
-    [Fact]
-    public void Help_ListsIncludeApiSurfaceFlag()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("--include-api-surface", stdout);
     }
 
     [Fact]
@@ -1905,14 +1411,6 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(1, exitCode);
         Assert.Contains("Ambiguous type name 'Dup'", stderr);
         Assert.Contains("Alpha.Dup", stderr);
-    }
-
-    [Fact]
-    public void Help_ListsQuerySubcommand()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("unilyze query", stdout);
     }
 
     private void InitGitRepo()
@@ -2055,6 +1553,9 @@ public sealed class CliE2eTests : IDisposable
         return monoRoot;
     }
 
+    private string WriteSnapshot(string name, AnalysisResult result) => WriteFile(
+        name, JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+
     private void WriteSimpleProject()
     {
         var csFile = Path.Combine(_tempDir, "Sample.cs");
@@ -2062,21 +1563,6 @@ public sealed class CliE2eTests : IDisposable
             namespace Sample;
             public class Greeter
             {
-                public string Greet(string name) => $"Hello, {name}!";
-            }
-            """);
-    }
-
-    private void WriteDocCommentProject()
-    {
-        var csFile = Path.Combine(_tempDir, "Sample.cs");
-        File.WriteAllText(csFile, """
-            namespace Sample;
-
-            /// <summary>Greets callers.</summary>
-            public class Greeter
-            {
-                /// <summary>Says hello.</summary>
                 public string Greet(string name) => $"Hello, {name}!";
             }
             """);

@@ -1,28 +1,7 @@
 namespace Unilyze.Tests.Discovery;
 
-public sealed class CsprojAssemblyMappingTests : IDisposable
+public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public CsprojAssemblyMappingTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_CsprojAssembly_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
-
     void WriteCsproj(string relativeDir, string name, params string[] projectReferences)
     {
         var refs = projectReferences.Length == 0
@@ -58,8 +37,8 @@ public sealed class CsprojAssemblyMappingTests : IDisposable
     string UnityPath(params string[] segments) =>
         Path.Combine([_tempDir, "unity", .. segments]);
 
-    [Fact]
-    public void Discover_BuildsOneAssemblyPerCsprojWithProjectReferences()
+    // AppA -> AppB -> AppC
+    void WriteAppChain()
     {
         WriteCsproj("AppC", "AppC");
         WriteFile("AppC/CType.cs", "namespace AppC; public class CType { }");
@@ -77,6 +56,12 @@ public sealed class CsprojAssemblyMappingTests : IDisposable
             using AppB;
             public class AType { public BType Field = new(); }
             """);
+    }
+
+    [Fact]
+    public void Discover_BuildsOneAssemblyPerCsprojWithProjectReferences()
+    {
+        WriteAppChain();
 
         var discovered = CsprojAssemblyDiscovery.Discover(_tempDir);
 
@@ -106,11 +91,8 @@ public sealed class CsprojAssemblyMappingTests : IDisposable
         var nestedTypes = TypeAnalyzer.AnalyzeDirectoryWithTrees(
             nested.Directory, nested.Name, excludeDirectories: nested.ExcludeDirectories).Types;
 
-        Assert.Single(parentTypes);
-        Assert.Equal("ParentType", parentTypes[0].Name);
-        Assert.Single(nestedTypes);
-        Assert.Equal("NestedType", nestedTypes[0].Name);
-        Assert.Equal(["NestedType", "ParentType"], parentTypes.Concat(nestedTypes).Select(t => t.Name).OrderBy(n => n));
+        Assert.Equal("ParentType", Assert.Single(parentTypes).Name);
+        Assert.Equal("NestedType", Assert.Single(nestedTypes).Name);
     }
 
     [Fact]
@@ -154,22 +136,7 @@ public sealed class CsprojAssemblyMappingTests : IDisposable
     [Fact]
     public void Build_MultiCsprojSolution_ReportsPerAssemblyMetricsAndCycles()
     {
-        WriteCsproj("AppC", "AppC");
-        WriteFile("AppC/CType.cs", "namespace AppC; public class CType { }");
-
-        WriteCsproj("AppB", "AppB", @"..\AppC\AppC.csproj");
-        WriteFile("AppB/BType.cs", """
-            namespace AppB;
-            using AppC;
-            public class BType { public CType Field = new(); }
-            """);
-
-        WriteCsproj("AppA", "AppA", @"..\AppB\AppB.csproj");
-        WriteFile("AppA/AType.cs", """
-            namespace AppA;
-            using AppB;
-            public class AType { public BType Field = new(); }
-            """);
+        WriteAppChain();
 
         WriteCsproj("MutualX", "MutualX", @"..\MutualY\MutualY.csproj");
         WriteFile("MutualX/XType.cs", """

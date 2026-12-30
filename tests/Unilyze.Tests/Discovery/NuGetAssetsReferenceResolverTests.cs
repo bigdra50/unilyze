@@ -1,21 +1,7 @@
 namespace Unilyze.Tests.Discovery;
 
-public sealed class NuGetAssetsReferenceResolverTests : IDisposable
+public sealed class NuGetAssetsReferenceResolverTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public NuGetAssetsReferenceResolverTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_NuGetAssets_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
     [Fact]
     public void Resolve_SelectsTfmAndResolvesCompileAssets()
     {

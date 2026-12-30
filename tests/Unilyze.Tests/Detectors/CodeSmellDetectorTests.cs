@@ -33,460 +33,77 @@ public class CodeSmellDetectorTests
         Assert.Empty(smells);
     }
 
-    [Fact]
-    public void DetectsGodClass_ByLineCount()
+    // Each pair sits on both sides of a threshold; a null severity means the kind is not reported.
+    [Theory]
+    [InlineData(nameof(CodeSmellKind.GodClass), 499, 19, null)]
+    [InlineData(nameof(CodeSmellKind.GodClass), 500, 5, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.GodClass), 100, 20, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.GodClass), 999, 20, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.GodClass), 1000, 20, nameof(SmellSeverity.Critical))]
+    public void TypeSize_Boundaries(string kind, int lineCount, int methodCount, string? severity)
     {
-        var metrics = MakeTypeMetrics(lineCount: 600);
-        var typeInfo = MakeTypeInfo(lineCount: 600);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.GodClass);
+        var smells = CodeSmellDetector.Detect(
+            MakeTypeMetrics(lineCount, methodCount), MakeTypeInfo(lineCount), lcom: null);
+        AssertSeverity(smells, kind, severity);
     }
 
-    [Fact]
-    public void DetectsGodClass_ByMethodCount()
+    [Theory]
+    [InlineData(nameof(CodeSmellKind.LowCohesion), 0.79, null, null, null)]
+    [InlineData(nameof(CodeSmellKind.LowCohesion), 0.80, null, null, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighCoupling), null, 14, null, null)]
+    [InlineData(nameof(CodeSmellKind.HighCoupling), null, 15, null, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighCoupling), null, 24, null, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighCoupling), null, 25, null, nameof(SmellSeverity.Critical))]
+    [InlineData(nameof(CodeSmellKind.DeepInheritance), null, null, 4, null)]
+    [InlineData(nameof(CodeSmellKind.DeepInheritance), null, null, 5, nameof(SmellSeverity.Warning))]
+    public void TypeMetric_Boundaries(string kind, double? lcom, int? cbo, int? dit, string? severity)
     {
-        var metrics = MakeTypeMetrics(methodCount: 25);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.GodClass);
+        var smells = CodeSmellDetector.Detect(MakeTypeMetrics(), MakeTypeInfo(), lcom, cbo, dit);
+        AssertSeverity(smells, kind, severity);
     }
 
-    [Fact]
-    public void DetectsLowCohesion_WhenLcomHigh()
+    [Theory]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 3, 2, 1, 2, 79, null)]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 3, 2, 1, 2, 80, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 24, 1, 1, 1, 149, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 1, 1, 1, 1, 150, nameof(SmellSeverity.Critical))]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 24, 1, 1, 1, 10, null)]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 25, 1, 1, 1, 10, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.LongMethod), 40, 1, 1, 1, 10, nameof(SmellSeverity.Critical))]
+    [InlineData(nameof(CodeSmellKind.DeepNesting), 1, 1, 3, 1, 10, null)]
+    [InlineData(nameof(CodeSmellKind.DeepNesting), 3, 2, 4, 2, 20, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.DeepNesting), 3, 2, 6, 2, 20, nameof(SmellSeverity.Critical))]
+    [InlineData(nameof(CodeSmellKind.ExcessiveParameters), 1, 1, 1, 5, 10, null)]
+    [InlineData(nameof(CodeSmellKind.ExcessiveParameters), 1, 1, 1, 6, 10, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighComplexity), 1, 14, 1, 1, 10, null)]
+    [InlineData(nameof(CodeSmellKind.HighComplexity), 1, 15, 1, 1, 10, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighComplexity), 14, 1, 1, 1, 10, null)]
+    [InlineData(nameof(CodeSmellKind.HighComplexity), 15, 1, 1, 1, 10, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighComplexity), 24, 1, 1, 1, 10, nameof(SmellSeverity.Warning))]
+    [InlineData(nameof(CodeSmellKind.HighComplexity), 25, 1, 1, 1, 10, null)] // LongMethod reports it instead
+    public void Method_Boundaries(
+        string kind, int cogCc, int cycCc, int nesting, int parameters, int lines, string? severity)
     {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: 0.9);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.LowCohesion);
+        var metrics = MakeTypeMetrics(methods: [new("M", cogCc, cycCc, nesting, parameters, lines)]);
+        AssertSeverity(CodeSmellDetector.Detect(metrics, MakeTypeInfo(), lcom: null), kind, severity);
     }
 
-    [Fact]
-    public void DetectsLongMethod()
+    // LowMaintainability has no Critical tier.
+    [Theory]
+    [InlineData(60.0, null)]
+    [InlineData(59.9, nameof(SmellSeverity.Warning))]
+    [InlineData(19.9, nameof(SmellSeverity.Warning))]
+    public void LowMaintainability_Boundaries(double maintainabilityIndex, string? severity)
     {
-        var methods = new List<MethodMetrics>
-        {
-            new("LongMethod", 30, 10, 2, 3, 100)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.LongMethod);
+        var metrics = MakeTypeMetrics(
+            methods: [new("M", 1, 1, 1, 1, 10, MaintainabilityIndex: maintainabilityIndex)]);
+        var smells = CodeSmellDetector.Detect(metrics, MakeTypeInfo(), lcom: null);
+        AssertSeverity(smells, nameof(CodeSmellKind.LowMaintainability), severity);
     }
 
-    [Fact]
-    public void DetectsDeepNesting()
+    static void AssertSeverity(IEnumerable<CodeSmell> smells, string kind, string? severity)
     {
-        var methods = new List<MethodMetrics>
-        {
-            new("DeepMethod", 5, 3, 5, 2, 20)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.DeepNesting);
-    }
-
-    [Fact]
-    public void DetectsExcessiveParameters()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("ManyParams", 3, 2, 1, 7, 10)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.ExcessiveParameters);
-    }
-
-    // --- Boundary value tests ---
-
-    [Fact]
-    public void GodClass_BelowBothThresholds_NoSmell()
-    {
-        var metrics = MakeTypeMetrics(lineCount: 499, methodCount: 19);
-        var typeInfo = MakeTypeInfo(lineCount: 499);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.GodClass);
-    }
-
-    [Fact]
-    public void GodClass_AtLineThreshold_Warning()
-    {
-        var metrics = MakeTypeMetrics(lineCount: 500, methodCount: 5);
-        var typeInfo = MakeTypeInfo(lineCount: 500);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var godClass = Assert.Single(smells, s => s.Kind == CodeSmellKind.GodClass);
-        Assert.Equal(SmellSeverity.Warning, godClass.Severity);
-    }
-
-    [Fact]
-    public void GodClass_AtMethodThreshold_Warning()
-    {
-        var metrics = MakeTypeMetrics(lineCount: 100, methodCount: 20);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var godClass = Assert.Single(smells, s => s.Kind == CodeSmellKind.GodClass);
-        Assert.Equal(SmellSeverity.Warning, godClass.Severity);
-    }
-
-    [Fact]
-    public void GodClass_BothThresholds_Critical()
-    {
-        var metrics = MakeTypeMetrics(lineCount: 1000, methodCount: 20);
-        var typeInfo = MakeTypeInfo(lineCount: 1000);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var godClass = Assert.Single(smells, s => s.Kind == CodeSmellKind.GodClass);
-        Assert.Equal(SmellSeverity.Critical, godClass.Severity);
-    }
-
-    [Fact]
-    public void LongMethod_AtLineThreshold_Detected()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("Method", 3, 2, 1, 2, 80)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.LongMethod);
-    }
-
-    [Fact]
-    public void LongMethod_BelowThreshold_NoSmell()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("Method", 3, 2, 1, 2, 79)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.LongMethod);
-    }
-
-    [Fact]
-    public void DeepNesting_AtThreshold_Warning()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("Method", 3, 2, 4, 2, 20)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var deep = Assert.Single(smells, s => s.Kind == CodeSmellKind.DeepNesting);
-        Assert.Equal(SmellSeverity.Warning, deep.Severity);
-    }
-
-    [Fact]
-    public void DeepNesting_AtCriticalThreshold_Critical()
-    {
-        var methods = new List<MethodMetrics>
-        {
-            new("Method", 3, 2, 6, 2, 20)
-        };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var deep = Assert.Single(smells, s => s.Kind == CodeSmellKind.DeepNesting);
-        Assert.Equal(SmellSeverity.Critical, deep.Severity);
-    }
-
-    [Fact]
-    public void LowCohesion_BelowThreshold_NoSmell()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: 0.79);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.LowCohesion);
-    }
-
-    [Fact]
-    public void LowCohesion_AtThreshold_Detected()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: 0.80);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.LowCohesion);
-    }
-
-    // --- Additional boundary value tests ---
-
-    // ExcessiveParameters boundary: <= 5 no smell, > 5 smell
-    [Fact]
-    public void ExcessiveParameters_AtThreshold5_NoSmell()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 5, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.ExcessiveParameters);
-    }
-
-    [Fact]
-    public void ExcessiveParameters_At6_Detected()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 6, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.ExcessiveParameters);
-    }
-
-    // HighComplexity CycCC boundary: < 15 no, >= 15 yes
-    [Fact]
-    public void HighComplexity_CycCC14_NoSmell()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 14, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.HighComplexity);
-    }
-
-    [Fact]
-    public void HighComplexity_CycCC15_Detected()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 15, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.HighComplexity);
-    }
-
-    // HighComplexity CogCC boundary: 14 no, 15 yes (HighComplexity), 24 yes (HighComplexity)
-    [Fact]
-    public void HighComplexity_CogCC14_NoSmell()
-    {
-        var methods = new List<MethodMetrics> { new("M", 14, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.HighComplexity);
-    }
-
-    [Fact]
-    public void HighComplexity_CogCC15_Detected()
-    {
-        var methods = new List<MethodMetrics> { new("M", 15, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.HighComplexity);
-    }
-
-    [Fact]
-    public void HighComplexity_CogCC24_StillHighComplexity()
-    {
-        var methods = new List<MethodMetrics> { new("M", 24, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.HighComplexity);
-    }
-
-    // HighComplexity vs LongMethod exclusivity: CogCC=25 triggers LongMethod, not HighComplexity CogCC
-    [Fact]
-    public void HighComplexity_CogCC25_ExcludedInFavorOfLongMethod()
-    {
-        var methods = new List<MethodMetrics> { new("M", 25, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.LongMethod);
-        // HighComplexity should not include CogCC part when CogCC >= 25
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.HighComplexity);
-    }
-
-    // LongMethod CogCC boundary: 24 no (lines=10), 25 yes
-    [Fact]
-    public void LongMethod_CogCC24_ShortLines_NoSmell()
-    {
-        var methods = new List<MethodMetrics> { new("M", 24, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.LongMethod);
-    }
-
-    [Fact]
-    public void LongMethod_CogCC25_ShortLines_Detected()
-    {
-        var methods = new List<MethodMetrics> { new("M", 25, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.LongMethod);
-    }
-
-    // LongMethod Critical: lines < 150 & cogCC < 40 → Warning; lines >= 150 → Critical; cogCC >= 40 → Critical
-    [Fact]
-    public void LongMethod_Lines149_CogCC24_Warning()
-    {
-        var methods = new List<MethodMetrics> { new("M", 24, 1, 1, 1, 149) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LongMethod);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void LongMethod_Lines150_Critical()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 150) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LongMethod);
-        Assert.Equal(SmellSeverity.Critical, smell.Severity);
-    }
-
-    [Fact]
-    public void LongMethod_CogCC40_Critical()
-    {
-        var methods = new List<MethodMetrics> { new("M", 40, 1, 1, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LongMethod);
-        Assert.Equal(SmellSeverity.Critical, smell.Severity);
-    }
-
-    // LowMaintainability: MI=60.0 no smell, MI=59.9 Warning, MI=20.0 Warning, MI=19.9 Warning (no Critical tier)
-    [Fact]
-    public void LowMaintainability_MI60_NoSmell()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 10, MaintainabilityIndex: 60.0) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.LowMaintainability);
-    }
-
-    [Fact]
-    public void LowMaintainability_MI59_9_Warning()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 10, MaintainabilityIndex: 59.9) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LowMaintainability);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void LowMaintainability_MI20_Warning()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 10, MaintainabilityIndex: 20.0) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LowMaintainability);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void LowMaintainability_MI19_9_Warning()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 10, MaintainabilityIndex: 19.9) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.LowMaintainability);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    // DeepInheritance: dit=4 no, dit=5 yes
-    [Fact]
-    public void DeepInheritance_Dit4_NoSmell()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null, dit: 4);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.DeepInheritance);
-    }
-
-    [Fact]
-    public void DeepInheritance_Dit5_Detected()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null, dit: 5);
-        Assert.Contains(smells, s => s.Kind == CodeSmellKind.DeepInheritance);
-    }
-
-    // HighCoupling: cbo=14 no, cbo=15 Warning, cbo=24 Warning, cbo=25 Critical
-    [Fact]
-    public void HighCoupling_Cbo14_NoSmell()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null, cbo: 14);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.HighCoupling);
-    }
-
-    [Fact]
-    public void HighCoupling_Cbo15_Warning()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null, cbo: 15);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.HighCoupling);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void HighCoupling_Cbo24_Warning()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null, cbo: 24);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.HighCoupling);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void HighCoupling_Cbo25_Critical()
-    {
-        var metrics = MakeTypeMetrics();
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null, cbo: 25);
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.HighCoupling);
-        Assert.Equal(SmellSeverity.Critical, smell.Severity);
-    }
-
-    // DeepNesting: depth=3 no smell
-    [Fact]
-    public void DeepNesting_Depth3_NoSmell()
-    {
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 3, 1, 10) };
-        var metrics = MakeTypeMetrics(methods: methods);
-        var typeInfo = MakeTypeInfo();
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.DeepNesting);
-    }
-
-    // GodClass Critical boundary: lines=999 + methods=20 → Warning, lines=1000 + methods=20 → Critical
-    [Fact]
-    public void GodClass_Lines999_Methods20_Warning()
-    {
-        var metrics = MakeTypeMetrics(lineCount: 999, methodCount: 20);
-        var typeInfo = MakeTypeInfo(lineCount: 999);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var godClass = Assert.Single(smells, s => s.Kind == CodeSmellKind.GodClass);
-        Assert.Equal(SmellSeverity.Warning, godClass.Severity);
-    }
-
-    [Fact]
-    public void GodClass_Lines1000_Methods20_Critical()
-    {
-        var metrics = MakeTypeMetrics(lineCount: 1000, methodCount: 20);
-        var typeInfo = MakeTypeInfo(lineCount: 1000);
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, lcom: null);
-        var godClass = Assert.Single(smells, s => s.Kind == CodeSmellKind.GodClass);
-        Assert.Equal(SmellSeverity.Critical, godClass.Severity);
+        var actual = smells.SingleOrDefault(s => s.Kind.ToString() == kind);
+        Assert.Equal(severity, actual?.Severity.ToString());
     }
 }

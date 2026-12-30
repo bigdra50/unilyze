@@ -14,22 +14,23 @@ public class ParamsArrayDetectorTests
         return ParamsArrayDetector.Detect(typeDecl, model);
     }
 
-    [Fact]
-    public void ParamsCallWithIndividualArgs_Detected()
+    [Theory]
+    [InlineData("params object[] args", "\"a\", \"b\", \"c\"", 3)]
+    [InlineData("params object[] args", "", 0)]
+    [InlineData("string fmt, params object[] args", "\"format\", 1, 2", 2)]
+    public void ParamsExpansion_Detected(string parameters, string arguments, int argCount)
     {
-        var code = """
+        var results = Detect($$"""
             class Helper {
-                public static void Log(params object[] args) { }
+                public static void Log({{parameters}}) { }
             }
             class C {
                 void Foo() {
-                    Helper.Log("a", "b", "c");
+                    Helper.Log({{arguments}});
                 }
             }
-            """;
-        var results = Detect(code);
-        Assert.Single(results);
-        Assert.Equal(3, results[0].ArgCount);
+            """);
+        Assert.Equal(argCount, Assert.Single(results).ArgCount);
     }
 
     [Fact]
@@ -48,24 +49,6 @@ public class ParamsArrayDetectorTests
             """;
         var results = Detect(code);
         Assert.Empty(results);
-    }
-
-    [Fact]
-    public void ParamsCallWithZeroArgs_Detected()
-    {
-        var code = """
-            class Helper {
-                public static void Log(params object[] args) { }
-            }
-            class C {
-                void Foo() {
-                    Helper.Log();
-                }
-            }
-            """;
-        var results = Detect(code);
-        Assert.Single(results);
-        Assert.Equal(0, results[0].ArgCount);
     }
 
     [Fact]
@@ -92,24 +75,6 @@ public class ParamsArrayDetectorTests
             "class C { void Foo() { } }", "C");
         var results = ParamsArrayDetector.Detect(typeDecl, model: null);
         Assert.Empty(results);
-    }
-
-    [Fact]
-    public void ParamsWithFixedArgs_DetectsOnlyParamsExpansion()
-    {
-        var code = """
-            class Helper {
-                public static void Log(string fmt, params object[] args) { }
-            }
-            class C {
-                void Foo() {
-                    Helper.Log("format", 1, 2);
-                }
-            }
-            """;
-        var results = Detect(code);
-        Assert.Single(results);
-        Assert.Equal(2, results[0].ArgCount);
     }
 
     [Fact]

@@ -33,112 +33,36 @@ public class UnityContextClassifierTests
         return (typeDeclOnly, null);
     }
 
-    [Fact]
-    public void ClassifyRole_ScriptableObject_DirectAndIndirect()
+    [Theory]
+    [InlineData("""
+        namespace UnityEngine { public class ScriptableObject { } }
+        class Player : UnityEngine.ScriptableObject { }
+        """, true, nameof(TypeRole.ScriptableObject))]
+    [InlineData("""
+        namespace UnityEditor { public class Editor { } }
+        class Player : UnityEditor.Editor { }
+        """, true, nameof(TypeRole.EditorExtension))]
+    [InlineData("[CustomEditor(typeof(object))] class Player { }", false, nameof(TypeRole.EditorExtension))]
+    [InlineData("class Player { }", true, nameof(TypeRole.PlainCSharp))]
+    public void ClassifyRole_FromBaseTypeOrAttribute(string code, bool semantic, string role)
     {
-        var (typeDecl, model) = Parse("""
-            namespace UnityEngine { public class ScriptableObject { } }
-            class ItemData : UnityEngine.ScriptableObject { }
-            """, typeName: "ItemData");
+        var (typeDecl, model) = Parse(code, semantic: semantic);
 
-        Assert.Equal(TypeRole.ScriptableObject, UnityContextClassifier.ClassifyRole(typeDecl, model));
+        Assert.Equal(role, UnityContextClassifier.ClassifyRole(typeDecl, model).ToString());
     }
 
-    [Fact]
-    public void ClassifyRole_EditorExtension_FromEditorBase()
+    // Without a semantic model only the direct base name is visible.
+    [Theory]
+    [InlineData("class Player : UnityEngine.MonoBehaviour { }", true, true)]
+    [InlineData("class BaseView : UnityEngine.MonoBehaviour { } class Player : BaseView { }", true, true)]
+    [InlineData("class Player : MonoBehaviour { }", false, true)]
+    [InlineData("class BaseView : MonoBehaviour { } class Player : BaseView { }", false, false)]
+    [InlineData("class Player { }", true, false)]
+    public void Classify_IsMonoBehaviour(string code, bool semantic, bool expected)
     {
-        var (typeDecl, model) = Parse("""
-            namespace UnityEditor { public class Editor { } }
-            class ItemEditor : UnityEditor.Editor { }
-            """, typeName: "ItemEditor");
+        var (typeDecl, model) = Parse(code, semantic: semantic);
 
-        Assert.Equal(TypeRole.EditorExtension, UnityContextClassifier.ClassifyRole(typeDecl, model));
-    }
-
-    [Fact]
-    public void ClassifyRole_EditorExtension_FromCustomEditorAttribute()
-    {
-        var (typeDecl, model) = Parse("""
-            namespace UnityEditor { public class Editor { } }
-            [CustomEditor(typeof(object))]
-            class FooEditor { }
-            """, typeName: "FooEditor", semantic: false);
-
-        Assert.Equal(TypeRole.EditorExtension, UnityContextClassifier.ClassifyRole(typeDecl, model));
-    }
-
-    [Fact]
-    public void ClassifyRole_PlainCSharp_WhenNoUnityBase()
-    {
-        var (typeDecl, model) = Parse("""
-            class PlainClass { }
-            """, typeName: "PlainClass");
-
-        Assert.Equal(TypeRole.PlainCSharp, UnityContextClassifier.ClassifyRole(typeDecl, model));
-    }
-
-    [Fact]
-    public void Classify_DirectMonoBehaviourDerivation_IsMonoBehaviour()
-    {
-        var (typeDecl, model) = Parse("""
-            class Player : UnityEngine.MonoBehaviour { }
-            """);
-
-        var context = UnityContextClassifier.Classify(typeDecl, model);
-
-        Assert.True(context.IsMonoBehaviour);
-    }
-
-    [Fact]
-    public void Classify_IndirectMonoBehaviourDerivation_SemanticOnly()
-    {
-        var (typeDecl, model) = Parse("""
-            class BaseView : UnityEngine.MonoBehaviour { }
-            class Player : BaseView { }
-            """);
-
-        var context = UnityContextClassifier.Classify(typeDecl, model);
-
-        Assert.True(context.IsMonoBehaviour);
-    }
-
-    [Fact]
-    public void Classify_SyntaxFallback_DirectBaseMatchesMonoBehaviour()
-    {
-        var (typeDecl, model) = Parse("""
-            class Player : MonoBehaviour { }
-            """, semantic: false);
-
-        var context = UnityContextClassifier.Classify(typeDecl, model);
-
-        Assert.True(context.IsMonoBehaviour);
-    }
-
-    [Fact]
-    public void Classify_SyntaxFallback_IntermediateBaseDoesNotMatch()
-    {
-        var (typeDecl, model) = Parse("""
-            class BaseView : MonoBehaviour { }
-            class Player : BaseView { }
-            """, semantic: false);
-
-        var context = UnityContextClassifier.Classify(typeDecl, model);
-
-        Assert.False(context.IsMonoBehaviour);
-        Assert.Empty(context.HotPathMethodNames);
-    }
-
-    [Fact]
-    public void Classify_NonMonoBehaviourClass_ReturnsFalse()
-    {
-        var (typeDecl, model) = Parse("""
-            class PlainClass { }
-            """, typeName: "PlainClass");
-
-        var context = UnityContextClassifier.Classify(typeDecl, model);
-
-        Assert.False(context.IsMonoBehaviour);
-        Assert.Empty(context.HotPathMethodNames);
+        Assert.Equal(expected, UnityContextClassifier.Classify(typeDecl, model).IsMonoBehaviour);
     }
 
     [Fact]

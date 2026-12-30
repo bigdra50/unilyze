@@ -23,32 +23,6 @@ internal static class SonarCogCCHelper
     }
 
     /// <summary>
-    /// Run SonarAnalyzer S3776 on multiple source files.
-    /// Returns fileName -> (methodName -> CogCC score).
-    /// </summary>
-    public static async Task<Dictionary<string, Dictionary<string, int>>> GetCognitiveComplexitiesMultiFile(
-        Dictionary<string, string> sourceFiles)
-    {
-        return await RunSonarBuild(sourceFiles);
-    }
-
-    /// <summary>
-    /// Run SonarAnalyzer S3776 on source file paths.
-    /// Returns fileName -> (methodName -> CogCC score).
-    /// </summary>
-    public static async Task<Dictionary<string, Dictionary<string, int>>> GetCognitiveComplexitiesFromPaths(
-        IEnumerable<string> filePaths, IEnumerable<string>? packageReferences = null)
-    {
-        var sourceFiles = new Dictionary<string, string>();
-        foreach (var path in filePaths)
-        {
-            var fileName = Path.GetFileName(path);
-            sourceFiles[fileName] = await File.ReadAllTextAsync(path);
-        }
-        return await RunSonarBuild(sourceFiles, packageReferences);
-    }
-
-    /// <summary>
     /// Run SonarAnalyzer S3776 on source file paths.
     /// Returns fileName -> (declaration start line (1-based) -> CogCC score).
     /// </summary>
@@ -65,7 +39,7 @@ internal static class SonarCogCCHelper
     }
 
     private static async Task<Dictionary<string, Dictionary<string, int>>> RunSonarBuild(
-        Dictionary<string, string> sourceFiles, IEnumerable<string>? packageReferences = null)
+        Dictionary<string, string> sourceFiles)
     {
         if (!File.Exists(SonarAnalyzerDllPath))
             throw new FileNotFoundException($"SonarAnalyzer.CSharp.dll not found at {SonarAnalyzerDllPath}");
@@ -103,15 +77,6 @@ internal static class SonarCogCCHelper
             await File.WriteAllTextAsync(Path.Combine(tempDir, ".globalconfig"),
                 "is_global = true\ndotnet_diagnostic.S3776.severity = warning\n");
 
-            // Build package references XML
-            var pkgRefsXml = "";
-            if (packageReferences != null)
-            {
-                var lines = packageReferences
-                    .Select(pr => $"    <PackageReference Include=\"{pr.Split('/')[0]}\" Version=\"{pr.Split('/')[1]}\" />");
-                pkgRefsXml = $"\n  <ItemGroup>\n{string.Join("\n", lines)}\n  </ItemGroup>";
-            }
-
             // Create a minimal csproj
             await File.WriteAllTextAsync(Path.Combine(tempDir, "SonarTest.csproj"), $"""
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -127,7 +92,7 @@ internal static class SonarCogCCHelper
                   <ItemGroup>
                     <Analyzer Include="{SonarAnalyzerDllPath}" />
                     <AdditionalFiles Include="SonarLint.xml" />
-                  </ItemGroup>{pkgRefsXml}
+                  </ItemGroup>
                 </Project>
                 """);
 

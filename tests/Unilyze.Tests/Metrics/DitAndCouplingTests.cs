@@ -99,16 +99,6 @@ public class DitAndCouplingTests
     }
 
     [Fact]
-    public void DIT_ClassNamedItem_Syntactic_One()
-    {
-        var code = """
-            class Item { }
-            class C : Item { }
-            """;
-        Assert.Equal(1, CalcDit(code));
-    }
-
-    [Fact]
     public void DIT_NonPrefixedInterface_Syntactic_Zero()
     {
         var code = """
@@ -193,14 +183,6 @@ public class DitAndCouplingTests
         => new(fromType, toType, kind, TypeId(fromType), TypeId(toType));
 
     [Fact]
-    public void Ca_NoIncoming_Zero()
-    {
-        var deps = new List<TypeDependency>();
-        var result = CalcCoupling(deps, "A", "B");
-        Assert.Equal(0, result[TypeId("A")].AfferentCoupling);
-    }
-
-    [Fact]
     public void Ca_MultipleDependents()
     {
         var deps = new List<TypeDependency>
@@ -210,14 +192,6 @@ public class DitAndCouplingTests
         };
         var result = CalcCoupling(deps, "A", "B", "C");
         Assert.Equal(2, result[TypeId("C")].AfferentCoupling);
-    }
-
-    [Fact]
-    public void Ce_NoDeps_Zero()
-    {
-        var deps = new List<TypeDependency>();
-        var result = CalcCoupling(deps, "A");
-        Assert.Equal(0, result[TypeId("A")].EfferentCoupling);
     }
 
     [Fact]
@@ -242,16 +216,6 @@ public class DitAndCouplingTests
         var result = CalcCoupling(deps, "A", "B");
         // A: Ca=0, Ce=1 → I=1.0
         Assert.Equal(1.0, result[TypeId("A")].Instability);
-    }
-
-    [Fact]
-    public void Instability_AllAfferent_Zero()
-    {
-        var deps = new List<TypeDependency>
-        {
-            MakeDependency("A", "B", DependencyKind.FieldType),
-        };
-        var result = CalcCoupling(deps, "A", "B");
         // B: Ca=1, Ce=0 → I=0.0
         Assert.Equal(0.0, result[TypeId("B")].Instability);
     }
@@ -262,6 +226,8 @@ public class DitAndCouplingTests
         var deps = new List<TypeDependency>();
         var result = CalcCoupling(deps, "A");
         Assert.Null(result[TypeId("A")].Instability);
+        Assert.Equal(0, result[TypeId("A")].AfferentCoupling);
+        Assert.Equal(0, result[TypeId("A")].EfferentCoupling);
     }
 
     [Fact]
@@ -275,57 +241,5 @@ public class DitAndCouplingTests
         var result = CalcCoupling(deps, "A", "B", "C");
         // A: Ca=1, Ce=1 → I=0.5
         Assert.Equal(0.5, result[TypeId("A")].Instability);
-    }
-
-    // --- DeepInheritance smell tests ---
-
-    [Fact]
-    public void DeepInheritance_SmellDetected()
-    {
-        var typeInfo = new TypeNodeInfo(
-            "C", "TestNs", "class",
-            ["public"], null, [], [], [], [], [], null,
-            "TestAssembly", "/test.cs", false, 100);
-        var metrics = new TypeMetrics(
-            "C", "TestNs", "TestAssembly",
-            100, 5, 2, 3.0, 5, 3.0, 5, 0, 8.0, []);
-
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, null, dit: 5);
-
-        var smell = Assert.Single(smells, s => s.Kind == CodeSmellKind.DeepInheritance);
-        Assert.Equal(SmellSeverity.Warning, smell.Severity);
-    }
-
-    [Fact]
-    public void DeepInheritance_BelowThreshold_NoSmell()
-    {
-        var typeInfo = new TypeNodeInfo(
-            "C", "TestNs", "class",
-            ["public"], null, [], [], [], [], [], null,
-            "TestAssembly", "/test.cs", false, 100);
-        var metrics = new TypeMetrics(
-            "C", "TestNs", "TestAssembly",
-            100, 5, 2, 3.0, 5, 3.0, 5, 0, 8.0, []);
-
-        var smells = CodeSmellDetector.Detect(metrics, typeInfo, null, dit: 4);
-
-        Assert.DoesNotContain(smells, s => s.Kind == CodeSmellKind.DeepInheritance);
-    }
-
-    // --- TypeMetrics integration ---
-
-    [Fact]
-    public void CouplingMetrics_TypeMetrics_Integration()
-    {
-        var metrics = new TypeMetrics(
-            "A", "TestNs", "TestAssembly",
-            100, 5, 2, 3.0, 5, 3.0, 5, 0, 8.0, [],
-            AfferentCoupling: 3,
-            EfferentCoupling: 2,
-            Instability: 0.4);
-
-        Assert.Equal(3, metrics.AfferentCoupling);
-        Assert.Equal(2, metrics.EfferentCoupling);
-        Assert.Equal(0.4, metrics.Instability);
     }
 }

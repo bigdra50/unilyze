@@ -2,26 +2,8 @@ using System.Text.Json;
 
 namespace Unilyze.Tests.Detectors;
 
-public sealed class InlineSuppressionE2eTests : IDisposable
+public sealed class InlineSuppressionE2eTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public InlineSuppressionE2eTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-inline-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
-    }
-
     [Fact]
     public void E2e_DisableNextLine_SuppressesTargetSmellAndPassesBadgeGate()
     {
@@ -94,5 +76,5 @@ public sealed class InlineSuppressionE2eTests : IDisposable
     }
 
     static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-        => CliE2eTestsHelper.Run(args);
+        => IncrementalCliHelper.Run(args);
 }

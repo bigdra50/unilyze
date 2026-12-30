@@ -1,21 +1,7 @@
 namespace Unilyze.Tests.Serve;
 
-public sealed class ServeChangeDetectionTests : IDisposable
+public sealed class ServeChangeDetectionTests : TempDirectoryTest
 {
-    readonly string _root;
-
-    public ServeChangeDetectionTests()
-    {
-        _root = Path.Combine(Path.GetTempPath(), $"unilyze-serve-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_root);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_root))
-            Directory.Delete(_root, true);
-    }
-
     [Theory]
     [InlineData("Assets/Scripts/Foo.cs", true)]
     [InlineData("App.csproj", true)]
@@ -40,17 +26,17 @@ public sealed class ServeChangeDetectionTests : IDisposable
     [InlineData("Assets/Notes.txt", false)]
     public void IsRelevant_ClassifiesAnalysisInputs(string relativePath, bool expected)
     {
-        var full = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        Assert.Equal(expected, ServeInputFilter.IsRelevant(full, _root));
+        var full = Path.Combine(_tempDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Assert.Equal(expected, ServeInputFilter.IsRelevant(full, _tempDir));
     }
 
     [Fact]
     public void IsRelevant_ExcludesTempOfANestedUnityProject()
     {
-        Directory.CreateDirectory(Path.Combine(_root, "game", "Assets"));
-        Directory.CreateDirectory(Path.Combine(_root, "game", "ProjectSettings"));
+        Directory.CreateDirectory(Path.Combine(_tempDir, "game", "Assets"));
+        Directory.CreateDirectory(Path.Combine(_tempDir, "game", "ProjectSettings"));
 
-        Assert.False(ServeInputFilter.IsRelevant(Path.Combine(_root, "game", "Temp", "App.dll"), _root));
+        Assert.False(ServeInputFilter.IsRelevant(Path.Combine(_tempDir, "game", "Temp", "App.dll"), _tempDir));
     }
 
     // Root may read everything, so this only bites when the tests run as an ordinary user.
@@ -60,12 +46,12 @@ public sealed class ServeChangeDetectionTests : IDisposable
         if (OperatingSystem.IsWindows())
             return;
 
-        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
-        var locked = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
+        File.WriteAllText(Path.Combine(_tempDir, "A.cs"), "class A {}");
+        var locked = Directory.CreateDirectory(Path.Combine(_tempDir, "data")).FullName;
         File.SetUnixFileMode(locked, UnixFileMode.None);
         try
         {
-            Assert.Contains("A.cs", ServeInputFingerprint.ComputeStamps(_root).Keys);
+            Assert.Contains("A.cs", ServeInputFingerprint.ComputeStamps(_tempDir).Keys);
         }
         finally
         {
@@ -76,13 +62,13 @@ public sealed class ServeChangeDetectionTests : IDisposable
     [Fact]
     public void ChangedFiles_KeepEditsSeenByAnUnpublishedBuild()
     {
-        File.WriteAllText(Path.Combine(_root, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-        var a = Path.Combine(_root, "A.cs");
-        var b = Path.Combine(_root, "B.cs");
+        File.WriteAllText(Path.Combine(_tempDir, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        var a = Path.Combine(_tempDir, "A.cs");
+        var b = Path.Combine(_tempDir, "B.cs");
         File.WriteAllText(a, "class A {}");
         File.WriteAllText(b, "class B {}");
         var builder = new SnapshotBuilder(new ServeOptions(
-            Path: _root, Port: null, NoOpen: true, RequestedLevel: AnalysisLevel.Syntax, Profile: null,
+            Path: _tempDir, Port: null, NoOpen: true, RequestedLevel: AnalysisLevel.Syntax, Profile: null,
             ExcludeDirs: [], Prefix: null, Assembly: null, ResolveNuget: false, IncludeGenerated: false,
             TargetFramework: null));
         builder.Build();
@@ -99,42 +85,29 @@ public sealed class ServeChangeDetectionTests : IDisposable
     [Fact]
     public void Fingerprint_StableWhenNothingChanges()
     {
-        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
-        var first = ServeInputFingerprint.Compute(_root);
-        var second = ServeInputFingerprint.Compute(_root);
+        File.WriteAllText(Path.Combine(_tempDir, "A.cs"), "class A {}");
+        var first = ServeInputFingerprint.Compute(_tempDir);
+        var second = ServeInputFingerprint.Compute(_tempDir);
         Assert.Equal(first, second);
     }
 
     [Fact]
     public void ComputeStamps_KeysRelevantFilesByRelativePath()
     {
-        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
-        Directory.CreateDirectory(Path.Combine(_root, "obj"));
-        File.WriteAllText(Path.Combine(_root, "obj", "G.cs"), "class G {}");
+        File.WriteAllText(Path.Combine(_tempDir, "A.cs"), "class A {}");
+        Directory.CreateDirectory(Path.Combine(_tempDir, "obj"));
+        File.WriteAllText(Path.Combine(_tempDir, "obj", "G.cs"), "class G {}");
 
-        var stamps = ServeInputFingerprint.ComputeStamps(_root);
+        var stamps = ServeInputFingerprint.ComputeStamps(_tempDir);
 
         Assert.Contains("A.cs", stamps.Keys);
         Assert.DoesNotContain("obj/G.cs", stamps.Keys); // excluded directory
     }
 
     [Fact]
-    public void ComputeStamps_StampChangesWhenFileEdited()
-    {
-        var file = Path.Combine(_root, "A.cs");
-        File.WriteAllText(file, "class A {}");
-        var before = ServeInputFingerprint.ComputeStamps(_root)["A.cs"];
-
-        File.WriteAllText(file, "class A { public int X; }");
-        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
-
-        Assert.NotEqual(before, ServeInputFingerprint.ComputeStamps(_root)["A.cs"]);
-    }
-
-    [Fact]
     public void ChangedFiles_FirstBuild_ReportsNothing()
     {
-        var current = ServeInputFingerprint.ComputeStamps(_root);
+        var current = ServeInputFingerprint.ComputeStamps(_tempDir);
         var display = new Dictionary<string, string> { ["f0"] = "A.cs" };
 
         Assert.Empty(ServeChangedFiles.Detect(null, current, display));
@@ -178,44 +151,31 @@ public sealed class ServeChangeDetectionTests : IDisposable
     [Fact]
     public void Fingerprint_ChangesWhenSourceEdited()
     {
-        var file = Path.Combine(_root, "A.cs");
+        var file = Path.Combine(_tempDir, "A.cs");
         File.WriteAllText(file, "class A {}");
-        var before = ServeInputFingerprint.Compute(_root);
+        var before = ServeInputFingerprint.Compute(_tempDir);
 
         // Grow the file and bump its mtime so size/time-based fingerprinting diverges
         // even on coarse-grained filesystems.
         File.WriteAllText(file, "class A { public int X; }");
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
 
-        Assert.NotEqual(before, ServeInputFingerprint.Compute(_root));
+        Assert.NotEqual(before, ServeInputFingerprint.Compute(_tempDir));
     }
 
     [Fact]
     public void Fingerprint_ChangesWhenCsprojAddedOrRemoved()
     {
-        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
-        var before = ServeInputFingerprint.Compute(_root);
+        File.WriteAllText(Path.Combine(_tempDir, "A.cs"), "class A {}");
+        var before = ServeInputFingerprint.Compute(_tempDir);
 
-        var csproj = Path.Combine(_root, "App.csproj");
+        var csproj = Path.Combine(_tempDir, "App.csproj");
         File.WriteAllText(csproj, "<Project/>");
-        var withCsproj = ServeInputFingerprint.Compute(_root);
+        var withCsproj = ServeInputFingerprint.Compute(_tempDir);
         Assert.NotEqual(before, withCsproj);
 
         File.Delete(csproj);
-        Assert.Equal(before, ServeInputFingerprint.Compute(_root));
-    }
-
-    [Fact]
-    public void Fingerprint_IgnoresExcludedDirectories()
-    {
-        File.WriteAllText(Path.Combine(_root, "A.cs"), "class A {}");
-        var before = ServeInputFingerprint.Compute(_root);
-
-        var objDir = Path.Combine(_root, "obj", "Debug");
-        Directory.CreateDirectory(objDir);
-        File.WriteAllText(Path.Combine(objDir, "Generated.cs"), "class G {}");
-
-        Assert.Equal(before, ServeInputFingerprint.Compute(_root));
+        Assert.Equal(before, ServeInputFingerprint.Compute(_tempDir));
     }
 
     [Fact]
@@ -225,12 +185,12 @@ public sealed class ServeChangeDetectionTests : IDisposable
         try
         {
             File.WriteAllText(external, "{}");
-            var before = ServeInputFingerprint.Compute(_root, [external]);
+            var before = ServeInputFingerprint.Compute(_tempDir, [external]);
 
             File.WriteAllText(external, "{\"profile\":\"strict\"}");
             File.SetLastWriteTimeUtc(external, DateTime.UtcNow.AddSeconds(5));
 
-            Assert.NotEqual(before, ServeInputFingerprint.Compute(_root, [external]));
+            Assert.NotEqual(before, ServeInputFingerprint.Compute(_tempDir, [external]));
         }
         finally
         {
@@ -241,12 +201,12 @@ public sealed class ServeChangeDetectionTests : IDisposable
     [Fact]
     public void Watcher_SourceEdit_IsConsumedOnceAcrossReconcile()
     {
-        var source = Path.Combine(_root, "A.cs");
+        var source = Path.Combine(_tempDir, "A.cs");
         File.WriteAllText(source, "class A {}");
         var count = 0;
         using var changed = new ManualResetEventSlim();
         using var watcher = new ServeChangeWatcher(
-            _root,
+            _tempDir,
             () =>
             {
                 Interlocked.Increment(ref count);

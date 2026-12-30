@@ -2,7 +2,7 @@ namespace Unilyze.Tests.Findings;
 
 public sealed class BaselineMatcherTests
 {
-    static AnalysisResult CreateResult(params (string TypeId, CodeSmell[] Smells)[] types)
+    internal static AnalysisResult CreateResult(params (string TypeId, CodeSmell[] Smells)[] types)
     {
         var metrics = types.Select(type => new TypeMetrics(
             TypeName: type.TypeId.Split("::").Last().Split('.').Last(),

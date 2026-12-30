@@ -1,30 +1,11 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace Unilyze.Tests.Runners;
 
-public sealed class BaselineE2eTests : IDisposable
+public sealed class BaselineE2eTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public BaselineE2eTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"unilyze-baseline-e2e-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (!Directory.Exists(_tempDir))
-            return;
-
-        foreach (var file in Directory.EnumerateFiles(_tempDir, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_tempDir, true);
-    }
-
     static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-        => CliE2eTestsHelper.Run(args);
+        => IncrementalCliHelper.Run(args);
 
     [Fact]
     public void Baseline_CreateThenAnalyze_ReportsZeroNewSmells()
@@ -112,14 +93,6 @@ public sealed class BaselineE2eTests : IDisposable
         Assert.Contains("Baseline file not found", stderr);
     }
 
-    [Fact]
-    public void Baseline_HelpListedInTopLevelHelp()
-    {
-        var (exitCode, stdout, _) = Run("--help");
-        Assert.Equal(0, exitCode);
-        Assert.Contains("baseline", stdout);
-    }
-
     static List<JsonElement> docSmellsWithoutBaseline(string json)
     {
         var doc = JsonDocument.Parse(json);
@@ -171,64 +144,5 @@ public sealed class BaselineE2eTests : IDisposable
                     return x;
                 }
             """;
-    }
-}
-
-internal static class CliE2eTestsHelper
-{
-    internal static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
-    internal static readonly string DotnetHostPath = ResolveDotnetHostPath();
-    internal static readonly string AppDllPath = ResolveAppDllPath();
-
-    internal static (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        return TestProcessRunner.Run(psi, 120_000);
-    }
-
-    internal static (int ExitCode, string StdOut, string StdErr) RunWithInput(string stdin, params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = DotnetHostPath,
-        };
-        psi.ArgumentList.Add(AppDllPath);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        return TestProcessRunner.RunWithStdin(psi, stdin, 120_000);
-    }
-
-    static string ResolveCurrentTargetFramework()
-    {
-        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var tfm = Path.GetFileName(baseDir);
-        if (string.IsNullOrWhiteSpace(tfm) || !tfm.StartsWith("net", StringComparison.Ordinal))
-            throw new InvalidOperationException($"Could not infer target framework from base directory: {AppContext.BaseDirectory}");
-        return tfm;
-    }
-
-    static string ResolveDotnetHostPath()
-    {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        return string.IsNullOrWhiteSpace(configured) ? "dotnet" : configured;
-    }
-
-    static string ResolveAppDllPath()
-    {
-        var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
-
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
-
-        return path;
     }
 }

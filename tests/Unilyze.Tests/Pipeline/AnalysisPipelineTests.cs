@@ -3,29 +3,8 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Unilyze.Tests.Pipeline;
 
-public sealed class AnalysisPipelineTests : IDisposable
+public sealed class AnalysisPipelineTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public AnalysisPipelineTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_AnalysisPipelineTests_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
-    void WriteFile(string relativePath, string content)
-    {
-        var fullPath = Path.Combine(_tempDir, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, content);
-    }
-
     [Fact]
     public void ResolveTypeRelationships_UsesSemanticModelToKeepClassLikeIBuilderAsBaseType()
     {
@@ -70,8 +49,6 @@ public sealed class AnalysisPipelineTests : IDisposable
         }
         """;
 
-    // Mirrors AnalysisPipeline.Build: analyze types + DI registrations (semantic),
-    // then resolve registration endpoints to TypeIds via DITypeIdIndex.
     // extraReferences lets a test add a type that is resolvable by the compiler but
     // absent from the analyzed source set (an "external" type).
     (IReadOnlyList<TypeNodeInfo> Types, List<TypeDependency> Deps) AnalyzeWithDiEdges(
@@ -84,17 +61,9 @@ public sealed class AnalysisPipelineTests : IDisposable
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), .. extraReferences],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var diRegistrations = DIContainerAnalyzer.Analyze(analyzed.SyntaxTrees, compilation);
-        var index = DITypeIdIndex.Build(analyzed.Types);
-
         var deps = new List<TypeDependency>();
-        foreach (var reg in diRegistrations)
-        {
-            var fromTypeId = index.Resolve(reg.ServiceType, reg.ServiceTypeQualified);
-            var toTypeId = index.Resolve(reg.ImplementationType, reg.ImplementationTypeQualified);
-            deps.Add(new TypeDependency(
-                reg.ServiceType, reg.ImplementationType, DependencyKind.DIRegistration, fromTypeId, toTypeId));
-        }
+        AnalysisPipelineSemanticPhase.AppendDiRegistrationDependencies(
+            deps, analyzed.SyntaxTrees, new CompilationResult(compilation, AnalysisLevel.Syntax), analyzed.Types);
 
         return (analyzed.Types, deps);
     }
@@ -145,39 +114,10 @@ public sealed class AnalysisPipelineTests : IDisposable
         var foo = types.Single(t => t.Name == "Foo");
         Assert.Equal(TypeIdentity.GetTypeId(ifoo), diEdge.FromTypeId);
         Assert.Equal(TypeIdentity.GetTypeId(foo), diEdge.ToTypeId);
-    }
 
-    [Fact]
-    public void DiRegistration_ResolvedEdge_ReflectsInCouplingMetrics()
-    {
-        WriteFile("VContainer.cs", VContainerStub);
-        WriteFile("Types.cs", """
-            namespace Game.Services;
-
-            public interface IFoo { }
-            public class Foo : IFoo { }
-            """);
-        WriteFile("Installer.cs", """
-            namespace Game;
-            using Game.Services;
-            using VContainer;
-
-            public class Installer {
-                public void Configure(IContainerBuilder builder) {
-                    builder.Register<IFoo, Foo>();
-                }
-            }
-            """);
-
-        var (types, deps) = AnalyzeWithDiEdges();
         var coupling = CouplingMetricsCalculator.Calculate(deps, types);
-
-        var fooId = TypeIdentity.GetTypeId(types.Single(t => t.Name == "Foo"));
-        var ifooId = TypeIdentity.GetTypeId(types.Single(t => t.Name == "IFoo"));
-
-        // The DI edge IFoo -> Foo contributes Ce to IFoo and Ca to Foo.
-        Assert.Equal(1, coupling[ifooId].EfferentCoupling);
-        Assert.Equal(1, coupling[fooId].AfferentCoupling);
+        Assert.Equal(1, coupling[diEdge.FromTypeId!].EfferentCoupling);
+        Assert.Equal(1, coupling[diEdge.ToTypeId!].AfferentCoupling);
     }
 
     [Fact]

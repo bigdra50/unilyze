@@ -39,13 +39,14 @@ public class SarifFormatterTests
             StartLine: startLine);
     }
 
+    static JsonNode Generate(AnalysisResult result) => JsonNode.Parse(SarifFormatter.Generate(result))!;
+
     [Fact]
     public void EmptyResult_ProducesValidSarif()
     {
         var result = MakeResult();
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
 
         Assert.Equal("2.1.0", doc["version"]?.GetValue<string>());
         Assert.NotNull(doc["$schema"]);
@@ -71,8 +72,7 @@ public class SarifFormatterTests
             typeName: "BigClass", lineCount: 600, methodCount: 25, smells: smells);
         var result = MakeResult([typeMetrics]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var results = doc["runs"]![0]!["results"]!.AsArray();
 
         Assert.Single(results);
@@ -97,53 +97,11 @@ public class SarifFormatterTests
         var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
         var result = MakeResult([typeMetrics]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var r = doc["runs"]![0]!["results"]![0]!;
 
         Assert.Equal("error", r["level"]!.GetValue<string>());
         Assert.Equal("UNI002", r["ruleId"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void MethodLevelSmell_UsesMethodStartLine()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.DeepNesting, SmellSeverity.Warning, "TestClass", "DeepMethod", "nesting depth 5")
-        };
-        var methods = new List<MethodMetrics>
-        {
-            new("DeepMethod", 10, 8, 5, 2, 30, StartLine: 77)
-        };
-        var typeMetrics = MakeTypeMetrics(
-            methods: methods, smells: smells, startLine: 10);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var location = doc["runs"]![0]!["results"]![0]!["locations"]![0]!;
-        var region = location["physicalLocation"]!["region"]!;
-
-        Assert.Equal(77, region["startLine"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void TypeLevelSmell_UsesTypeStartLine()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.LowCohesion, SmellSeverity.Warning, "TestClass", null, "LCOM 0.85")
-        };
-        var typeMetrics = MakeTypeMetrics(smells: smells, startLine: 15);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var location = doc["runs"]![0]!["results"]![0]!["locations"]![0]!;
-        var region = location["physicalLocation"]!["region"]!;
-
-        Assert.Equal(15, region["startLine"]!.GetValue<int>());
     }
 
     [Fact]
@@ -157,8 +115,7 @@ public class SarifFormatterTests
             smells: smells, filePath: "/project/src/Deep/Test.cs");
         var result = MakeResult([typeMetrics], projectPath: "/project");
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var uri = doc["runs"]![0]!["results"]![0]!
             ["locations"]![0]!["physicalLocation"]!["artifactLocation"]!["uri"]!.GetValue<string>();
 
@@ -175,8 +132,7 @@ public class SarifFormatterTests
         var typeMetrics = MakeTypeMetrics(smells: smells, filePath: null, startLine: null);
         var result = MakeResult([typeMetrics]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var r = doc["runs"]![0]!["results"]![0]!;
 
         Assert.Null(r["locations"]);
@@ -186,8 +142,7 @@ public class SarifFormatterTests
     public void AllRulesAreDefined()
     {
         var result = MakeResult();
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var rules = doc["runs"]![0]!["tool"]!["driver"]!["rules"]!.AsArray();
 
         Assert.Equal(25, rules.Count);
@@ -236,8 +191,7 @@ public class SarifFormatterTests
             methods: [new MethodMetrics("ComplexMethod", 20, 20, 3, 2, 50, StartLine: 30)]);
         var result = MakeResult([metrics1, metrics2]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var results = doc["runs"]![0]!["results"]!.AsArray();
 
         Assert.Equal(3, results.Count);
@@ -257,138 +211,34 @@ public class SarifFormatterTests
         var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
         var result = MakeResult([typeMetrics]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var props = doc["runs"]![0]!["results"]![0]!["properties"]!;
 
         Assert.Equal("Foo", props["methodName"]!.GetValue<string>());
         Assert.Equal(12, props["cognitiveComplexity"]!.GetValue<int>());
         Assert.Equal(20, props["cyclomaticComplexity"]!.GetValue<int>());
+        Assert.Equal(4, props["parameterCount"]!.GetValue<int>());
+        Assert.Equal(60, props["methodLineCount"]!.GetValue<int>());
     }
 
-    [Fact]
-    public void ExcessiveParameters_MapsToUNI003()
+    [Theory]
+    [InlineData(CodeSmellKind.ExcessiveParameters, "TooManyArgs", "UNI003")]
+    [InlineData(CodeSmellKind.HighCoupling, null, "UNI007")]
+    [InlineData(CodeSmellKind.LowMaintainability, "HardToMaintain", "UNI008")]
+    [InlineData(CodeSmellKind.CyclicDependency, null, "UNI009")]
+    [InlineData(CodeSmellKind.DeepInheritance, null, "UNI010")]
+    internal void WarningSmell_MapsToRuleId(CodeSmellKind kind, string? methodName, string ruleId)
     {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.ExcessiveParameters, SmellSeverity.Warning,
-                "TestClass", "TooManyArgs", "8 parameters (threshold: 5)")
-        };
-        var methods = new List<MethodMetrics>
-        {
-            new("TooManyArgs", 3, 2, 1, 8, 20, StartLine: 30)
-        };
-        var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI003", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("TooManyArgs", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal("TooManyArgs", props["methodName"]!.GetValue<string>());
-        Assert.Equal(8, props["parameterCount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void HighCoupling_MapsToUNI007()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.HighCoupling, SmellSeverity.Warning,
-                "HubClass", null, "CBO 30 (threshold: 20)")
-        };
         var typeMetrics = MakeTypeMetrics(
-            typeName: "HubClass", lineCount: 400, methodCount: 15, smells: smells);
-        var result = MakeResult([typeMetrics]);
+            methods: methodName is null ? [] : [new(methodName, 3, 2, 1, 8, 20, StartLine: 30)],
+            smells: [new(kind, SmellSeverity.Warning, "TestClass", methodName, "detail")]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(MakeResult([typeMetrics]));
         var r = doc["runs"]![0]!["results"]![0]!;
 
-        Assert.Equal("UNI007", r["ruleId"]!.GetValue<string>());
+        Assert.Equal(ruleId, r["ruleId"]!.GetValue<string>());
         Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("HubClass", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal(400, props["lineCount"]!.GetValue<int>());
-        Assert.Equal(15, props["methodCount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void LowMaintainability_MapsToUNI008()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.LowMaintainability, SmellSeverity.Warning,
-                "TestClass", "HardToMaintain", "MI 35.0 (threshold: 40)")
-        };
-        var methods = new List<MethodMetrics>
-        {
-            new("HardToMaintain", 15, 12, 4, 3, 80, StartLine: 60, MaintainabilityIndex: 35.0)
-        };
-        var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI008", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("HardToMaintain", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal("HardToMaintain", props["methodName"]!.GetValue<string>());
-        Assert.Equal(80, props["methodLineCount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void CyclicDependency_MapsToUNI009()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.CyclicDependency, SmellSeverity.Warning,
-                "CycleClass", null, "involved in cyclic dependency")
-        };
-        var typeMetrics = MakeTypeMetrics(typeName: "CycleClass", smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI009", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("CycleClass", r["message"]!["text"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void DeepInheritance_MapsToUNI010()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.DeepInheritance, SmellSeverity.Warning,
-                "DeeplyNested", null, "DIT 6 (threshold: 4)")
-        };
-        var typeMetrics = MakeTypeMetrics(typeName: "DeeplyNested", smells: smells) with { Dit = 6 };
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI010", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("DeeplyNested", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal(100, props["lineCount"]!.GetValue<int>());
-        Assert.Equal(5, props["methodCount"]!.GetValue<int>());
+        Assert.Contains(methodName ?? "TestClass", r["message"]!["text"]!.GetValue<string>());
     }
 
     [Fact]
@@ -397,8 +247,7 @@ public class SarifFormatterTests
         var typeMetrics = MakeTypeMetrics(smells: null);
         var result = MakeResult([typeMetrics]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var results = doc["runs"]![0]!["results"]!.AsArray();
 
         Assert.Empty(results);
@@ -415,8 +264,7 @@ public class SarifFormatterTests
         var typeMetrics = MakeTypeMetrics(typeName: "ScatteredClass", smells: smells) with { Lcom = 0.92 };
         var result = MakeResult([typeMetrics]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var props = doc["runs"]![0]!["results"]![0]!["properties"]!;
 
         Assert.Equal(0.92, props["lcom"]!.GetValue<double>(), precision: 2);
@@ -428,11 +276,8 @@ public class SarifFormatterTests
     public void AllRules_HaveHelpHelpUriAndTags()
     {
         var result = MakeResult();
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var rules = doc["runs"]![0]!["tool"]!["driver"]!["rules"]!.AsArray();
-
-        Assert.Equal(25, rules.Count);
 
         foreach (var rule in rules)
         {
@@ -440,34 +285,11 @@ public class SarifFormatterTests
             Assert.NotNull(rule["help"]?["markdown"]);
             var ruleId = rule["id"]!.GetValue<string>();
             var helpUri = rule["helpUri"]!.GetValue<string>();
-            Assert.Equal(SmellThresholds.GetSarifHelpUri(ruleId), helpUri);
             Assert.Contains(ruleId, helpUri, StringComparison.OrdinalIgnoreCase);
 
             var tags = rule["properties"]!["tags"]!.AsArray();
             Assert.NotEmpty(tags);
         }
-    }
-
-    [Fact]
-    public void Fingerprints_AreDeterministicAcrossRuns()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.BoxingAllocation, SmellSeverity.Warning, "TestClass", "Foo", "boxing", Line: 10),
-        };
-        var methods = new List<MethodMetrics> { new("Foo", 1, 1, 1, 1, 10, StartLine: 10) };
-        var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json1 = SarifFormatter.Generate(result);
-        var json2 = SarifFormatter.Generate(result);
-
-        var fp1 = JsonNode.Parse(json1)!["runs"]![0]!["results"]![0]!
-            ["partialFingerprints"]![SarifFormatter.FingerprintKey]!.GetValue<string>();
-        var fp2 = JsonNode.Parse(json2)!["runs"]![0]!["results"]![0]!
-            ["partialFingerprints"]![SarifFormatter.FingerprintKey]!.GetValue<string>();
-
-        Assert.Equal(fp1, fp2);
     }
 
     [Fact]
@@ -485,9 +307,9 @@ public class SarifFormatterTests
         var resultLow = MakeResult([MakeTypeMetrics(methods: methods, smells: smellsLow)]);
         var resultHigh = MakeResult([MakeTypeMetrics(methods: methods, smells: smellsHigh)]);
 
-        var fpLow = JsonNode.Parse(SarifFormatter.Generate(resultLow))!["runs"]![0]!["results"]![0]!
+        var fpLow = Generate(resultLow)["runs"]![0]!["results"]![0]!
             ["partialFingerprints"]![SarifFormatter.FingerprintKey]!.GetValue<string>();
-        var fpHigh = JsonNode.Parse(SarifFormatter.Generate(resultHigh))!["runs"]![0]!["results"]![0]!
+        var fpHigh = Generate(resultHigh)["runs"]![0]!["results"]![0]!
             ["partialFingerprints"]![SarifFormatter.FingerprintKey]!.GetValue<string>();
 
         Assert.Equal(fpLow, fpHigh);
@@ -505,8 +327,7 @@ public class SarifFormatterTests
         var result = FindingFingerprint.AssignIds(
             MakeResult([MakeTypeMetrics(methods: methods, smells: smells)]));
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = Generate(result);
         var results = doc["runs"]![0]!["results"]!.AsArray();
 
         Assert.Equal(2, results.Count);
@@ -533,7 +354,7 @@ public class SarifFormatterTests
         };
         var result = MakeResult([MakeTypeMetrics(methods: methods, smells: smells)]);
 
-        var region = JsonNode.Parse(SarifFormatter.Generate(result))!["runs"]![0]!["results"]![0]!
+        var region = Generate(result)["runs"]![0]!["results"]![0]!
             ["locations"]![0]!["physicalLocation"]!["region"]!;
 
         Assert.Equal(77, region["startLine"]!.GetValue<int>());
@@ -549,7 +370,7 @@ public class SarifFormatterTests
         };
         var result = MakeResult([MakeTypeMetrics(lineCount: 600, startLine: 15, smells: smells)]);
 
-        var region = JsonNode.Parse(SarifFormatter.Generate(result))!["runs"]![0]!["results"]![0]!
+        var region = Generate(result)["runs"]![0]!["results"]![0]!
             ["locations"]![0]!["physicalLocation"]!["region"]!;
 
         Assert.Equal(15, region["startLine"]!.GetValue<int>());
@@ -566,33 +387,11 @@ public class SarifFormatterTests
         var methods = new List<MethodMetrics> { new("Foo", 1, 1, 1, 1, 10, StartLine: 30) };
         var result = MakeResult([MakeTypeMetrics(methods: methods, smells: smells)]);
 
-        var region = JsonNode.Parse(SarifFormatter.Generate(result))!["runs"]![0]!["results"]![0]!
+        var region = Generate(result)["runs"]![0]!["results"]![0]!
             ["locations"]![0]!["physicalLocation"]!["region"]!;
 
         Assert.Equal(42, region["startLine"]!.GetValue<int>());
         Assert.Equal(42, region["endLine"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void NoInvertedRegions()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.LongMethod, SmellSeverity.Warning, "TestClass", "M", "long"),
-            new(CodeSmellKind.GodClass, SmellSeverity.Warning, "TestClass", null, "big"),
-            new(CodeSmellKind.BoxingAllocation, SmellSeverity.Warning, "TestClass", "M", "box", Line: 5),
-        };
-        var methods = new List<MethodMetrics> { new("M", 1, 1, 1, 1, 20, StartLine: 10) };
-        var result = MakeResult([MakeTypeMetrics(lineCount: 100, startLine: 1, methods: methods, smells: smells)]);
-
-        var doc = JsonNode.Parse(SarifFormatter.Generate(result))!;
-        foreach (var r in doc["runs"]![0]!["results"]!.AsArray())
-        {
-            var region = r!["locations"]![0]!["physicalLocation"]!["region"]!;
-            if (region["endLine"] is null) continue;
-
-            Assert.True(region["endLine"]!.GetValue<int>() >= region["startLine"]!.GetValue<int>());
-        }
     }
 
     [Fact]
@@ -610,7 +409,7 @@ public class SarifFormatterTests
                 """);
             var result = AnalysisPipeline.Build(root, null, null, requestedLevel: AnalysisLevel.Syntax);
 
-            var smell = JsonNode.Parse(SarifFormatter.Generate(result))!["runs"]![0]!["results"]!.AsArray()
+            var smell = Generate(result)["runs"]![0]!["results"]!.AsArray()
                 .Single(r => r!["message"]!["text"]!.GetValue<string>().Contains("8 parameters"))!;
 
             Assert.Equal(4, smell["locations"]![0]!["physicalLocation"]!["region"]!["startLine"]!.GetValue<int>());

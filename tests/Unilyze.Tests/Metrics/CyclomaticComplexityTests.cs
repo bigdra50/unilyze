@@ -15,10 +15,19 @@ public class CyclomaticComplexityTests
         Assert.Equal(1, Calc("void M() { }"));
     }
 
-    [Fact]
-    public void SingleIf_ReturnsTwo()
+    [Theory]
+    [InlineData("void M() { if (true) { } }")]
+    [InlineData("int M() { return a ?? b; }")]
+    [InlineData("int M() { return a?.Length; }")]
+    [InlineData("int M() { return true ? 1 : 0; }")]
+    [InlineData("void M() { foreach (var x in new int[0]) { } }")]
+    // foreach (var (a, b) in ...) parses as ForEachVariableStatementSyntax, not ForEachStatementSyntax
+    [InlineData("void M() { foreach (var (a, b) in new (int, int)[0]) { } }")]
+    [InlineData("void M() { while (true) { } }")]
+    [InlineData("void M() { do { } while (true); }")]
+    public void SingleBranch_ReturnsTwo(string code)
     {
-        Assert.Equal(2, Calc("void M() { if (true) { } }"));
+        Assert.Equal(2, Calc(code));
     }
 
     [Fact]
@@ -46,39 +55,6 @@ public class CyclomaticComplexityTests
         // But if the plan means just && + || without if: "a && b || c"
         // With if: base(1) + if(1) + &&(1) + ||(1) = 4
         Assert.Equal(4, Calc("void M() { if (a && b || c) { } }"));
-    }
-
-    [Fact]
-    public void NullCoalesce_ReturnsTwo()
-    {
-        // base 1 + ?? = 2
-        Assert.Equal(2, Calc("int M() { return a ?? b; }"));
-    }
-
-    [Fact]
-    public void NullConditional_ReturnsTwo()
-    {
-        // base 1 + ?. = 2
-        Assert.Equal(2, Calc("int M() { return a?.Length; }"));
-    }
-
-    [Fact]
-    public void TernaryOperator_ReturnsTwo()
-    {
-        // base 1 + ?: = 2
-        Assert.Equal(2, Calc("int M() { return true ? 1 : 0; }"));
-    }
-
-    [Fact]
-    public void CatchClause_ReturnsTwo()
-    {
-        // base 1 + catch = 2
-        Assert.Equal(2, Calc("""
-            void M() {
-                try { }
-                catch (Exception) { }
-            }
-            """));
     }
 
     [Fact]
@@ -111,31 +87,6 @@ public class CyclomaticComplexityTests
                 end: ;
             }
             """));
-    }
-
-    [Fact]
-    public void ForEach_ReturnsTwo()
-    {
-        Assert.Equal(2, Calc("void M() { foreach (var x in new int[0]) { } }"));
-    }
-
-    [Fact]
-    public void DeconstructionForEach_ReturnsTwo()
-    {
-        // foreach (var (a, b) in ...) parses as ForEachVariableStatementSyntax, not ForEachStatementSyntax
-        Assert.Equal(2, Calc("void M() { foreach (var (a, b) in new (int, int)[0]) { } }"));
-    }
-
-    [Fact]
-    public void WhileLoop_ReturnsTwo()
-    {
-        Assert.Equal(2, Calc("void M() { while (true) { } }"));
-    }
-
-    [Fact]
-    public void DoWhileLoop_ReturnsTwo()
-    {
-        Assert.Equal(2, Calc("void M() { do { } while (true); }"));
     }
 
     [Fact]

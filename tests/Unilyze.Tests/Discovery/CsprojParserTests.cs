@@ -1,38 +1,8 @@
 namespace Unilyze.Tests.Discovery;
 
-public class CsprojParserTests : IDisposable
+public class CsprojParserTests : TempDirectoryTest
 {
-    readonly List<string> _tempFiles = [];
-    readonly List<string> _tempDirs = [];
-
-    string CreateTempFile(string content, string extension = ".csproj")
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        Directory.CreateDirectory(dir);
-        _tempDirs.Add(dir);
-
-        var path = Path.Combine(dir, "Test" + extension);
-        File.WriteAllText(path, content);
-        _tempFiles.Add(path);
-        return path;
-    }
-
-    string CreateTempDir()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        Directory.CreateDirectory(dir);
-        _tempDirs.Add(dir);
-        return dir;
-    }
-
-    public void Dispose()
-    {
-        foreach (var dir in _tempDirs)
-        {
-            try { Directory.Delete(dir, recursive: true); }
-            catch { /* best effort */ }
-        }
-    }
+    string CreateTempFile(string content) => WriteFile("Test.csproj", content);
 
     // --- TryParse ---
 
@@ -241,7 +211,7 @@ public class CsprojParserTests : IDisposable
     [Fact]
     public void DiscoverCsprojFiles_EmptyDirectory_ReturnsEmpty()
     {
-        var dir = CreateTempDir();
+        var dir = _tempDir;
 
         var result = CsprojParser.DiscoverCsprojFiles(dir);
 
@@ -251,15 +221,8 @@ public class CsprojParserTests : IDisposable
     [Fact]
     public void DiscoverCsprojFiles_FindsCsprojDirectly()
     {
-        var dir = CreateTempDir();
-        var csprojPath = Path.Combine(dir, "App.csproj");
-        File.WriteAllText(csprojPath, """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net8.0</TargetFramework>
-              </PropertyGroup>
-            </Project>
-            """);
+        var dir = _tempDir;
+        var csprojPath = WriteFile("App.csproj", "<Project />");
 
         var result = CsprojParser.DiscoverCsprojFiles(dir);
 
@@ -270,7 +233,7 @@ public class CsprojParserTests : IDisposable
     [Fact]
     public void DiscoverCsprojFiles_ExcludesDefaultDirs()
     {
-        var dir = CreateTempDir();
+        var dir = _tempDir;
 
         foreach (var excluded in new[] { "Library", "obj", "bin" })
         {

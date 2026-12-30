@@ -6,21 +6,11 @@ namespace Unilyze.Tests.Incremental;
 // exercise cross-tree resolution — body-only edits (fast path) and structural changes (full
 // re-enrich fallback). The fixture's Gamma both inherits Delta and calls Delta.Seed() from a
 // method body, so a Delta surface change is a body-caller hazard the declaration graph misses.
-public sealed class SemanticIncrementalEquivalenceTests : IDisposable
+public sealed class SemanticIncrementalEquivalenceTests : TempDirectoryTest
 {
-    readonly string _projectRoot;
-
     public SemanticIncrementalEquivalenceTests()
     {
-        _projectRoot = Path.Combine(Path.GetTempPath(), $"unilyze-sem-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_projectRoot);
         WriteInitialProject();
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_projectRoot))
-            Directory.Delete(_projectRoot, true);
     }
 
     [Theory]
@@ -53,7 +43,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("body-only"); // edits Delta's method body only
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.Contains("[incremental] re-enrich types: 1/", stderr);
@@ -66,7 +56,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("signature-change"); // adds a whole new type to Delta.cs (Δadd, still full)
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.Contains("[incremental] full re-enrich:", stderr);
@@ -83,7 +73,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("member-signature-modify");
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.DoesNotContain("[incremental] full re-enrich:", stderr);
@@ -102,7 +92,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("member-add");
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.DoesNotContain("[incremental] full re-enrich:", stderr);
@@ -128,7 +118,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("alias-retarget");
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.DoesNotContain("[incremental] full re-enrich:", stderr);
@@ -144,7 +134,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("using-retarget");
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.DoesNotContain("[incremental] full re-enrich:", stderr);
@@ -160,7 +150,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
     {
         Analyze(incremental: true); // seed cache
         ApplyMutation("using-reorder");
-        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _projectRoot, "--level", "core", "-f", "json", "--incremental");
+        var (exitCode, _, stderr) = IncrementalCliHelper.Run("-p", _tempDir, "--level", "core", "-f", "json", "--incremental");
 
         Assert.Equal(0, exitCode);
         Assert.DoesNotContain("[incremental] full re-enrich:", stderr);
@@ -168,14 +158,14 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
 
     void WriteInitialProject()
     {
-        File.WriteAllText(Path.Combine(_projectRoot, "App.csproj"), """
+        File.WriteAllText(Path.Combine(_tempDir, "App.csproj"), """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net8.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Gamma.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Gamma.cs"), """
             namespace Sample;
 
             public class Gamma : Delta
@@ -184,7 +174,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 int Helper(int x) => x * 2;
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "Delta.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
             namespace Sample;
 
             public class Delta
@@ -196,7 +186,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
         // Alias-retarget fixture (design doc §2): AliasHost.cs aliases A to a shallow base
         // (Bar); AliasDependent.cs (never touched by the alias-retarget mutation) inherits
         // AliasHost's AliasX and so its cached DIT depends on AliasX's real base chain.
-        File.WriteAllText(Path.Combine(_projectRoot, "AliasBases.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "AliasBases.cs"), """
             namespace Sample.Ns1
             {
                 public class Bar { }
@@ -209,14 +199,14 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 public class Qux : QuxBase { }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "AliasHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "AliasHost.cs"), """
             using A = Sample.Ns1.Bar;
 
             namespace Sample;
 
             public class AliasX : A { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "AliasDependent.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "AliasDependent.cs"), """
             namespace Sample;
 
             public class AliasG : AliasX { }
@@ -224,7 +214,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
 
         // Plain-using-retarget fixture: same hazard, but via an unqualified name (PlainBase)
         // that resolves to a different namespace's type depending on which using is in scope.
-        File.WriteAllText(Path.Combine(_projectRoot, "PlainBases.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "PlainBases.cs"), """
             namespace Sample.NsP1
             {
                 public class PlainBase { }
@@ -237,7 +227,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 public class PlainBase : PlainBaseRoot { }
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "PlainHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "PlainHost.cs"), """
             using System;
             using Sample.NsP1;
 
@@ -245,7 +235,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
 
             public class PlainY : PlainBase { }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "PlainDependent.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "PlainDependent.cs"), """
             namespace Sample;
 
             public class PlainH : PlainY { }
@@ -254,7 +244,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
         // Member-signature-modify fixture: SigDependent calls SigHost.Compute from a method
         // body (both a declaration-surface parameter type and an operation-surface invocation
         // target), so its cached UsedTypes(SigDependent) records SigHost — RDeps(SigHost).
-        File.WriteAllText(Path.Combine(_projectRoot, "SigHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "SigHost.cs"), """
             namespace Sample;
 
             public class SigHost
@@ -262,7 +252,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 public int Compute(int x) => x * 2;
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "SigDependent.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "SigDependent.cs"), """
             namespace Sample;
 
             public class SigDependent
@@ -273,7 +263,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
 
         // Member-add fixture (design doc §4.3 Phase B): same shape as Sig{Host,Dependent} above,
         // but the mutation adds a member (Δmembers) instead of modifying a signature (Δsig).
-        File.WriteAllText(Path.Combine(_projectRoot, "MemberAddHost.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "MemberAddHost.cs"), """
             namespace Sample;
 
             public class MemberAddHost
@@ -281,7 +271,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 public int Compute(int x) => x * 2;
             }
             """);
-        File.WriteAllText(Path.Combine(_projectRoot, "MemberAddDependent.cs"), """
+        File.WriteAllText(Path.Combine(_tempDir, "MemberAddDependent.cs"), """
             namespace Sample;
 
             public class MemberAddDependent
@@ -296,7 +286,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
         switch (mutation)
         {
             case "body-only":
-                File.WriteAllText(Path.Combine(_projectRoot, "Delta.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
                     namespace Sample;
 
                     public class Delta
@@ -311,7 +301,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 // remaining Δadd/Δdel(type) full fallback: adding a whole new type to an
                 // existing, previously-cached file. Delta itself is left untouched so Gamma's
                 // body-caller hazard (Helper(2) + Seed()) stays valid.
-                File.WriteAllText(Path.Combine(_projectRoot, "Delta.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
                     namespace Sample;
 
                     public class Delta
@@ -326,7 +316,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                 // Change Compute's parameter type only (int -> long, still callable with an int
                 // literal via implicit conversion) — no member added/removed, base/interfaces
                 // untouched, so this classifies as Δsig(SigHost) rather than a full fallback.
-                File.WriteAllText(Path.Combine(_projectRoot, "SigHost.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "SigHost.cs"), """
                     namespace Sample;
 
                     public class SigHost
@@ -338,7 +328,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
             case "member-add":
                 // Add a new member (Extra) to MemberAddHost — the member SET changes, so this
                 // classifies as Δmembers(MemberAddHost) rather than Δsig.
-                File.WriteAllText(Path.Combine(_projectRoot, "MemberAddHost.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "MemberAddHost.cs"), """
                     namespace Sample;
 
                     public class MemberAddHost
@@ -349,7 +339,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                     """);
                 break;
             case "base-class-change":
-                File.WriteAllText(Path.Combine(_projectRoot, "Delta.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
                     namespace Sample;
 
                     public class Origin { }
@@ -361,21 +351,21 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                     """);
                 break;
             case "global-using-add":
-                File.WriteAllText(Path.Combine(_projectRoot, "GlobalUsings.cs"),
+                File.WriteAllText(Path.Combine(_tempDir, "GlobalUsings.cs"),
                     "global using System.Text;\n");
                 break;
             case "global-using-modify":
-                File.WriteAllText(Path.Combine(_projectRoot, "GlobalUsings.cs"),
+                File.WriteAllText(Path.Combine(_tempDir, "GlobalUsings.cs"),
                     "global using System.Text;\n");
                 Analyze(incremental: true); // re-seed so the modify (below) compares against a stored set
-                File.WriteAllText(Path.Combine(_projectRoot, "GlobalUsings.cs"),
+                File.WriteAllText(Path.Combine(_tempDir, "GlobalUsings.cs"),
                     "global using System.Text;\nglobal using System.Linq;\n");
                 break;
             case "alias-retarget":
                 // Retarget alias A from Ns1.Bar (DIT depth 1) to Ns2.Qux (DIT depth 2).
                 // AliasX's declaration signature (base type text "A") is unchanged, so this is
                 // only visible as a per-file using-directive change in AliasHost.cs.
-                File.WriteAllText(Path.Combine(_projectRoot, "AliasHost.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "AliasHost.cs"), """
                     using A = Sample.Ns2.Qux;
 
                     namespace Sample;
@@ -386,7 +376,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
             case "using-retarget":
                 // Retarget the unqualified PlainBase resolution from NsP1 (DIT depth 0) to
                 // NsP2 (DIT depth 1) by swapping which namespace is imported.
-                File.WriteAllText(Path.Combine(_projectRoot, "PlainHost.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "PlainHost.cs"), """
                     using System;
                     using Sample.NsP2;
 
@@ -398,7 +388,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
             case "using-reorder":
                 // Same usings as the seeded fixture, just reordered and with extra whitespace —
                 // must normalize/sort to the same hash as the original, so this stays body-only.
-                File.WriteAllText(Path.Combine(_projectRoot, "PlainHost.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "PlainHost.cs"), """
                     using   Sample.NsP1;
                     using System;
 
@@ -408,24 +398,24 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
                     """);
                 break;
             case "add":
-                File.WriteAllText(Path.Combine(_projectRoot, "Added.cs"), """
+                File.WriteAllText(Path.Combine(_tempDir, "Added.cs"), """
                     namespace Sample;
                     public class Added { }
                     """);
                 break;
             case "delete":
-                File.Delete(Path.Combine(_projectRoot, "Gamma.cs"));
+                File.Delete(Path.Combine(_tempDir, "Gamma.cs"));
                 break;
             case "comment-touch":
-                File.AppendAllText(Path.Combine(_projectRoot, "Delta.cs"), "\n// touch\n");
+                File.AppendAllText(Path.Combine(_tempDir, "Delta.cs"), "\n// touch\n");
                 break;
             case "threshold":
-                File.WriteAllText(Path.Combine(_projectRoot, ".unilyze.json"), """
+                File.WriteAllText(Path.Combine(_tempDir, ".unilyze.json"), """
                     { "smells": { "godClass": { "linesWarning": 9999 } } }
                     """);
                 break;
             case "define":
-                File.WriteAllText(Path.Combine(_projectRoot, "App.csproj"), """
+                File.WriteAllText(Path.Combine(_tempDir, "App.csproj"), """
                     <Project Sdk="Microsoft.NET.Sdk">
                       <PropertyGroup>
                         <TargetFramework>net8.0</TargetFramework>
@@ -441,7 +431,7 @@ public sealed class SemanticIncrementalEquivalenceTests : IDisposable
 
     string Analyze(bool incremental)
     {
-        var args = new List<string> { "-p", _projectRoot, "--level", "core", "-f", "json" };
+        var args = new List<string> { "-p", _tempDir, "--level", "core", "-f", "json" };
         if (incremental)
             args.Add("--incremental");
         var (exitCode, stdout, _) = IncrementalCliHelper.Run(args.ToArray());

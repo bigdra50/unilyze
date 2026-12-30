@@ -1,21 +1,7 @@
 namespace Unilyze.Tests.Discovery;
 
-public sealed class UnityDllResolverTests : IDisposable
+public sealed class UnityDllResolverTests : TempDirectoryTest
 {
-    readonly string _tempDir;
-
-    public UnityDllResolverTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_UnityDllResolverTests_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
-
     [Fact]
     public void Resolve_NonUnityProject_ReturnsSyntaxOnly()
     {

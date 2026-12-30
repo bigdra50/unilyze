@@ -11,6 +11,13 @@ public class DependencyBuilderTests
             QualifiedName: qualifiedName ?? (string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}"),
             TypeId: typeId ?? (string.IsNullOrEmpty(ns) ? $"{assembly}::{name}" : $"{assembly}::{ns}.{name}"));
 
+    static void AssertSingleEdge(
+        IReadOnlyList<TypeDependency> result, string from, string to, DependencyKind kind)
+    {
+        var dep = Assert.Single(result);
+        Assert.Equal((from, to, kind), (dep.FromType, dep.ToType, dep.Kind));
+    }
+
     [Fact]
     public void EmptyInput_ReturnsEmpty()
     {
@@ -40,10 +47,7 @@ public class DependencyBuilderTests
 
         var result = DependencyBuilder.Build(types);
 
-        var dep = Assert.Single(result);
-        Assert.Equal("Derived", dep.FromType);
-        Assert.Equal("Base", dep.ToType);
-        Assert.Equal(DependencyKind.Inheritance, dep.Kind);
+        AssertSingleEdge(result, "Derived", "Base", DependencyKind.Inheritance);
     }
 
     [Fact]
@@ -57,10 +61,7 @@ public class DependencyBuilderTests
 
         var result = DependencyBuilder.Build(types);
 
-        var dep = Assert.Single(result);
-        Assert.Equal("Bar", dep.FromType);
-        Assert.Equal("IFoo", dep.ToType);
-        Assert.Equal(DependencyKind.InterfaceImpl, dep.Kind);
+        AssertSingleEdge(result, "Bar", "IFoo", DependencyKind.InterfaceImpl);
     }
 
     [Fact]
@@ -75,10 +76,7 @@ public class DependencyBuilderTests
 
         var result = DependencyBuilder.Build(types);
 
-        var dep = Assert.Single(result);
-        Assert.Equal("Consumer", dep.FromType);
-        Assert.Equal("Service", dep.ToType);
-        Assert.Equal(DependencyKind.FieldType, dep.Kind);
+        AssertSingleEdge(result, "Consumer", "Service", DependencyKind.FieldType);
     }
 
     [Fact]
@@ -93,10 +91,7 @@ public class DependencyBuilderTests
 
         var result = DependencyBuilder.Build(types);
 
-        var dep = Assert.Single(result);
-        Assert.Equal("Consumer", dep.FromType);
-        Assert.Equal("Service", dep.ToType);
-        Assert.Equal(DependencyKind.PropertyType, dep.Kind);
+        AssertSingleEdge(result, "Consumer", "Service", DependencyKind.PropertyType);
     }
 
     [Fact]
@@ -110,10 +105,7 @@ public class DependencyBuilderTests
 
         var result = DependencyBuilder.Build(types);
 
-        var dep = Assert.Single(result);
-        Assert.Equal("Host", dep.FromType);
-        Assert.Equal("Dep", dep.ToType);
-        Assert.Equal(DependencyKind.ConstructorParam, dep.Kind);
+        AssertSingleEdge(result, "Host", "Dep", DependencyKind.ConstructorParam);
     }
 
     [Fact]
@@ -161,10 +153,7 @@ public class DependencyBuilderTests
 
         var result = DependencyBuilder.Build(types);
 
-        var dep = Assert.Single(result);
-        Assert.Equal("Generic", dep.FromType);
-        Assert.Equal("Base", dep.ToType);
-        Assert.Equal(DependencyKind.GenericConstraint, dep.Kind);
+        AssertSingleEdge(result, "Generic", "Base", DependencyKind.GenericConstraint);
     }
 
     [Fact]
@@ -203,10 +192,7 @@ public class DependencyBuilderTests
         var result = DependencyBuilder.Build(types);
 
         // "List" is unknown, so only Foo should produce an edge
-        var dep = Assert.Single(result);
-        Assert.Equal("Container", dep.FromType);
-        Assert.Equal("Foo", dep.ToType);
-        Assert.Equal(DependencyKind.FieldType, dep.Kind);
+        AssertSingleEdge(result, "Container", "Foo", DependencyKind.FieldType);
     }
 
     [Fact]

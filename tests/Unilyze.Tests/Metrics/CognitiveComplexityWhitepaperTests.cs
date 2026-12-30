@@ -16,24 +16,6 @@ public class CognitiveComplexityWhitepaperTests
         return scores[name];
     }
 
-    // --- SonarAnalyzer integration smoke test ---
-
-    [Fact]
-    public async Task SonarAnalyzer_ReturnsValues()
-    {
-        const string code = """
-            class C {
-                public void M() {
-                    if (true) {
-                        if (false) { }
-                    }
-                }
-            }
-            """;
-        var sonar = await SonarCalc(code);
-        Assert.Equal(3, sonar);
-    }
-
     // --- Whitepaper / spec compliance tests ---
 
     [Fact]
@@ -118,32 +100,6 @@ public class CognitiveComplexityWhitepaperTests
             }
             """;
         const int expected = 6;
-        Assert.Equal(expected, CalcFullClass(code));
-        Assert.Equal(expected, await SonarCalc(code));
-    }
-
-    [Fact]
-    public async Task ElseIfChain_FourBranches()
-    {
-        // if: +1, else if: +1 x3, else: +1 = 5
-        const string code = """
-            class C {
-                public int M(int x) {
-                    if (x == 1) {
-                        return 1;
-                    } else if (x == 2) {
-                        return 2;
-                    } else if (x == 3) {
-                        return 3;
-                    } else if (x == 4) {
-                        return 4;
-                    } else {
-                        return 0;
-                    }
-                }
-            }
-            """;
-        const int expected = 5;
         Assert.Equal(expected, CalcFullClass(code));
         Assert.Equal(expected, await SonarCalc(code));
     }

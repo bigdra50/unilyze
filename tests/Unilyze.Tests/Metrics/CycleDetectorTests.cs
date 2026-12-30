@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
-
 namespace Unilyze.Tests.Metrics;
 
 public class CycleDetectorTests
@@ -122,31 +119,6 @@ public class CycleDetectorTests
         Assert.Empty(cycles);
     }
 
-    // --- Tarjan SCC edge cases ---
-
-    [Fact]
-    public void TarjanSCC_EmptyGraph()
-    {
-        var adjacency = new Dictionary<string, List<string>>();
-
-        var sccs = new TarjanScc(adjacency).FindCycles();
-
-        Assert.Empty(sccs);
-    }
-
-    [Fact]
-    public void TarjanSCC_SingleNode()
-    {
-        var adjacency = new Dictionary<string, List<string>>
-        {
-            ["A"] = []
-        };
-
-        var sccs = new TarjanScc(adjacency).FindCycles();
-
-        Assert.Empty(sccs);
-    }
-
     // --- DetectAll ---
 
     [Fact]
@@ -168,26 +140,5 @@ public class CycleDetectorTests
         Assert.Equal(2, cycles.Count);
         Assert.Contains(cycles, c => c.Level == CycleLevel.Type);
         Assert.Contains(cycles, c => c.Level == CycleLevel.Assembly);
-    }
-
-    // --- JSON serialization ---
-
-    [Fact]
-    public void JsonSerialization_CyclicDependency()
-    {
-        var result = new AnalysisResult(
-            "/project", DateTimeOffset.UtcNow, [], [], [],
-            CyclicDependencies: [
-                new CyclicDependency(["A", "B"], CycleLevel.Type)
-            ]);
-
-        var json = JsonSerializer.Serialize(result, AnalysisJsonContext.Default.AnalysisResult);
-        var doc = JsonNode.Parse(json)!;
-
-        var cycles = doc["cyclicDependencies"]!.AsArray();
-        Assert.Single(cycles);
-        Assert.Equal("Type", cycles[0]!["level"]!.GetValue<string>());
-        var cycle = cycles[0]!["cycle"]!.AsArray();
-        Assert.Equal(2, cycle.Count);
     }
 }

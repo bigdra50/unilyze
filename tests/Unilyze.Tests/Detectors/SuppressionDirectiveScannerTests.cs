@@ -60,8 +60,10 @@ public sealed class SuppressionDirectiveScannerTests
         Assert.Null(justification);
     }
 
-    [Fact]
-    public void TryParseDirective_UnknownRuleId_WarnsAndIgnoresRule()
+    [Theory]
+    [InlineData("UNI999", "Unknown rule id 'UNI999'")]
+    [InlineData("UNI009", "UNI009")]
+    public void TryParseDirective_UnsupportedRuleId_WarnsAndIgnoresRule(string ruleId, string expectedWarning)
     {
         using var stderr = new StringWriter();
         var original = Console.Error;
@@ -69,32 +71,11 @@ public sealed class SuppressionDirectiveScannerTests
         try
         {
             Assert.True(SuppressionIndex.TryParseDirective(
-                "// unilyze-disable UNI999",
+                $"// unilyze-disable {ruleId}",
                 out _,
                 out var entry));
             Assert.Empty(entry.Kinds!);
-            Assert.Contains("Unknown rule id 'UNI999'", stderr.ToString());
-        }
-        finally
-        {
-            Console.SetError(original);
-        }
-    }
-
-    [Fact]
-    public void TryParseDirective_UNI009_WarnsAndIsIgnored()
-    {
-        using var stderr = new StringWriter();
-        var original = Console.Error;
-        Console.SetError(stderr);
-        try
-        {
-            Assert.True(SuppressionIndex.TryParseDirective(
-                "// unilyze-disable UNI009",
-                out _,
-                out var entry));
-            Assert.Empty(entry.Kinds!);
-            Assert.Contains("UNI009", stderr.ToString());
+            Assert.Contains(expectedWarning, stderr.ToString());
         }
         finally
         {

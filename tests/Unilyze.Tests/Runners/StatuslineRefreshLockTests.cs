@@ -2,27 +2,13 @@ using System.Diagnostics;
 
 namespace Unilyze.Tests.Runners;
 
-public sealed class StatuslineRefreshLockTests : IDisposable
+public sealed class StatuslineRefreshLockTests : TempDirectoryTest
 {
     static readonly DateTimeOffset Now = new(2026, 10, 23, 8, 0, 0, TimeSpan.Zero);
 
     // A pid no platform hands out: Linux caps at 4194304, macOS at 99998, Windows pids are
     // multiples of 4 well below this.
     const int NeverRunningPid = int.MaxValue;
-
-    readonly string _tempDir;
-
-    public StatuslineRefreshLockTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Unilyze_RefreshLock_" + Path.GetRandomFileName());
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch { /* best effort */ }
-    }
 
     string LockPath => Path.Combine(_tempDir, "unilyze-sl-test.lock");
 

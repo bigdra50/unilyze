@@ -22,28 +22,17 @@ public class AsyncFlowAnalyzerTests
 
     // --- AsyncVoidMethod tests ---
 
-    [Fact]
-    public void AsyncVoidMethod_Detected_SyntaxOnly()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AsyncVoidMethod_Detected(bool semantic)
     {
         var code = """
             class C {
                 async void Bad() { }
             }
             """;
-        var result = Analyze(code);
-        var occurrence = Assert.Single(result.AsyncVoidMethods);
-        Assert.Equal("Bad", occurrence.MethodName);
-    }
-
-    [Fact]
-    public void AsyncVoidMethod_Detected_Semantic()
-    {
-        var code = """
-            class C {
-                async void Bad() { }
-            }
-            """;
-        var result = AnalyzeSemantic(code);
+        var result = semantic ? AnalyzeSemantic(code) : Analyze(code);
         var occurrence = Assert.Single(result.AsyncVoidMethods);
         Assert.Equal("Bad", occurrence.MethodName);
     }
@@ -63,8 +52,10 @@ public class AsyncFlowAnalyzerTests
         Assert.Equal("LocalBad", occurrence.MethodName);
     }
 
-    [Fact]
-    public void AsyncVoidEventHandler_NotDetected_SyntaxOnly()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AsyncVoidEventHandler_NotDetected(bool semantic)
     {
         var code = """
             using System;
@@ -72,20 +63,7 @@ public class AsyncFlowAnalyzerTests
                 async void OnClick(object sender, EventArgs e) { }
             }
             """;
-        var result = Analyze(code);
-        Assert.Empty(result.AsyncVoidMethods);
-    }
-
-    [Fact]
-    public void AsyncVoidEventHandler_NotDetected_Semantic()
-    {
-        var code = """
-            using System;
-            class C {
-                async void OnClick(object sender, EventArgs e) { }
-            }
-            """;
-        var result = AnalyzeSemantic(code);
+        var result = semantic ? AnalyzeSemantic(code) : Analyze(code);
         Assert.Empty(result.AsyncVoidMethods);
     }
 
@@ -156,92 +134,26 @@ public class AsyncFlowAnalyzerTests
 
     // --- BlockingTaskWait semantic tests ---
 
-    [Fact]
-    public void BlockingWait_Result_Detected_Semantic()
+    [Theory]
+    [InlineData("var task = Task.CompletedTask;", "var x = task.Result;", "Result")]
+    [InlineData("var task = Task.CompletedTask;", "task.Wait();", "Wait")]
+    [InlineData("var task = Task.CompletedTask;", "task.GetAwaiter().GetResult();", "GetAwaiter().GetResult()")]
+    [InlineData("Task<int> task = Task.FromResult(1);", "var x = task.Result;", "Result")]
+    [InlineData("ValueTask<int> task = new ValueTask<int>(1);", "task.Wait();", "Wait")]
+    public void BlockingWait_Detected_Semantic(string declaration, string statement, string pattern)
     {
-        var code = """
+        var result = AnalyzeSemantic($$"""
             using System.Threading.Tasks;
             class C {
                 void Foo() {
-                    var task = Task.CompletedTask;
-                    var x = task.Result;
+                    {{declaration}}
+                    {{statement}}
                 }
             }
-            """;
-        var result = AnalyzeSemantic(code);
+            """);
         var wait = Assert.Single(result.BlockingWaits);
         Assert.Equal("Foo", wait.MethodName);
-        Assert.Equal("Result", wait.Pattern);
-    }
-
-    [Fact]
-    public void BlockingWait_Wait_Detected_Semantic()
-    {
-        var code = """
-            using System.Threading.Tasks;
-            class C {
-                void Foo() {
-                    var task = Task.CompletedTask;
-                    task.Wait();
-                }
-            }
-            """;
-        var result = AnalyzeSemantic(code);
-        var wait = Assert.Single(result.BlockingWaits);
-        Assert.Equal("Foo", wait.MethodName);
-        Assert.Equal("Wait", wait.Pattern);
-    }
-
-    [Fact]
-    public void BlockingWait_GetAwaiterGetResult_Detected_Semantic()
-    {
-        var code = """
-            using System.Threading.Tasks;
-            class C {
-                void Foo() {
-                    var task = Task.CompletedTask;
-                    task.GetAwaiter().GetResult();
-                }
-            }
-            """;
-        var result = AnalyzeSemantic(code);
-        var wait = Assert.Single(result.BlockingWaits);
-        Assert.Equal("Foo", wait.MethodName);
-        Assert.Equal("GetAwaiter().GetResult()", wait.Pattern);
-    }
-
-    [Fact]
-    public void BlockingWait_TaskOfT_Detected_Semantic()
-    {
-        var code = """
-            using System.Threading.Tasks;
-            class C {
-                void Foo() {
-                    Task<int> task = Task.FromResult(1);
-                    var x = task.Result;
-                }
-            }
-            """;
-        var result = AnalyzeSemantic(code);
-        var wait = Assert.Single(result.BlockingWaits);
-        Assert.Equal("Result", wait.Pattern);
-    }
-
-    [Fact]
-    public void BlockingWait_ValueTaskOfT_Detected_Semantic()
-    {
-        var code = """
-            using System.Threading.Tasks;
-            class C {
-                void Foo() {
-                    ValueTask<int> task = new ValueTask<int>(1);
-                    task.Wait();
-                }
-            }
-            """;
-        var result = AnalyzeSemantic(code);
-        var wait = Assert.Single(result.BlockingWaits);
-        Assert.Equal("Wait", wait.Pattern);
+        Assert.Equal(pattern, wait.Pattern);
     }
 
     [Fact]
@@ -296,35 +208,20 @@ public class AsyncFlowAnalyzerTests
         Assert.Equal("GetAwaiter().GetResult()", wait.Pattern);
     }
 
-    [Fact]
-    public void BlockingWait_SyntaxOnly_Result_NotReported()
+    [Theory]
+    [InlineData("var x = task.Result;")]
+    [InlineData("task.Wait();")]
+    public void BlockingWait_SyntaxOnly_ResultAndWait_NotReported(string statement)
     {
-        var code = """
+        var result = Analyze($$"""
             class C {
                 void Foo() {
                     var task = GetTask();
-                    var x = task.Result;
+                    {{statement}}
                 }
                 object GetTask() => null!;
             }
-            """;
-        var result = Analyze(code);
-        Assert.Empty(result.BlockingWaits);
-    }
-
-    [Fact]
-    public void BlockingWait_SyntaxOnly_Wait_NotReported()
-    {
-        var code = """
-            class C {
-                void Foo() {
-                    var task = GetTask();
-                    task.Wait();
-                }
-                object GetTask() => null!;
-            }
-            """;
-        var result = Analyze(code);
+            """);
         Assert.Empty(result.BlockingWaits);
     }
 
@@ -370,33 +267,6 @@ public class AsyncFlowAnalyzerTests
 
         var flow = AsyncFlowAnalyzer.Analyze(typeDecl, model);
         Assert.Equal(flow.BlockingWaits[0].Line, detected.Line);
-    }
-
-    [Fact]
-    public void SarifFormatter_IncludesUni017AndUni018Rules()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.AsyncVoidMethod, SmellSeverity.Warning, "C", "Bad",
-                "async void method", Line: 3),
-            new(CodeSmellKind.BlockingTaskWait, SmellSeverity.Warning, "C", "Foo",
-                "blocking wait", Line: 5),
-        };
-        var typeMetrics = new TypeMetrics(
-            "C", "", "TestAssembly",
-            20, 1, 1,
-            1.0, 1, 1.0, 1,
-            0, 8.0,
-            [new MethodMetrics("Foo", 1, 1, 1, 0, 5, StartLine: 2)],
-            CodeSmells: smells,
-            FilePath: "/project/src/Test.cs",
-            StartLine: 1);
-        var result = new AnalysisResult(
-            "/project", DateTimeOffset.UtcNow, [], [], [], [typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        Assert.Contains("\"UNI022\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"UNI023\"", json, StringComparison.Ordinal);
     }
 
     [Fact]
