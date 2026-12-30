@@ -432,71 +432,24 @@ public class TypeAnalyzerTests : IDisposable
         Assert.True(decl.EndLine >= decl.StartLine);
     }
 
-    [Fact]
-    public void Overloads_GetDistinctMemberIds()
+    [Theory]
+    [InlineData("public void Do() { } public void Do(int x) { } public void Do(string s, int x) { }", 3)]
+    [InlineData("public void Process<T>(T item) { } public void Process<T, U>(T a, U b) { }", 2)]
+    [InlineData("public void Do() { } void IFoo.Do() { }", 2)]
+    public void MethodsSharingAName_GetDistinctMemberIds(string methods, int expectedCount)
     {
-        WriteFile("Overloads.cs", """
-            namespace Sample;
-            public class Overloaded
-            {
-                public void Do() { }
-                public void Do(int x) { }
-                public void Do(string s, int x) { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var type = Assert.Single(result);
-        var methodIds = type.Members
-            .Where(m => m.MemberKind == "Method")
-            .Select(m => m.MemberId)
-            .ToList();
-        Assert.Equal(3, methodIds.Count);
-        Assert.Equal(3, methodIds.Distinct().Count());
-    }
-
-    [Fact]
-    public void GenericMethods_GetDistinctMemberIds()
-    {
-        WriteFile("Generics.cs", """
-            namespace Sample;
-            public class GenericMethods
-            {
-                public void Process<T>(T item) { }
-                public void Process<T, U>(T a, U b) { }
-            }
-            """);
-
-        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var type = Assert.Single(result);
-        var methodIds = type.Members
-            .Where(m => m.MemberKind == "Method")
-            .Select(m => m.MemberId)
-            .ToList();
-        Assert.Equal(2, methodIds.Count);
-        Assert.Equal(2, methodIds.Distinct().Count());
-    }
-
-    [Fact]
-    public void ExplicitInterface_GetsDistinctMemberId()
-    {
-        WriteFile("ExplicitIface.cs", """
+        WriteFile("Sample.cs", $$"""
             namespace Sample;
             public interface IFoo { void Do(); }
-            public class ExplicitImpl : IFoo
-            {
-                public void Do() { }
-                void IFoo.Do() { }
-            }
+            public class Impl : IFoo { {{methods}} }
             """);
 
         var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
-        var impl = result.Single(t => t.Name == "ExplicitImpl");
-        var methodIds = impl.Members
+        var methodIds = result.Single(t => t.Name == "Impl").Members
             .Where(m => m.MemberKind == "Method")
             .Select(m => m.MemberId)
             .ToList();
-        Assert.Equal(2, methodIds.Count);
-        Assert.Equal(2, methodIds.Distinct().Count());
+        Assert.Equal(expectedCount, methodIds.Count);
+        Assert.Equal(expectedCount, methodIds.Distinct().Count());
     }
 }

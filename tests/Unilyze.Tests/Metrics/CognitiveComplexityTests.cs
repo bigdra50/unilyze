@@ -34,10 +34,15 @@ public class CognitiveComplexityTests
             """));
     }
 
-    [Fact]
-    public void ForLoop_ReturnsOne()
+    [Theory]
+    [InlineData("void M() { for (int i = 0; i < 10; i++) { } }")]
+    [InlineData("void M() { while (true) { } }")]
+    [InlineData("void M() { do { } while (true); }")]
+    [InlineData("void M() { foreach (var x in new int[0]) { } }")]
+    [InlineData("int M() { return true ? 1 : 0; }")]
+    public void SingleLoopOrTernary_ReturnsOne(string code)
     {
-        Assert.Equal(1, Calc("void M() { for (int i = 0; i < 10; i++) { } }"));
+        Assert.Equal(1, Calc(code));
     }
 
     [Fact]
@@ -155,24 +160,6 @@ public class CognitiveComplexityTests
     // --- SonarSource spec compliance tests ---
 
     [Fact]
-    public void WhileLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { while (true) { } }"));
-    }
-
-    [Fact]
-    public void DoWhileLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { do { } while (true); }"));
-    }
-
-    [Fact]
-    public void ForeachLoop_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("void M() { foreach (var x in new int[0]) { } }"));
-    }
-
-    [Fact]
     public void DeconstructionForeach_NestedIf_AddsNestingIncrement()
     {
         // foreach 1 + if (1 + nesting 1) = 3
@@ -184,12 +171,6 @@ public class CognitiveComplexityTests
     {
         // catch: +1, finally: 0
         Assert.Equal(1, Calc("void M() { try { } catch { } finally { } }"));
-    }
-
-    [Fact]
-    public void ConditionalTernary_ReturnsOne()
-    {
-        Assert.Equal(1, Calc("int M() { return true ? 1 : 0; }"));
     }
 
     [Fact]

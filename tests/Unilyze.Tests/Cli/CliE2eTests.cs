@@ -202,8 +202,10 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("Unknown level", stderr);
     }
 
-    [Fact]
-    public void DiffSubcommand_MismatchedMetricsVersions_WarnsOnStderr()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2, "--fail-on-version-mismatch")]
+    public void DiffSubcommand_MismatchedMetricsVersions_WarnsOnStderr(int expectedExitCode, params string[] flags)
     {
         var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 1);
         var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 2);
@@ -215,42 +217,8 @@ public sealed class CliE2eTests : IDisposable
         File.WriteAllText(beforeFile, beforeJson);
         File.WriteAllText(afterFile, afterJson);
 
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
-        Assert.Equal(0, exitCode);
-        Assert.Contains("metrics versions differ", stderr);
-    }
-
-    [Fact]
-    public void DiffSubcommand_SameMetricsVersions_NoVersionWarning()
-    {
-        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: AnalysisResult.CurrentMetricsVersion);
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, json);
-        File.WriteAllText(afterFile, json);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain("metrics versions differ", stderr);
-    }
-
-    [Fact]
-    public void DiffSubcommand_FailOnVersionMismatch_ExitsTwo()
-    {
-        var before = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 1);
-        var after = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], MetricsVersion: 2);
-        var beforeJson = JsonSerializer.Serialize(before, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var afterJson = JsonSerializer.Serialize(after, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, beforeJson);
-        File.WriteAllText(afterFile, afterJson);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile, "--fail-on-version-mismatch");
-        Assert.Equal(2, exitCode);
+        var (exitCode, _, stderr) = Run(["diff", beforeFile, afterFile, .. flags]);
+        Assert.Equal(expectedExitCode, exitCode);
         Assert.Contains("metrics versions differ", stderr);
     }
 
@@ -469,22 +437,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void DiffSubcommand_SameLevels_NoLevelWarning()
-    {
-        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly");
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, json);
-        File.WriteAllText(afterFile, json);
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile);
-        Assert.Equal(0, exitCode);
-        Assert.DoesNotContain("analysis levels differ", stderr);
-    }
-
-    [Fact]
     public void DiffSubcommand_Help_ExitsZero()
     {
         var (exitCode, stdout, _) = Run("diff", "--help");
@@ -626,7 +578,8 @@ public sealed class CliE2eTests : IDisposable
     [Fact]
     public void DiffSubcommand_WithJsonFiles_ProducesDiff()
     {
-        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], []);
+        var result = new AnalysisResult("/test", DateTimeOffset.UtcNow, [], [], [], null, "SyntaxOnly",
+            MetricsVersion: AnalysisResult.CurrentMetricsVersion);
         var json = JsonSerializer.Serialize(result, new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
@@ -637,10 +590,12 @@ public sealed class CliE2eTests : IDisposable
         File.WriteAllText(beforeFile, json);
         File.WriteAllText(afterFile, json);
 
-        var (exitCode, stdout, _) = Run("diff", beforeFile, afterFile);
+        var (exitCode, stdout, stderr) = Run("diff", beforeFile, afterFile);
         Assert.Equal(0, exitCode);
         var doc = JsonDocument.Parse(stdout);
         Assert.Equal(JsonValueKind.Object, doc.RootElement.GetProperty("summary").ValueKind);
+        Assert.DoesNotContain("metrics versions differ", stderr);
+        Assert.DoesNotContain("analysis levels differ", stderr);
     }
 
     [Fact]
@@ -752,21 +707,13 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("deltaScore gate failed", stderr);
     }
 
-    [Fact]
-    public void Diff_FailOnDeltaBelow_WithInvalidThreshold_ExitsOne()
+    [Theory]
+    [InlineData("1.1")]
+    [InlineData("NaN")]
+    public void Diff_FailOnDeltaBelow_WithInvalidThreshold_ExitsOne(string threshold)
     {
         var (exitCode, _, stderr) = Run(
-            "diff", "before.json", "after.json", "--fail-on-delta-below", "1.1");
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("number from 0 to 1", stderr);
-    }
-
-    [Fact]
-    public void Diff_FailOnDeltaBelow_WithNaN_ExitsOne()
-    {
-        var (exitCode, _, stderr) = Run(
-            "diff", "before.json", "after.json", "--fail-on-delta-below", "NaN");
+            "diff", "before.json", "after.json", "--fail-on-delta-below", threshold);
 
         Assert.Equal(1, exitCode);
         Assert.Contains("number from 0 to 1", stderr);
@@ -1165,37 +1112,46 @@ public sealed class CliE2eTests : IDisposable
         Assert.Contains("Unknown option: '--projects'", stderr);
     }
 
-    [Fact]
-    public void Analyze_UnknownOption_ExitsUsageError()
+    // Options are validated before any input is read, so the paths need not exist.
+    [Theory]
+    [InlineData("-p", ".")]
+    [InlineData("config", "list")]
+    [InlineData("skills", "list")]
+    [InlineData("diff", "before.json", "after.json")]
+    [InlineData("hotspot", "-p", ".")]
+    [InlineData("trend", ".")]
+    [InlineData("calibrate", ".")]
+    [InlineData("statusline", "-p", ".")]
+    [InlineData("metrics")]
+    [InlineData("schema")]
+    [InlineData("query")]
+    public void UnknownOption_ExitsUsageError(params string[] args)
     {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("-p", _tempDir, "--bogus");
+        var (exitCode, _, stderr) = Run([.. args, "--bogus"]);
         Assert.Equal(1, exitCode);
         Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
-    [Fact]
-    public void Analyze_UnknownSubcommand_ExitsUsageError()
+    [Theory]
+    [InlineData("nonexistent", null, "nonexistent")]
+    [InlineData("dif", "diff", "dif")]
+    [InlineData("trendd", "trend", "trendd")]
+    [InlineData("calibrated", "calibrate", "calibrated")]
+    [InlineData("statuslin", "statusline", "statuslin", "-p", ".")]
+    [InlineData("nonexistent", null, "config", "nonexistent")]
+    [InlineData("nonexistent", null, "skills", "nonexistent")]
+    [InlineData("bogus", null, "hotspot", "bogus", "-p", ".")]
+    [InlineData("bogus", null, "badge", "bogus", "-p", ".")]
+    [InlineData("bogus", null, "metrics", "bogus")]
+    [InlineData("bogus", null, "schema", "bogus")]
+    [InlineData("bogus", null, "query", "bogus", "-i", "snap.json")]
+    public void UnknownSubcommand_ExitsUsageError(string unknown, string? suggestion, params string[] args)
     {
-        var (exitCode, _, stderr) = Run("nonexistent");
+        var (exitCode, _, stderr) = Run(args);
         Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'nonexistent'", stderr);
-    }
-
-    [Fact]
-    public void Config_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("config", "nonexistent");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'nonexistent'", stderr);
-    }
-
-    [Fact]
-    public void Config_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("config", "list", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
+        Assert.Contains($"Unknown subcommand: '{unknown}'", stderr);
+        if (suggestion is not null)
+            Assert.Contains($"Did you mean '{suggestion}'?", stderr);
     }
 
     [Fact]
@@ -1207,67 +1163,11 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Skills_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("skills", "nonexistent");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'nonexistent'", stderr);
-    }
-
-    [Fact]
-    public void Skills_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("skills", "list", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
     public void Skills_List_HappyPath_ExitsZero()
     {
         var (exitCode, _, stderr) = Run("skills", "list");
         Assert.Equal(0, exitCode);
         Assert.Contains("unilyze Skills Status:", stderr);
-    }
-
-    [Fact]
-    public void Diff_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("dif");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'dif'", stderr);
-        Assert.Contains("Did you mean 'diff'?", stderr);
-    }
-
-    [Fact]
-    public void Diff_UnknownOption_ExitsUsageError()
-    {
-        var beforeFile = Path.Combine(_tempDir, "before.json");
-        var afterFile = Path.Combine(_tempDir, "after.json");
-        File.WriteAllText(beforeFile, "{}");
-        File.WriteAllText(afterFile, "{}");
-
-        var (exitCode, _, stderr) = Run("diff", beforeFile, afterFile, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
-    public void Hotspot_UnknownSubcommand_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("hotspot", "bogus", "-p", _tempDir);
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Hotspot_UnknownOption_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("hotspot", "-p", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
     [Fact]
@@ -1359,23 +1259,6 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Trend_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("trendd");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'trendd'", stderr);
-        Assert.Contains("Did you mean 'trend'?", stderr);
-    }
-
-    [Fact]
-    public void Trend_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("trend", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
     public void Trend_HappyPath_ExitsZero()
     {
         var snapshot = JsonSerializer.Serialize(
@@ -1427,23 +1310,6 @@ public sealed class CliE2eTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Contains("unilyze calibrate", stdout);
         Assert.Contains("dir-of-jsons", stdout);
-    }
-
-    [Fact]
-    public void Calibrate_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("calibrated");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'calibrated'", stderr);
-        Assert.Contains("Did you mean 'calibrate'?", stderr);
-    }
-
-    [Fact]
-    public void Calibrate_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("calibrate", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
     [Fact]
@@ -1528,70 +1394,11 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
-    public void Statusline_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("statuslin", "-p", ".");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'statuslin'", stderr);
-        Assert.Contains("Did you mean 'statusline'?", stderr);
-    }
-
-    [Fact]
-    public void Statusline_UnknownOption_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("statusline", "-p", _tempDir, "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
-    public void Badge_UnknownSubcommand_ExitsUsageError()
-    {
-        WriteSimpleProject();
-        var (exitCode, _, stderr) = Run("badge", "bogus", "-p", _tempDir);
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Metrics_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("metrics", "bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Metrics_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("metrics", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
     public void Metrics_HappyPath_ExitsZero()
     {
         var (exitCode, stdout, _) = Run("metrics");
         Assert.Equal(0, exitCode);
         Assert.Contains("unilyze metrics", stdout);
-    }
-
-    [Fact]
-    public void Schema_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("schema", "bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
-    }
-
-    [Fact]
-    public void Schema_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("schema", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
     }
 
     [Fact]
@@ -1623,22 +1430,6 @@ public sealed class CliE2eTests : IDisposable
                 .ToArray();
             Assert.Equal(manualKeys, baseRefKeys);
         }
-    }
-
-    [Fact]
-    public void Query_UnknownOption_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("query", "--bogus");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown option: '--bogus'", stderr);
-    }
-
-    [Fact]
-    public void Query_UnknownSubcommand_ExitsUsageError()
-    {
-        var (exitCode, _, stderr) = Run("query", "bogus", "-i", "snap.json");
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Unknown subcommand: 'bogus'", stderr);
     }
 
     [Fact]

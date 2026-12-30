@@ -121,15 +121,17 @@ public class DIContainerAnalyzerTests
 
     // --- Zenject: Syntactic ---
 
-    [Fact]
-    public void Zenject_Bind_To_AsSingle_Syntactic()
+    [Theory]
+    [InlineData("AsSingle", "Singleton")]
+    [InlineData("AsTransient", "Transient")]
+    public void Zenject_Bind_To_Syntactic(string scopeMethod, string lifetime)
     {
-        var code = """
+        var code = $$"""
             class IService { }
             class ServiceImpl { }
             class Installer {
                 void Configure(object container) {
-                    container.Bind<IService>().To<ServiceImpl>().AsSingle();
+                    container.Bind<IService>().To<ServiceImpl>().{{scopeMethod}}();
                 }
             }
             """;
@@ -138,37 +140,19 @@ public class DIContainerAnalyzerTests
         Assert.Equal("IService", reg.ServiceType);
         Assert.Equal("ServiceImpl", reg.ImplementationType);
         Assert.Equal("Zenject", reg.ContainerType);
-        Assert.Equal("Singleton", reg.Lifetime);
+        Assert.Equal(lifetime, reg.Lifetime);
     }
 
-    [Fact]
-    public void Zenject_Bind_To_AsTransient_Syntactic()
+    [Theory]
+    [InlineData("BindInterfacesTo", "AsSingle", "Singleton")]
+    [InlineData("BindInterfacesAndSelfTo", "AsCached", "Scoped")]
+    public void Zenject_BindInterfaces_Syntactic(string bindMethod, string scopeMethod, string lifetime)
     {
-        var code = """
-            class IService { }
+        var code = $$"""
             class ServiceImpl { }
             class Installer {
                 void Configure(object container) {
-                    container.Bind<IService>().To<ServiceImpl>().AsTransient();
-                }
-            }
-            """;
-        var regs = AnalyzeSyntactic(code);
-        var reg = Assert.Single(regs);
-        Assert.Equal("IService", reg.ServiceType);
-        Assert.Equal("ServiceImpl", reg.ImplementationType);
-        Assert.Equal("Zenject", reg.ContainerType);
-        Assert.Equal("Transient", reg.Lifetime);
-    }
-
-    [Fact]
-    public void Zenject_BindInterfacesTo_Syntactic()
-    {
-        var code = """
-            class ServiceImpl { }
-            class Installer {
-                void Configure(object container) {
-                    container.BindInterfacesTo<ServiceImpl>().AsSingle();
+                    container.{{bindMethod}}<ServiceImpl>().{{scopeMethod}}();
                 }
             }
             """;
@@ -177,32 +161,15 @@ public class DIContainerAnalyzerTests
         Assert.Equal("ServiceImpl", reg.ServiceType);
         Assert.Equal("ServiceImpl", reg.ImplementationType);
         Assert.Equal("Zenject", reg.ContainerType);
-        Assert.Equal("Singleton", reg.Lifetime);
-    }
-
-    [Fact]
-    public void Zenject_BindInterfacesAndSelfTo_Syntactic()
-    {
-        var code = """
-            class ServiceImpl { }
-            class Installer {
-                void Configure(object container) {
-                    container.BindInterfacesAndSelfTo<ServiceImpl>().AsCached();
-                }
-            }
-            """;
-        var regs = AnalyzeSyntactic(code);
-        var reg = Assert.Single(regs);
-        Assert.Equal("ServiceImpl", reg.ServiceType);
-        Assert.Equal("ServiceImpl", reg.ImplementationType);
-        Assert.Equal("Zenject", reg.ContainerType);
-        Assert.Equal("Scoped", reg.Lifetime);
+        Assert.Equal(lifetime, reg.Lifetime);
     }
 
     // --- Common ---
 
-    [Fact]
-    public void NoDICode_ReturnsEmptyList()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoDICode_ReturnsEmptyList(bool semantic)
     {
         var code = """
             class Calculator {
@@ -213,24 +180,7 @@ public class DIContainerAnalyzerTests
                 }
             }
             """;
-        var regs = AnalyzeSyntactic(code);
-        Assert.Empty(regs);
-    }
-
-    [Fact]
-    public void NoDICode_Semantic_ReturnsEmptyList()
-    {
-        var code = """
-            class Calculator {
-                int Add(int a, int b) => a + b;
-                void DoWork() {
-                    var x = new System.Collections.Generic.List<int>();
-                    x.Add(1);
-                }
-            }
-            """;
-        var regs = AnalyzeSemantic(code);
-        Assert.Empty(regs);
+        Assert.Empty(semantic ? AnalyzeSemantic(code) : AnalyzeSyntactic(code));
     }
 
     [Fact]

@@ -27,20 +27,22 @@ public sealed class HotPathEscalationTests : IDisposable
             Directory.Delete(_tempDir, recursive: true);
     }
 
+    const string BoxingInUpdate = UnityStub + """
+        using UnityEngine;
+
+        public class Player : UnityEngine.MonoBehaviour
+        {
+            void Update()
+            {
+                object o = 42;
+            }
+        }
+        """;
+
     [Fact]
     public void Enrich_BoxingInUpdate_EscalatesToCritical()
     {
-        WriteSources(UnityStub + """
-            using UnityEngine;
-
-            public class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    object o = 42;
-                }
-            }
-            """);
+        WriteSources(BoxingInUpdate);
 
         var metrics = EnrichFromDisk();
         var smell = FindSmell(metrics, "Player", CodeSmellKind.BoxingAllocation, "Update");
@@ -93,8 +95,10 @@ public sealed class HotPathEscalationTests : IDisposable
         Assert.Null(FindMetrics(metrics, "PlainClass").HotPathMethodCount);
     }
 
-    [Fact]
-    public void Enrich_ClosureInCoroutine_EscalatesToCritical()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Enrich_ClosureInCoroutine_EscalatesToCritical(bool syntaxOnly)
     {
         WriteSources(UnityStub + """
             using System;
@@ -112,38 +116,12 @@ public sealed class HotPathEscalationTests : IDisposable
             }
             """);
 
-        var metrics = EnrichFromDisk();
+        var metrics = EnrichFromDisk(syntaxOnly: syntaxOnly);
         var smell = FindSmell(metrics, "Player", CodeSmellKind.ClosureCapture, "MyCoroutine");
 
         Assert.Equal(SmellSeverity.Critical, smell.Severity);
         Assert.True(smell.InHotPath);
         Assert.Equal(1, FindMetrics(metrics, "Player").HotPathMethodCount);
-    }
-
-    [Fact]
-    public void Enrich_ClosureInCoroutine_SyntaxOnly_EscalatesToCritical()
-    {
-        WriteSources(UnityStub + """
-            using System;
-            using System.Collections;
-            using UnityEngine;
-
-            public class Player : UnityEngine.MonoBehaviour
-            {
-                IEnumerator MyCoroutine()
-                {
-                    int count = 0;
-                    Action a = () => Console.WriteLine(count);
-                    yield break;
-                }
-            }
-            """);
-
-        var metrics = EnrichFromDisk(syntaxOnly: true);
-        var smell = FindSmell(metrics, "Player", CodeSmellKind.ClosureCapture, "MyCoroutine");
-
-        Assert.Equal(SmellSeverity.Critical, smell.Severity);
-        Assert.True(smell.InHotPath);
     }
 
     [Fact]
@@ -206,17 +184,7 @@ public sealed class HotPathEscalationTests : IDisposable
     [Fact]
     public void Enrich_EscalatedBoxing_SarifLevelIsErrorAndLinePreserved()
     {
-        WriteSources(UnityStub + """
-            using UnityEngine;
-
-            public class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    object o = 42;
-                }
-            }
-            """);
+        WriteSources(BoxingInUpdate);
 
         var metrics = EnrichFromDisk();
         var smell = FindSmell(metrics, "Player", CodeSmellKind.BoxingAllocation, "Update");
@@ -239,17 +207,7 @@ public sealed class HotPathEscalationTests : IDisposable
     [Fact]
     public void Enrich_HotPathCritical_FailsSmellsGateWithHighFailOver()
     {
-        WriteSources(UnityStub + """
-            using UnityEngine;
-
-            public class Player : UnityEngine.MonoBehaviour
-            {
-                void Update()
-                {
-                    object o = 42;
-                }
-            }
-            """);
+        WriteSources(BoxingInUpdate);
 
         var metrics = EnrichFromDisk();
         var result = new AnalysisResult(

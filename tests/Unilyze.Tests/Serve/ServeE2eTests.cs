@@ -278,12 +278,14 @@ public sealed class ServeE2eTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact]
-    public async Task Api_WrongPortHost_IsRejected()
+    [Theory]
+    [InlineData("127.0.0.1:1")]
+    [InlineData("evil.example.com")]
+    public async Task ForeignHostHeader_IsRejected(string host)
     {
         using var serve = ServeProcess.Start(NewProject());
         var request = new HttpRequestMessage(HttpMethod.Get, serve.BaseUrl);
-        request.Headers.Host = "127.0.0.1:1";
+        request.Headers.Host = host;
 
         using var response = await serve.Client.SendAsync(request);
 
@@ -341,16 +343,6 @@ public sealed class ServeE2eTests : IDisposable
         Assert.Equal("BASELINE_APPLY_FAILED", failed.LastErrorCode);
         Assert.DoesNotContain(dir, failed.LastError ?? string.Empty);
         Assert.Equal(ready.SnapshotEtag, failed.SnapshotEtag);
-    }
-
-    [Fact]
-    public async Task NonLoopbackHost_IsRejected()
-    {
-        using var serve = ServeProcess.Start(NewProject());
-        var req = new HttpRequestMessage(HttpMethod.Get, serve.BaseUrl);
-        req.Headers.Host = "evil.example.com";
-        using var resp = await serve.Client.SendAsync(req);
-        Assert.NotEqual(HttpStatusCode.OK, resp.StatusCode);
     }
 
     // A cross-platform way to make the next analysis throw (not a tolerated C# parse error):

@@ -149,107 +149,53 @@ public sealed class ProgramHelpersTests
 
     // --- FilterAssemblies ---
 
+    static readonly List<AsmdefInfo> CoreAndUi =
+    [
+        new("App.Core", "/dir1", []),
+        new("App.UI", "/dir2", [])
+    ];
+
     [Fact]
     public void FilterAssemblies_NoFilter_ReturnsAll()
     {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, null, null);
-        Assert.Equal(2, result.Count);
+        Assert.Equal(CoreAndUi, ProgramHelpers.FilterAssemblies(CoreAndUi, null, null));
     }
 
-    [Fact]
-    public void FilterAssemblies_ExactNameMatch()
+    [Theory]
+    [InlineData("App.Core")]
+    [InlineData("Core")]
+    public void FilterAssemblies_MatchesFullNameOrSuffix(string name)
     {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, null, "App.Core");
-        Assert.Single(result);
-        Assert.Equal("App.Core", result[0].Name);
-    }
-
-    [Fact]
-    public void FilterAssemblies_SuffixMatch()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, null, "Core");
-        Assert.Single(result);
-        Assert.Equal("App.Core", result[0].Name);
+        var result = ProgramHelpers.FilterAssemblies(CoreAndUi, null, name);
+        Assert.Equal("App.Core", Assert.Single(result).Name);
     }
 
     [Fact]
     public void FilterAssemblies_PrefixFilter()
     {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", []),
-            new("Lib.Util", "/dir3", [])
-        };
-        var result = ProgramHelpers.FilterAssemblies(asmdefs, "App.", null);
-        Assert.Equal(2, result.Count);
-        Assert.All(result, a => Assert.StartsWith("App.", a.Name));
+        var result = ProgramHelpers.FilterAssemblies(
+            [.. CoreAndUi, new("Lib.Util", "/dir3", [])], "App.", null);
+        Assert.Equal(CoreAndUi, result);
     }
 
     [Fact]
     public void FilterAssemblies_NotFound_ThrowsInvalidOperationException()
     {
-        var asmdefs = new List<AsmdefInfo> { new("App.Core", "/dir1", []) };
         Assert.Throws<InvalidOperationException>(() =>
-            ProgramHelpers.FilterAssemblies(asmdefs, null, "NonExistent"));
+            ProgramHelpers.FilterAssemblies(CoreAndUi, null, "NonExistent"));
     }
 
     // --- DetectCommonPrefix ---
 
-    [Fact]
-    public void DetectCommonPrefix_SingleAssembly_ReturnsNull()
+    [Theory]
+    [InlineData(null, "App.Core")]
+    [InlineData(null, "Alpha.Core", "Beta.UI")]
+    [InlineData("App.", "App.Core", "App.UI", "App.Domain")]
+    [InlineData("Company.App.", "Company.App.Core", "Company.App.UI")]
+    public void DetectCommonPrefix_ReturnsSharedPrefixOrNull(string? expected, params string[] names)
     {
-        var asmdefs = new List<AsmdefInfo> { new("App.Core", "/dir", []) };
-        Assert.Null(ProgramHelpers.DetectCommonPrefix(asmdefs));
-    }
-
-    [Fact]
-    public void DetectCommonPrefix_CommonPrefix_Detected()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("App.Core", "/dir1", []),
-            new("App.UI", "/dir2", []),
-            new("App.Domain", "/dir3", [])
-        };
-        Assert.Equal("App.", ProgramHelpers.DetectCommonPrefix(asmdefs));
-    }
-
-    [Fact]
-    public void DetectCommonPrefix_NoCommonPrefix_ReturnsNull()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("Alpha.Core", "/dir1", []),
-            new("Beta.UI", "/dir2", [])
-        };
-        Assert.Null(ProgramHelpers.DetectCommonPrefix(asmdefs));
-    }
-
-    [Fact]
-    public void DetectCommonPrefix_MultiLevelPrefix()
-    {
-        var asmdefs = new List<AsmdefInfo>
-        {
-            new("Company.App.Core", "/dir1", []),
-            new("Company.App.UI", "/dir2", [])
-        };
-        Assert.Equal("Company.App.", ProgramHelpers.DetectCommonPrefix(asmdefs));
+        var asmdefs = names.Select(name => new AsmdefInfo(name, "/dir", [])).ToList();
+        Assert.Equal(expected, ProgramHelpers.DetectCommonPrefix(asmdefs));
     }
 
     // --- ResolveAssetsDir ---

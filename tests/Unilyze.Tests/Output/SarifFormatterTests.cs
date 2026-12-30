@@ -223,131 +223,28 @@ public class SarifFormatterTests
         Assert.Equal("Foo", props["methodName"]!.GetValue<string>());
         Assert.Equal(12, props["cognitiveComplexity"]!.GetValue<int>());
         Assert.Equal(20, props["cyclomaticComplexity"]!.GetValue<int>());
+        Assert.Equal(4, props["parameterCount"]!.GetValue<int>());
+        Assert.Equal(60, props["methodLineCount"]!.GetValue<int>());
     }
 
-    [Fact]
-    public void ExcessiveParameters_MapsToUNI003()
+    [Theory]
+    [InlineData(CodeSmellKind.ExcessiveParameters, "TooManyArgs", "UNI003")]
+    [InlineData(CodeSmellKind.HighCoupling, null, "UNI007")]
+    [InlineData(CodeSmellKind.LowMaintainability, "HardToMaintain", "UNI008")]
+    [InlineData(CodeSmellKind.CyclicDependency, null, "UNI009")]
+    [InlineData(CodeSmellKind.DeepInheritance, null, "UNI010")]
+    internal void WarningSmell_MapsToRuleId(CodeSmellKind kind, string? methodName, string ruleId)
     {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.ExcessiveParameters, SmellSeverity.Warning,
-                "TestClass", "TooManyArgs", "8 parameters (threshold: 5)")
-        };
-        var methods = new List<MethodMetrics>
-        {
-            new("TooManyArgs", 3, 2, 1, 8, 20, StartLine: 30)
-        };
-        var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI003", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("TooManyArgs", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal("TooManyArgs", props["methodName"]!.GetValue<string>());
-        Assert.Equal(8, props["parameterCount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void HighCoupling_MapsToUNI007()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.HighCoupling, SmellSeverity.Warning,
-                "HubClass", null, "CBO 30 (threshold: 20)")
-        };
         var typeMetrics = MakeTypeMetrics(
-            typeName: "HubClass", lineCount: 400, methodCount: 15, smells: smells);
-        var result = MakeResult([typeMetrics]);
+            methods: methodName is null ? [] : [new(methodName, 3, 2, 1, 8, 20, StartLine: 30)],
+            smells: [new(kind, SmellSeverity.Warning, "TestClass", methodName, "detail")]);
 
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
+        var doc = JsonNode.Parse(SarifFormatter.Generate(MakeResult([typeMetrics])))!;
         var r = doc["runs"]![0]!["results"]![0]!;
 
-        Assert.Equal("UNI007", r["ruleId"]!.GetValue<string>());
+        Assert.Equal(ruleId, r["ruleId"]!.GetValue<string>());
         Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("HubClass", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal(400, props["lineCount"]!.GetValue<int>());
-        Assert.Equal(15, props["methodCount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void LowMaintainability_MapsToUNI008()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.LowMaintainability, SmellSeverity.Warning,
-                "TestClass", "HardToMaintain", "MI 35.0 (threshold: 40)")
-        };
-        var methods = new List<MethodMetrics>
-        {
-            new("HardToMaintain", 15, 12, 4, 3, 80, StartLine: 60, MaintainabilityIndex: 35.0)
-        };
-        var typeMetrics = MakeTypeMetrics(methods: methods, smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI008", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("HardToMaintain", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal("HardToMaintain", props["methodName"]!.GetValue<string>());
-        Assert.Equal(80, props["methodLineCount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void CyclicDependency_MapsToUNI009()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.CyclicDependency, SmellSeverity.Warning,
-                "CycleClass", null, "involved in cyclic dependency")
-        };
-        var typeMetrics = MakeTypeMetrics(typeName: "CycleClass", smells: smells);
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI009", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("CycleClass", r["message"]!["text"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void DeepInheritance_MapsToUNI010()
-    {
-        var smells = new List<CodeSmell>
-        {
-            new(CodeSmellKind.DeepInheritance, SmellSeverity.Warning,
-                "DeeplyNested", null, "DIT 6 (threshold: 4)")
-        };
-        var typeMetrics = MakeTypeMetrics(typeName: "DeeplyNested", smells: smells) with { Dit = 6 };
-        var result = MakeResult([typeMetrics]);
-
-        var json = SarifFormatter.Generate(result);
-        var doc = JsonNode.Parse(json)!;
-        var r = doc["runs"]![0]!["results"]![0]!;
-
-        Assert.Equal("UNI010", r["ruleId"]!.GetValue<string>());
-        Assert.Equal("warning", r["level"]!.GetValue<string>());
-        Assert.Contains("DeeplyNested", r["message"]!["text"]!.GetValue<string>());
-
-        var props = r["properties"]!;
-        Assert.Equal(100, props["lineCount"]!.GetValue<int>());
-        Assert.Equal(5, props["methodCount"]!.GetValue<int>());
+        Assert.Contains(methodName ?? "TestClass", r["message"]!["text"]!.GetValue<string>());
     }
 
     [Fact]

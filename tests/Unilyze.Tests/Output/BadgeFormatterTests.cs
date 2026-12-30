@@ -16,26 +16,17 @@ public sealed class BadgeFormatterTests
         Assert.Equal("brightgreen", badge.Color);
     }
 
-    [Fact]
-    public void Build_CodeHealth_WarningLocWeightedAverage_ReturnsYellow()
+    [Theory]
+    [InlineData(6.1, "yellow")]
+    [InlineData(3.8, "red")]
+    public void Build_CodeHealth_ColorFollowsLocWeightedAverage(double locWeightedAverage, string expectedColor)
     {
         var summary = new StatuslineFormatter.Summary(
-            9.2, 6.1, 0, 0, 10, 80, 0, 0,
-            LocWeightedAverageCodeHealth: 6.1);
+            9.2, 4.8, 0, 0, 10, 80, 0, 0,
+            LocWeightedAverageCodeHealth: locWeightedAverage);
         var badge = BadgeFormatter.Build(BadgeMetric.CodeHealth, summary);
 
-        Assert.Equal("yellow", badge.Color);
-    }
-
-    [Fact]
-    public void Build_CodeHealth_AlertLocWeightedAverage_ReturnsRed()
-    {
-        var summary = new StatuslineFormatter.Summary(
-            8.0, 4.8, 0, 0, 10, 80, 0, 0,
-            LocWeightedAverageCodeHealth: 3.8);
-        var badge = BadgeFormatter.Build(BadgeMetric.CodeHealth, summary);
-
-        Assert.Equal("red", badge.Color);
+        Assert.Equal(expectedColor, badge.Color);
     }
 
     [Theory]
@@ -52,35 +43,19 @@ public sealed class BadgeFormatterTests
         Assert.Equal(expectedColor, badge.Color);
     }
 
-    [Fact]
-    public void Build_Smells_NoWarnings_ReturnsBrightgreen()
+    [Theory]
+    [InlineData(0, 0, "0", "brightgreen")]
+    [InlineData(12, 0, "12", "yellow")]
+    [InlineData(12, 3, "12", "red")]
+    public void Build_Smells_ReturnsWarningCountAndColor(
+        int warnings, int criticals, string expectedMessage, string expectedColor)
     {
-        var summary = new StatuslineFormatter.Summary(9.0, 9.0, 0, 0, 10, 80, 0, 0);
+        var summary = new StatuslineFormatter.Summary(9.0, 9.0, warnings, criticals, 10, 80, 0, 0);
         var badge = BadgeFormatter.Build(BadgeMetric.Smells, summary);
 
         Assert.Equal("smells", badge.Label);
-        Assert.Equal("0", badge.Message);
-        Assert.Equal("brightgreen", badge.Color);
-    }
-
-    [Fact]
-    public void Build_Smells_WarningsOnly_ReturnsYellow()
-    {
-        var summary = new StatuslineFormatter.Summary(9.0, 9.0, 12, 0, 10, 80, 0, 0);
-        var badge = BadgeFormatter.Build(BadgeMetric.Smells, summary);
-
-        Assert.Equal("12", badge.Message);
-        Assert.Equal("yellow", badge.Color);
-    }
-
-    [Fact]
-    public void Build_Smells_Criticals_ReturnsRed()
-    {
-        var summary = new StatuslineFormatter.Summary(9.0, 9.0, 12, 3, 10, 80, 0, 0);
-        var badge = BadgeFormatter.Build(BadgeMetric.Smells, summary);
-
-        Assert.Equal("12", badge.Message);
-        Assert.Equal("red", badge.Color);
+        Assert.Equal(expectedMessage, badge.Message);
+        Assert.Equal(expectedColor, badge.Color);
     }
 
     [Theory]
@@ -121,18 +96,17 @@ public sealed class BadgeFormatterTests
     }
 
     [Theory]
-    [InlineData("CodeHealth", true, "codehealth")]
-    [InlineData("mi", true, "mi")]
-    [InlineData("SMELLS", true, "smells")]
-    [InlineData("energy", true, "energy")]
-    [InlineData("", true, "codehealth")]
-    [InlineData("bogus", false, "codehealth")]
-    public void TryParseMetric_ParsesKnownValues(string? value, bool expected, string expectedMetricStr)
+    [InlineData("CodeHealth", true, BadgeMetric.CodeHealth)]
+    [InlineData("mi", true, BadgeMetric.Mi)]
+    [InlineData("SMELLS", true, BadgeMetric.Smells)]
+    [InlineData("energy", true, BadgeMetric.Energy)]
+    [InlineData("dup", true, BadgeMetric.Dup)]
+    [InlineData("", true, BadgeMetric.CodeHealth)]
+    [InlineData(null, true, BadgeMetric.CodeHealth)]
+    [InlineData("bogus", false, BadgeMetric.CodeHealth)]
+    internal void TryParseMetric_ParsesKnownValues(string? value, bool expected, BadgeMetric expectedMetric)
     {
-        var result = BadgeFormatter.TryParseMetric(value, out var metric);
-
-        Assert.Equal(expected, result);
-        BadgeFormatter.TryParseMetric(expectedMetricStr, out var expectedMetric);
+        Assert.Equal(expected, BadgeFormatter.TryParseMetric(value, out var metric));
         Assert.Equal(expectedMetric, metric);
     }
 
@@ -166,15 +140,6 @@ public sealed class BadgeFormatterTests
         Assert.False(root.TryGetProperty("analysisLevel", out _));
     }
 
-    [Fact]
-    public void TryParseMetric_Null_ReturnsCodeHealth()
-    {
-        var result = BadgeFormatter.TryParseMetric(null, out var metric);
-
-        Assert.True(result);
-        Assert.Equal(BadgeMetric.CodeHealth, metric);
-    }
-
     [Theory]
     [InlineData(null, true, BadgeFormat.Json)]
     [InlineData("", true, BadgeFormat.Json)]
@@ -187,14 +152,6 @@ public sealed class BadgeFormatterTests
 
         Assert.Equal(expectedResult, result);
         Assert.Equal(expectedFormat, format);
-    }
-
-    [Fact]
-    public void TryParseMetric_ParsesDup()
-    {
-        var result = BadgeFormatter.TryParseMetric("dup", out var metric);
-        Assert.True(result);
-        Assert.Equal(BadgeMetric.Dup, metric);
     }
 
     [Theory]
@@ -230,23 +187,16 @@ public sealed class BadgeFormatterTests
         Assert.Equal("lightgrey", badge.Color);
     }
 
-    [Fact]
-    public void Build_Dup_LowPercent_ReturnsBrightgreen()
-    {
-        var summary = new StatuslineFormatter.Summary(0, 0, 0, 0, 5, 0, 0, 0);
-        var badge = BadgeFormatter.Build(BadgeMetric.Dup, summary, duplicationPercent: 1.5);
-        Assert.Equal("duplication", badge.Label);
-        Assert.Equal("1.5%", badge.Message);
-        Assert.Equal("brightgreen", badge.Color);
-    }
-
     [Theory]
-    [InlineData(5.0, "yellow")]
-    [InlineData(12.0, "red")]
-    public void Build_Dup_PercentBands(double percent, string expectedColor)
+    [InlineData(1.5, "1.5%", "brightgreen")]
+    [InlineData(5.0, "5.0%", "yellow")]
+    [InlineData(12.0, "12.0%", "red")]
+    public void Build_Dup_PercentBands(double percent, string expectedMessage, string expectedColor)
     {
         var summary = new StatuslineFormatter.Summary(0, 0, 0, 0, 5, 0, 0, 0);
         var badge = BadgeFormatter.Build(BadgeMetric.Dup, summary, duplicationPercent: percent);
+        Assert.Equal("duplication", badge.Label);
+        Assert.Equal(expectedMessage, badge.Message);
         Assert.Equal(expectedColor, badge.Color);
     }
 }

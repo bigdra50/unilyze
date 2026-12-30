@@ -361,103 +361,50 @@ public class DiffCalculatorTests
         Assert.Equal("Improved", improved!["status"]!.GetValue<string>());
     }
 
-    // --- MI higher-is-better ---
+    // --- One metric changes ---
 
-    [Fact]
-    public void ImprovedType_HigherAverageMI()
+    public static TheoryData<string, double, double, bool> SingleMetricChanges => new()
     {
-        var before = MakeResult([MakeTypeMetrics() with { AverageMaintainabilityIndex = 60.0 }]);
-        var after = MakeResult([MakeTypeMetrics() with { AverageMaintainabilityIndex = 80.0 }]);
+        { nameof(TypeMetrics.AverageMaintainabilityIndex), 60.0, 80.0, true },
+        { nameof(TypeMetrics.AverageMaintainabilityIndex), 80.0, 60.0, false },
+        { nameof(TypeMetrics.MinMaintainabilityIndex), 40.0, 55.0, true },
+        { nameof(TypeMetrics.Lcom), 0.8, 0.3, true },
+        { nameof(TypeMetrics.Lcom), 0.3, 0.9, false },
+        { nameof(TypeMetrics.Instability), 0.9, 0.4, true },
+        { nameof(TypeMetrics.Cbo), 10, 4, true },
+        { nameof(TypeMetrics.Dit), 1, 5, false },
+    };
 
-        var diff = DiffCalculator.Compare(before, after);
+    [Theory]
+    [MemberData(nameof(SingleMetricChanges))]
+    public void SingleMetricChange_ClassifiesTypeAndReportsDelta(
+        string metric, double beforeValue, double afterValue, bool improved)
+    {
+        var diff = DiffCalculator.Compare(
+            MakeResult([WithMetric(metric, beforeValue)]),
+            MakeResult([WithMetric(metric, afterValue)]));
 
-        Assert.Equal(1, diff.Summary.ImprovedCount);
-        Assert.Single(diff.Improved);
-        var delta = diff.Improved[0].DoubleDeltas.First(d => d.Name == "AverageMaintainabilityIndex");
-        Assert.Equal(60.0, delta.Before);
-        Assert.Equal(80.0, delta.After);
-        Assert.Equal(20.0, delta.Delta);
+        Assert.Equal(improved ? 1 : 0, diff.Summary.ImprovedCount);
+        Assert.Equal(improved ? 0 : 1, diff.Summary.DegradedCount);
+        var type = Assert.Single(improved ? diff.Improved : diff.Degraded);
+        var deltas = type.DoubleDeltas.Select(d => (d.Name, d.Before, d.After, d.Delta))
+            .Concat(type.IntDeltas.Select(d => (d.Name, (double)d.Before, (double)d.After, (double)d.Delta)));
+        var (_, before, after, delta) = deltas.Single(d => d.Item1 == metric);
+        Assert.Equal(beforeValue, before);
+        Assert.Equal(afterValue, after);
+        Assert.Equal(afterValue - beforeValue, delta, precision: 9);
     }
 
-    [Fact]
-    public void ImprovedType_HigherMinMI()
+    static TypeMetrics WithMetric(string metric, double value) => metric switch
     {
-        var before = MakeResult([MakeTypeMetrics() with { MinMaintainabilityIndex = 40.0 }]);
-        var after = MakeResult([MakeTypeMetrics() with { MinMaintainabilityIndex = 55.0 }]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.ImprovedCount);
-        Assert.Single(diff.Improved);
-        var delta = diff.Improved[0].DoubleDeltas.First(d => d.Name == "MinMaintainabilityIndex");
-        Assert.Equal(40.0, delta.Before);
-        Assert.Equal(55.0, delta.After);
-        Assert.Equal(15.0, delta.Delta);
-    }
-
-    [Fact]
-    public void DegradedType_LowerMI()
-    {
-        var before = MakeResult([MakeTypeMetrics() with { AverageMaintainabilityIndex = 80.0 }]);
-        var after = MakeResult([MakeTypeMetrics() with { AverageMaintainabilityIndex = 60.0 }]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.DegradedCount);
-        Assert.Single(diff.Degraded);
-        var delta = diff.Degraded[0].DoubleDeltas.First(d => d.Name == "AverageMaintainabilityIndex");
-        Assert.Equal(-20.0, delta.Delta);
-    }
-
-    // --- Lcom lower-is-better ---
-
-    [Fact]
-    public void ImprovedType_LowerLcom()
-    {
-        var before = MakeResult([MakeTypeMetrics(lcom: 0.8)]);
-        var after = MakeResult([MakeTypeMetrics(lcom: 0.3)]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.ImprovedCount);
-        Assert.Single(diff.Improved);
-        var delta = diff.Improved[0].DoubleDeltas.First(d => d.Name == "Lcom");
-        Assert.Equal(0.8, delta.Before);
-        Assert.Equal(0.3, delta.After);
-        Assert.True(delta.Delta < 0);
-    }
-
-    [Fact]
-    public void DegradedType_HigherLcom()
-    {
-        var before = MakeResult([MakeTypeMetrics(lcom: 0.3)]);
-        var after = MakeResult([MakeTypeMetrics(lcom: 0.9)]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.DegradedCount);
-        Assert.Single(diff.Degraded);
-        var delta = diff.Degraded[0].DoubleDeltas.First(d => d.Name == "Lcom");
-        Assert.True(delta.Delta > 0);
-    }
-
-    // --- Instability lower-is-better ---
-
-    [Fact]
-    public void ImprovedType_LowerInstability()
-    {
-        var before = MakeResult([MakeTypeMetrics() with { Instability = 0.9 }]);
-        var after = MakeResult([MakeTypeMetrics() with { Instability = 0.4 }]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.ImprovedCount);
-        Assert.Single(diff.Improved);
-        var delta = diff.Improved[0].DoubleDeltas.First(d => d.Name == "Instability");
-        Assert.Equal(0.9, delta.Before);
-        Assert.Equal(0.4, delta.After);
-        Assert.True(delta.Delta < 0);
-    }
+        nameof(TypeMetrics.AverageMaintainabilityIndex) => MakeTypeMetrics() with { AverageMaintainabilityIndex = value },
+        nameof(TypeMetrics.MinMaintainabilityIndex) => MakeTypeMetrics() with { MinMaintainabilityIndex = value },
+        nameof(TypeMetrics.Lcom) => MakeTypeMetrics(lcom: value),
+        nameof(TypeMetrics.Instability) => MakeTypeMetrics() with { Instability = value },
+        nameof(TypeMetrics.Cbo) => MakeTypeMetrics() with { Cbo = (int)value },
+        nameof(TypeMetrics.Dit) => MakeTypeMetrics() with { Dit = (int)value },
+        _ => throw new ArgumentOutOfRangeException(nameof(metric)),
+    };
 
     // --- Optional metrics: null handling ---
 
@@ -473,39 +420,5 @@ public class DiffCalculatorTests
         var allDiffs = diff.Improved.Concat(diff.Degraded).Concat(diff.Unchanged).ToList();
         Assert.Single(allDiffs);
         Assert.DoesNotContain(allDiffs[0].DoubleDeltas, d => d.Name == "Lcom");
-    }
-
-    // --- Int deltas: Cbo and Dit ---
-
-    [Fact]
-    public void IntDeltaForCbo_DecreasedIsImproved()
-    {
-        var before = MakeResult([MakeTypeMetrics() with { Cbo = 10 }]);
-        var after = MakeResult([MakeTypeMetrics() with { Cbo = 4 }]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.ImprovedCount);
-        Assert.Single(diff.Improved);
-        var delta = diff.Improved[0].IntDeltas.First(d => d.Name == "Cbo");
-        Assert.Equal(10, delta.Before);
-        Assert.Equal(4, delta.After);
-        Assert.Equal(-6, delta.Delta);
-    }
-
-    [Fact]
-    public void IntDeltaForDit_IncreasedIsDegraded()
-    {
-        var before = MakeResult([MakeTypeMetrics() with { Dit = 1 }]);
-        var after = MakeResult([MakeTypeMetrics() with { Dit = 5 }]);
-
-        var diff = DiffCalculator.Compare(before, after);
-
-        Assert.Equal(1, diff.Summary.DegradedCount);
-        Assert.Single(diff.Degraded);
-        var delta = diff.Degraded[0].IntDeltas.First(d => d.Name == "Dit");
-        Assert.Equal(1, delta.Before);
-        Assert.Equal(5, delta.After);
-        Assert.Equal(4, delta.Delta);
     }
 }

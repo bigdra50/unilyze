@@ -44,17 +44,12 @@ public sealed class BadgeGateTests
         Assert.Contains("7.2", result.Message);
     }
 
-    [Fact]
-    public void Evaluate_CodeHealth_MinExactlyThreshold_Passes()
+    [Theory]
+    [InlineData(7.0)]
+    [InlineData(8.5)]
+    public void Evaluate_CodeHealth_MinAtOrAboveThreshold_Passes(double minHealth)
     {
-        var result = BadgeGate.Evaluate(BadgeMetric.CodeHealth, Summary(minHealth: 7.0), "7", null);
-        Assert.Equal(GateOutcome.Pass, result.Outcome);
-    }
-
-    [Fact]
-    public void Evaluate_CodeHealth_MinAboveThreshold_Passes()
-    {
-        var result = BadgeGate.Evaluate(BadgeMetric.CodeHealth, Summary(minHealth: 8.5), "7", null);
+        var result = BadgeGate.Evaluate(BadgeMetric.CodeHealth, Summary(minHealth: minHealth), "7", null);
         Assert.Equal(GateOutcome.Pass, result.Outcome);
     }
 
@@ -76,17 +71,12 @@ public sealed class BadgeGateTests
         Assert.Contains("average MI", result.Message);
     }
 
-    [Fact]
-    public void Evaluate_Mi_AverageExactlyThreshold_Passes()
+    [Theory]
+    [InlineData(70.0)]
+    [InlineData(85.0)]
+    public void Evaluate_Mi_AverageAtOrAboveThreshold_Passes(double avgMi)
     {
-        var result = BadgeGate.Evaluate(BadgeMetric.Mi, Summary(avgMi: 70.0), "70", null);
-        Assert.Equal(GateOutcome.Pass, result.Outcome);
-    }
-
-    [Fact]
-    public void Evaluate_Mi_AverageAboveThreshold_Passes()
-    {
-        var result = BadgeGate.Evaluate(BadgeMetric.Mi, Summary(avgMi: 85.0), "70", null);
+        var result = BadgeGate.Evaluate(BadgeMetric.Mi, Summary(avgMi: avgMi), "70", null);
         Assert.Equal(GateOutcome.Pass, result.Outcome);
     }
 
@@ -100,17 +90,12 @@ public sealed class BadgeGateTests
         Assert.Contains("warning smell", result.Message);
     }
 
-    [Fact]
-    public void Evaluate_Smells_WarningsExactlyThreshold_Passes()
+    [Theory]
+    [InlineData(5)]
+    [InlineData(3)]
+    public void Evaluate_Smells_WarningsAtOrUnderThreshold_Passes(int warnings)
     {
-        var result = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(warnings: 5), null, "5");
-        Assert.Equal(GateOutcome.Pass, result.Outcome);
-    }
-
-    [Fact]
-    public void Evaluate_Smells_WarningsUnderThreshold_Passes()
-    {
-        var result = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(warnings: 3), null, "5");
+        var result = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(warnings: warnings), null, "5");
         Assert.Equal(GateOutcome.Pass, result.Outcome);
     }
 
@@ -144,10 +129,13 @@ public sealed class BadgeGateTests
         Assert.Equal(GateOutcome.UsageError, result.Outcome);
     }
 
-    [Fact]
-    public void Evaluate_FailUnderOnSmells_IsUsageError()
+    [Theory]
+    [InlineData(BadgeMetric.Smells)]
+    [InlineData(BadgeMetric.Energy)]
+    [InlineData(BadgeMetric.Dup)]
+    internal void Evaluate_FailUnderOnCountMetric_IsUsageError(BadgeMetric metric)
     {
-        var result = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(), "7", null);
+        var result = BadgeGate.Evaluate(metric, Summary(hotPathMethods: 1), "3", null, duplicationPercent: 1.0);
         Assert.Equal(GateOutcome.UsageError, result.Outcome);
     }
 
@@ -193,18 +181,6 @@ public sealed class BadgeGateTests
     }
 
     [Fact]
-    public void Evaluate_Energy_FailUnderIsUsageError()
-    {
-        var result = BadgeGate.Evaluate(
-            BadgeMetric.Energy,
-            Summary(hotPathMethods: 1),
-            "1.0",
-            null);
-
-        Assert.Equal(GateOutcome.UsageError, result.Outcome);
-    }
-
-    [Fact]
     public void Evaluate_Energy_NoHotPathMethodsFailsAsUnavailable()
     {
         var result = BadgeGate.Evaluate(BadgeMetric.Energy, Summary(), null, "1.0");
@@ -216,29 +192,16 @@ public sealed class BadgeGateTests
 
     // --- fail-closed when the metric is unavailable (no data) ---
 
-    [Fact]
-    public void Evaluate_CodeHealth_ZeroTypes_FailsAsUnavailable()
+    [Theory]
+    [InlineData(BadgeMetric.CodeHealth, "7", null)]
+    [InlineData(BadgeMetric.Mi, "70", null)]
+    [InlineData(BadgeMetric.Smells, null, "5")]
+    internal void Evaluate_ZeroTypes_FailsAsUnavailable(BadgeMetric metric, string? failUnder, string? failOver)
     {
-        var result = BadgeGate.Evaluate(BadgeMetric.CodeHealth, Summary(typeCount: 0, miBearingCount: 0), "7", null);
+        var result = BadgeGate.Evaluate(metric, Summary(typeCount: 0, miBearingCount: 0), failUnder, failOver);
         Assert.Equal(GateOutcome.Fail, result.Outcome);
         Assert.Contains("metric unavailable", result.Message);
         Assert.Contains("0 types analyzed", result.Message);
-    }
-
-    [Fact]
-    public void Evaluate_Mi_ZeroTypes_FailsAsUnavailable()
-    {
-        var result = BadgeGate.Evaluate(BadgeMetric.Mi, Summary(typeCount: 0, miBearingCount: 0), "70", null);
-        Assert.Equal(GateOutcome.Fail, result.Outcome);
-        Assert.Contains("metric unavailable", result.Message);
-    }
-
-    [Fact]
-    public void Evaluate_Smells_ZeroTypes_FailsAsUnavailable()
-    {
-        var result = BadgeGate.Evaluate(BadgeMetric.Smells, Summary(typeCount: 0, miBearingCount: 0), null, "5");
-        Assert.Equal(GateOutcome.Fail, result.Outcome);
-        Assert.Contains("metric unavailable", result.Message);
     }
 
     [Fact]
@@ -269,17 +232,5 @@ public sealed class BadgeGateTests
             "3.5",
             duplicationPercent: 4.2);
         Assert.Equal(GateOutcome.Fail, result.Outcome);
-    }
-
-    [Fact]
-    public void Evaluate_Dup_FailUnder_IsUsageError()
-    {
-        var result = BadgeGate.Evaluate(
-            BadgeMetric.Dup,
-            new StatuslineFormatter.Summary(0, 0, 0, 0, 10, 0, 0, 0),
-            "3",
-            null,
-            duplicationPercent: 1.0);
-        Assert.Equal(GateOutcome.UsageError, result.Outcome);
     }
 }
