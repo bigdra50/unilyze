@@ -16,17 +16,7 @@ internal static class EcsManagedFieldChecker
     public static bool IsManagedComponentField(FieldDeclarationSyntax field, SemanticModel? model)
     {
         if (model is not null)
-        {
-            foreach (var variable in field.Declaration.Variables)
-            {
-                if (model.GetDeclaredSymbol(variable) is not IFieldSymbol fieldSymbol)
-                    continue;
-                if (fieldSymbol.Type.IsReferenceType)
-                    return true;
-            }
-
-            return false;
-        }
+            return model.GetTypeInfo(field.Declaration.Type).Type?.IsReferenceType == true;
 
         return IsLikelyManagedTypeSyntax(field.Declaration.Type);
     }

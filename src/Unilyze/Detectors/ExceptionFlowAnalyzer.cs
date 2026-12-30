@@ -74,20 +74,7 @@ internal static class ExceptionFlowAnalyzer
         if (declaration is null)
             return true;
 
-        var typeSyntax = declaration.Type;
-
-        if (model is not null)
-        {
-            var typeInfo = model.GetTypeInfo(typeSyntax);
-            if (typeInfo.Type is INamedTypeSymbol namedType)
-            {
-                return namedType.ToDisplayString() == "System.Exception";
-            }
-        }
-
-        // Syntactic fallback
-        var typeName = typeSyntax.ToString();
-        return typeName is "Exception" or "System.Exception";
+        return IsSystemExceptionType(declaration.Type, model);
     }
 
     static bool ContainsRethrow(BlockSyntax block)
@@ -112,25 +99,12 @@ internal static class ExceptionFlowAnalyzer
 
         foreach (var throwStmt in catchClause.Block.DescendantNodes().OfType<ThrowStatementSyntax>())
         {
-            // Skip rethrow: `throw;`
-            if (throwStmt.Expression is null)
-                continue;
-
             if (throwStmt.Expression is not ObjectCreationExpressionSyntax creation)
                 continue;
 
-            var args = creation.ArgumentList;
-            if (args is null)
-            {
-                var line = throwStmt.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                var exType = creation.Type.ToString();
-                results.Add(new MissingInnerException(methodName, exType, line));
-                continue;
-            }
-
-            var referencesCatchVar = args.Arguments
+            var referencesCatchVar = creation.ArgumentList?.Arguments
                 .SelectMany(a => a.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                .Any(id => id.Identifier.Text == catchVariableName);
+                .Any(id => id.Identifier.Text == catchVariableName) == true;
 
             if (!referencesCatchVar)
             {
@@ -146,14 +120,10 @@ internal static class ExceptionFlowAnalyzer
         SemanticModel? model,
         List<SystemExceptionThrow> results)
     {
-        // Skip rethrow
-        if (throwStmt.Expression is null)
-            return;
-
         if (throwStmt.Expression is not ObjectCreationExpressionSyntax creation)
             return;
 
-        if (IsSystemException(creation, model))
+        if (IsSystemExceptionType(creation.Type, model))
         {
             var methodName = GetEnclosingMethodName(throwStmt);
             var line = throwStmt.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -161,20 +131,13 @@ internal static class ExceptionFlowAnalyzer
         }
     }
 
-    static bool IsSystemException(ObjectCreationExpressionSyntax creation, SemanticModel? model)
+    static bool IsSystemExceptionType(TypeSyntax typeSyntax, SemanticModel? model)
     {
-        if (model is not null)
-        {
-            var typeInfo = model.GetTypeInfo(creation);
-            if (typeInfo.Type is INamedTypeSymbol namedType)
-            {
-                // Exact match: System.Exception itself, not subclasses
-                return namedType.ToDisplayString() == "System.Exception";
-            }
-        }
+        // Exact match: System.Exception itself, not subclasses
+        if (model?.GetTypeInfo(typeSyntax).Type is INamedTypeSymbol namedType)
+            return namedType.ToDisplayString() == "System.Exception";
 
         // Syntactic fallback
-        var typeName = creation.Type.ToString();
-        return typeName is "Exception" or "System.Exception";
+        return typeSyntax.ToString() is "Exception" or "System.Exception";
     }
 }

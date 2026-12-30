@@ -23,17 +23,7 @@ internal static class ZenjectRegistrationResolver
                     serviceType, implType ?? serviceType, "Zenject", lifetime, filePath, line,
                     serviceQualified, implQualified ?? serviceQualified);
             }
-            case "BindInterfacesTo":
-            {
-                var (implType, implQualified) = method.TypeArguments.Length > 0
-                    ? (method.TypeArguments[0].Name, DISymbolNaming.Qualify(method.TypeArguments[0]))
-                    : ("Unknown", (string?)null);
-                var (_, _, lifetime) = TraceZenjectChain(invocation);
-                return new DIRegistration(
-                    implType, implType, "Zenject", lifetime, filePath, line,
-                    implQualified, implQualified);
-            }
-            case "BindInterfacesAndSelfTo":
+            case "BindInterfacesTo" or "BindInterfacesAndSelfTo":
             {
                 var (implType, implQualified) = method.TypeArguments.Length > 0
                     ? (method.TypeArguments[0].Name, DISymbolNaming.Qualify(method.TypeArguments[0]))
@@ -64,16 +54,7 @@ internal static class ZenjectRegistrationResolver
                     serviceType, implType ?? serviceType, "Zenject", lifetime, filePath, line,
                     serviceQualified, implQualified ?? serviceQualified);
             }
-            case "BindInterfacesTo":
-            {
-                var implRaw = typeArgs.Count > 0 ? typeArgs[0] : "Unknown";
-                var implType = DISymbolNaming.SimpleName(implRaw);
-                var implQualified = DISymbolNaming.QualifiedFromSyntax(implRaw);
-                var (_, _, lifetime) = TraceZenjectChain(invocation);
-                return new DIRegistration(
-                    implType, implType, "Zenject", lifetime, filePath, line, implQualified, implQualified);
-            }
-            case "BindInterfacesAndSelfTo":
+            case "BindInterfacesTo" or "BindInterfacesAndSelfTo":
             {
                 var implRaw = typeArgs.Count > 0 ? typeArgs[0] : "Unknown";
                 var implType = DISymbolNaming.SimpleName(implRaw);

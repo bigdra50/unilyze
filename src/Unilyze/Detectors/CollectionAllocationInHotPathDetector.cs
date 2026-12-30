@@ -24,10 +24,8 @@ internal sealed class CollectionAllocationInHotPathDetector : ISmellDetector
     {
         if (node is ObjectCreationExpressionSyntax objCreate)
             TryDetectObjectCreation(objCreate, scan);
-        else if (node is ArrayCreationExpressionSyntax arrayCreate)
-            ReportAllocation(scan, arrayCreate, "Array allocation");
-        else if (node is ImplicitArrayCreationExpressionSyntax implicitArray)
-            ReportAllocation(scan, implicitArray, "Array allocation");
+        else if (node is ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax)
+            ReportAllocation(scan, node, "Array allocation");
         else if (node is CollectionExpressionSyntax { Elements.Count: > 0 } collectionExpr)
             ReportAllocation(scan, collectionExpr, "Collection expression allocation");
     }

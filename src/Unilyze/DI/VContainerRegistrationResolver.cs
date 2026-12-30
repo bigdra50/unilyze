@@ -18,14 +18,10 @@ internal static class VContainerRegistrationResolver
             {
                 var typeArgs = method.TypeArguments;
                 var lifetime = ExtractLifetimeFromArgs(invocation);
-                if (typeArgs.Length == 2)
+                if (typeArgs.Length is 1 or 2)
                     return new DIRegistration(
-                        typeArgs[0].Name, typeArgs[1].Name, "VContainer", lifetime, filePath, line,
-                        DISymbolNaming.Qualify(typeArgs[0]), DISymbolNaming.Qualify(typeArgs[1]));
-                if (typeArgs.Length == 1)
-                    return new DIRegistration(
-                        typeArgs[0].Name, typeArgs[0].Name, "VContainer", lifetime, filePath, line,
-                        DISymbolNaming.Qualify(typeArgs[0]), DISymbolNaming.Qualify(typeArgs[0]));
+                        typeArgs[0].Name, typeArgs[^1].Name, "VContainer", lifetime, filePath, line,
+                        DISymbolNaming.Qualify(typeArgs[0]), DISymbolNaming.Qualify(typeArgs[^1]));
                 return null;
             }
             case "RegisterInstance":
@@ -72,16 +68,11 @@ internal static class VContainerRegistrationResolver
             case "Register":
             {
                 var lifetime = ExtractLifetimeFromArgs(invocation);
-                if (typeArgs.Count == 2)
+                if (typeArgs.Count is 1 or 2)
                     return new DIRegistration(
-                        DISymbolNaming.SimpleName(typeArgs[0]), DISymbolNaming.SimpleName(typeArgs[1]),
+                        DISymbolNaming.SimpleName(typeArgs[0]), DISymbolNaming.SimpleName(typeArgs[^1]),
                         "VContainer", lifetime, filePath, line,
-                        DISymbolNaming.QualifiedFromSyntax(typeArgs[0]), DISymbolNaming.QualifiedFromSyntax(typeArgs[1]));
-                if (typeArgs.Count == 1)
-                    return new DIRegistration(
-                        DISymbolNaming.SimpleName(typeArgs[0]), DISymbolNaming.SimpleName(typeArgs[0]),
-                        "VContainer", lifetime, filePath, line,
-                        DISymbolNaming.QualifiedFromSyntax(typeArgs[0]), DISymbolNaming.QualifiedFromSyntax(typeArgs[0]));
+                        DISymbolNaming.QualifiedFromSyntax(typeArgs[0]), DISymbolNaming.QualifiedFromSyntax(typeArgs[^1]));
                 return null;
             }
             case "RegisterInstance":
