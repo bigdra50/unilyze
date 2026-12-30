@@ -41,9 +41,7 @@ const DS = {
   SerializedReference:{s:'solid',w:2,a:'diamond'}
 };
 const KS = {
-  'class':'round-rectangle','record':'round-rectangle','record struct':'round-rectangle',
-  'struct':'rectangle','interface':'diamond','enum':'hexagon',
-  'delegate':'ellipse','type':'round-rectangle'
+  'struct':'rectangle','interface':'diamond','enum':'hexagon','delegate':'ellipse'
 };
 
 // Assembly color map / type & metric lookups — rebuilt per snapshot by buildDerivedState().
@@ -885,7 +883,6 @@ function buildNamespaceHealth(){
 }
 
 function _mw(label,font){
-  if(!_mc) return undefined;
   _mc.font=font;
   return Math.ceil(_mc.measureText(label).width)+8;
 }
@@ -896,14 +893,12 @@ function typeNodeElement(t){
   const diffEntry=dl[tk];
   const data={
     id:'t:'+tk, typeId:tk, label:t.name, nodeType:'type', kind:t.kind,
-    assembly:t.assembly, color:ac[t.assembly]||'#6e7681',
-    healthColor:m?healthColor(m.codeHealth):null, health:m?m.codeHealth:null,
+    color:ac[t.assembly]||'#6e7681',
+    healthColor:m?healthColor(m.codeHealth):null,
     shape:KS[t.kind]||'round-rectangle', ownerNs:t.namespace||'(global)',
-    mc:(t.members||[]).length, parent:'cp:'+(t.namespace||'(global)')
+    parent:'cp:'+(t.namespace||'(global)'), nw:_mw(t.name,_mf.type)
   };
   if(diffEntry&&diffEntry._bucket) data.diffBucket=diffEntry._bucket;
-  const width=_mw(data.label,_mf.type);
-  if(width!==undefined) data.nw=width;
   return {group:'nodes',data};
 }
 
@@ -924,14 +919,11 @@ function buildElements(){
   nsTree.forEach((node,path)=>{
     els.push({group:'nodes',data:{
       id:'ns:'+path, label:node.shortName+'  ('+node.descendantTypeCount+')',
-      fullLabel:path, shortName:node.shortName,
-      nodeType:'namespace', tc:node.descendantTypeCount, color:node.color,
-      assembly:node.assembly||'', virtual:node.virtual
+      fullLabel:path, nodeType:'namespace', color:node.color, virtual:node.virtual
     }});
     els.push({group:'nodes',data:{
-      id:'cp:'+path, label:node.shortName, fullLabel:path, shortName:node.shortName,
-      nodeType:'compound', color:node.color, assembly:node.assembly||'',
-      virtual:node.virtual
+      id:'cp:'+path, label:node.shortName, fullLabel:path,
+      nodeType:'compound', color:node.color, virtual:node.virtual
     }});
   });
 
@@ -1002,10 +994,8 @@ if(typeof cytoscape==='undefined'||typeof cytoscapeDagre==='undefined'){
 // Pre-measure label widths with loaded font to avoid Cytoscape clipping
 _mc=document.createElement('canvas').getContext('2d');
 els.forEach(e=>{
-  if(e.group!=='nodes') return;
   const d=e.data;
-  if(d.nodeType==='type') d.nw=_mw(d.label,_mf.type);
-  else if(d.nodeType==='namespace') d.nw=_mw(d.label,_mf.ns);
+  if(d.nodeType==='namespace') d.nw=_mw(d.label,_mf.ns);
 });
 cy = cytoscape({
   container:document.getElementById('cy'),
@@ -1437,10 +1427,8 @@ const badgeEl=document.getElementById('badges');
 let _badgeRaf=0;
 
 // LOD thresholds — inspired by map apps
-const BADGE_ZOOM_REF=1;
 const BADGE_SCALE_MIN=0.45;
 const BADGE_SCALE_MAX=1.6;
-const BADGE_MIN_PX=10;
 const LOD_THRESHOLDS=[
   {zoom:0.15, maxScore:4},
   {zoom:0.30, maxScore:7},
@@ -1471,7 +1459,7 @@ function rebuildBadges(){
     const pan=cy.pan();
     _snapPan={x:pan.x,y:pan.y};
     _snapZoom=zoom;
-    const rawScale=Math.sqrt(zoom/BADGE_ZOOM_REF);
+    const rawScale=Math.sqrt(zoom);
     const scale=Math.max(BADGE_SCALE_MIN,Math.min(BADGE_SCALE_MAX,rawScale));
     const vw=badgeEl.clientWidth, vh=badgeEl.clientHeight;
     const margin=30;
@@ -1494,9 +1482,6 @@ function rebuildBadges(){
 
       const bb=n.renderedBoundingBox();
       if(bb.x2<-margin||bb.x1>vw+margin||bb.y2<-margin||bb.y1>vh+margin) return;
-
-      const renderedSize=(isNs?22:18)*scale;
-      if(renderedSize<BADGE_MIN_PX&&zoom>=0.5) return;
 
       raw.push({x:bb.x2,y:bb.y1,score,isNs,nsPath:nsPath||'',
         nodeId:n.id(),typeId:d.typeId||'',count:1,scores:[score]});
@@ -1943,12 +1928,6 @@ function collectSearchMatches(query){
   return {typeKeys,nsPaths,total:typeKeys.length+nsPaths.size};
 }
 
-function expandedSetChanged(before){
-  if(expanded.size!==before.size) return true;
-  for(const p of expanded) if(!before.has(p)) return true;
-  return false;
-}
-
 function graphNodesForSearch(typeKeys,nsPaths){
   let matched=cy.collection();
   typeKeys.forEach(tk=>{
@@ -2026,13 +2005,8 @@ function runGraphSearch(){
     return;
   }
 
-  const before=new Set(expanded);
   typeKeys.forEach(tk=>expandNamespaceAncestors(tl[tk].namespace||'(global)',expanded));
   nsPaths.forEach(path=>expandNamespaceAncestors(path,expanded));
-  if(!expandedSetChanged(before)){
-    finish(graphNodesForSearch(typeKeys,nsPaths).filter(n=>n.style('display')!=='none'));
-    return;
-  }
   rebuild();layout();
   cy.one('layoutstop',()=>finish(graphNodesForSearch(typeKeys,nsPaths)));
 }
@@ -2387,8 +2361,7 @@ function buildHotspots(){
     typeName:t.typeName,typeId:metricKey(t),health:t.codeHealth!=null?t.codeHealth:10,
     cogcc:t.maxCognitiveComplexity||0,cyccc:t.maxCyclomaticComplexity||0,
     loc:t.lineCount||0,nest:t.maxNestingDepth||0,
-    lcom:t.lcom,cbo:t.cbo,dit:t.dit,mi:t.minMaintainabilityIndex,
-    instability:t.instability,smells:(t.codeSmells||[]).length
+    cbo:t.cbo,smells:(t.codeSmells||[]).length
   }));
 }
 
@@ -2401,10 +2374,7 @@ function renderHotspots(tab,sortKey){
   const sorters={
     cogcc:(a,b)=>b.cogcc-a.cogcc,cyccc:(a,b)=>b.cyccc-a.cyccc,
     loc:(a,b)=>b.loc-a.loc,nest:(a,b)=>b.nest-a.nest,
-    health:(a,b)=>a.health-b.health,
-    cbo:(a,b)=>(b.cbo||0)-(a.cbo||0),
-    mi:(a,b)=>(a.mi||100)-(b.mi||100),
-    smells:(a,b)=>b.smells-a.smells
+    health:(a,b)=>a.health-b.health
   };
   items=[...items].sort(sorters[sk]||sorters.cogcc).slice(0,20);
   let h='';
@@ -2663,12 +2633,12 @@ function reconcileNamespaceNodes(){
     const node=cy.getElementById(e.data.id);
     if(node.empty()) return;
     const d=Object.assign({},e.data);
-    if(_mc&&d.label!=null) d.nw=_mw(d.label, d.nodeType==='namespace'?_mf.ns:_mf.type);
+    if(d.nodeType==='namespace') d.nw=_mw(d.label,_mf.ns);
     updateNodeData(node,d);
   });
   const additions=els.filter(e=>!existing.has(e.data.id)).map(e=>{
     const d=Object.assign({},e.data);
-    if(_mc&&d.label!=null) d.nw=_mw(d.label, d.nodeType==='namespace'?_mf.ns:_mf.type);
+    if(d.nodeType==='namespace') d.nw=_mw(d.label,_mf.ns);
     return {group:'nodes',data:d};
   });
   if(additions.length) cy.add(additions);
