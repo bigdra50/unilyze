@@ -25,14 +25,13 @@ internal static class DupAnalyzer
         var rawClasses = CloneDetector.Detect(files, options.MinTokens);
         var (classes, suppressedPairCount) = ThirdPartyCloneFilter.Apply(
             rawClasses,
-            ThirdPartyCloneFilter.ResolveRoots(projectRoot, options.ThirdPartyDirs),
+            UnilyzeConfig.ResolveExcludePaths(options.ThirdPartyDirs, projectRoot),
             options.IncludeThirdParty);
         var summary = CloneReportBuilder.BuildSummary(files, classes, suppressedPairCount, options.MinTokens);
-        var toolVersion = typeof(DupAnalyzer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
         return new CloneReport(
             projectRoot,
-            toolVersion,
+            ToolVersionInfo.Current,
             MetricsVersion,
             summary,
             classes);
@@ -56,8 +55,7 @@ internal static class DupAnalyzer
         var merged = new List<string>(ThirdPartyCloneFilter.DefaultRelativeDirs);
         if (config.Dup?.ThirdPartyDirs is { Count: > 0 })
             merged.AddRange(config.Dup.ThirdPartyDirs);
-        if (cliDirs.Count > 0)
-            merged.AddRange(cliDirs);
+        merged.AddRange(cliDirs);
 
         return merged
             .Distinct(StringComparer.OrdinalIgnoreCase)

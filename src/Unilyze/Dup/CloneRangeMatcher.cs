@@ -11,7 +11,7 @@ internal static class CloneRangeMatcher
     {
         var fileLookup = files.ToDictionary(f => f.FilePath, f => f.Tokens, StringComparer.Ordinal);
         var ranges = new List<CloneTokenRange>();
-        var seen = new HashSet<(string File, int Start, int End)>();
+        var seen = new HashSet<CloneTokenRange>();
 
         foreach (var bucket in buckets.Values)
             CollectFromBucket(bucket, fileLookup, minTokens, ranges, seen);
@@ -24,7 +24,7 @@ internal static class CloneRangeMatcher
         IReadOnlyDictionary<string, IReadOnlyList<NormalizedToken>> fileLookup,
         int minTokens,
         List<CloneTokenRange> ranges,
-        HashSet<(string File, int Start, int End)> seen)
+        HashSet<CloneTokenRange> seen)
     {
         if (bucket.Count < 2)
             return;
@@ -42,7 +42,7 @@ internal static class CloneRangeMatcher
         IReadOnlyDictionary<string, IReadOnlyList<NormalizedToken>> fileLookup,
         int minTokens,
         List<CloneTokenRange> ranges,
-        HashSet<(string File, int Start, int End)> seen)
+        HashSet<CloneTokenRange> seen)
     {
         if (left.File == right.File && WindowsOverlap(left.Start, right.Start, minTokens))
             return;
@@ -61,19 +61,10 @@ internal static class CloneRangeMatcher
         if (leftRange.FilePath == rightRange.FilePath && RangesOverlap(leftRange, rightRange))
             return;
 
-        TryAddRange(ranges, seen, leftRange);
-        TryAddRange(ranges, seen, rightRange);
-    }
-
-    static void TryAddRange(
-        List<CloneTokenRange> ranges,
-        HashSet<(string File, int Start, int End)> seen,
-        CloneTokenRange range)
-    {
-        var key = (range.FilePath, range.StartIndex, range.EndIndexExclusive);
-        if (!seen.Add(key))
-            return;
-        ranges.Add(range);
+        if (seen.Add(leftRange))
+            ranges.Add(leftRange);
+        if (seen.Add(rightRange))
+            ranges.Add(rightRange);
     }
 
     static bool SequencesMatch(

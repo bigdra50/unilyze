@@ -9,20 +9,6 @@ internal static class ThirdPartyCloneFilter
         "Assets/AssetStoreTools",
     ];
 
-    public static IReadOnlyList<string> ResolveRoots(string projectRoot, IReadOnlyList<string> configuredDirs)
-    {
-        var roots = new List<string>();
-        foreach (var dir in configuredDirs)
-        {
-            var full = Path.IsPathRooted(dir)
-                ? Path.GetFullPath(dir)
-                : Path.GetFullPath(Path.Combine(projectRoot, dir));
-            roots.Add(full);
-        }
-
-        return roots;
-    }
-
     public static (IReadOnlyList<CloneClass> Classes, int SuppressedPairCount) Apply(
         IReadOnlyList<CloneClass> classes,
         IReadOnlyList<string> thirdPartyRoots,
@@ -48,9 +34,6 @@ internal static class ThirdPartyCloneFilter
     static (bool Keep, int SuppressedPairs) FilterClass(CloneClass cloneClass, IReadOnlyList<string> thirdPartyRoots)
     {
         var occurrences = cloneClass.Occurrences;
-        if (occurrences.Count < 2)
-            return (false, 0);
-
         var hasActionablePair = false;
         var suppressedPairs = 0;
 

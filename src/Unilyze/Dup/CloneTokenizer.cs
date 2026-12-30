@@ -53,7 +53,7 @@ internal static class CloneTokenizer
         if (IsLiteralToken(token))
             return "LIT";
 
-        if (IsIdentifierToken(token))
+        if (token.IsKind(SyntaxKind.IdentifierToken))
             return "ID";
 
         return token.Text;
@@ -66,7 +66,4 @@ internal static class CloneTokenizer
         || token.IsKind(SyntaxKind.TrueKeyword)
         || token.IsKind(SyntaxKind.FalseKeyword)
         || token.IsKind(SyntaxKind.InterpolatedStringTextToken);
-
-    static bool IsIdentifierToken(SyntaxToken token) =>
-        token.IsKind(SyntaxKind.IdentifierToken);
 }

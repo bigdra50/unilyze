@@ -23,7 +23,6 @@ internal sealed record TriageFile(
     static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
@@ -43,18 +42,11 @@ internal sealed record TriageFile(
 
     public static void Save(string path, TriageFile triage)
     {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-
-        var json = JsonSerializer.Serialize(triage, JsonOptions);
-        File.WriteAllText(path, json + Environment.NewLine);
+        FindingsFile.Write(path, JsonSerializer.Serialize(triage, JsonOptions));
     }
 
     public static string ResolvePath(string projectRoot, string triagePath)
     {
-        if (Path.IsPathRooted(triagePath))
-            return Path.GetFullPath(triagePath);
         return Path.GetFullPath(Path.Combine(projectRoot, triagePath));
     }
 
