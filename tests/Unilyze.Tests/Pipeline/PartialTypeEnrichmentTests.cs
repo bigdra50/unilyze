@@ -71,4 +71,22 @@ public sealed class PartialTypeEnrichmentTests : IDisposable
         var smells = QueryEvidenceAssembler.Build(result, [metrics]).Types.Single().Smells;
         Assert.EndsWith("B.cs:3", smells.Single(s => s.MethodName == "B1").Anchor);
     }
+
+    [Fact]
+    public void MethodMetricSmell_IsReportedAtTheFileOfTheMethod()
+    {
+        const string parameters = "int a, int b, int c, int d, int e, int f, int g, int h, int i";
+        WriteFile("A.cs", $"public partial class Q {{ void A1({parameters}) {{ }} }}");
+        WriteFile("B.cs", $"public partial class Q\n{{\n    void B1({parameters}) {{ }}\n}}");
+
+        var result = Analyze();
+
+        var metrics = result.TypeMetrics!.Single(t => t.TypeName == "Q");
+        Assert.Equal(
+            ["A.cs:1", "B.cs:3"],
+            metrics.CodeSmells!
+                .Where(s => s.Kind == CodeSmellKind.ExcessiveParameters)
+                .Select(s => $"{Path.GetFileName(result.GetFilePath(metrics, s))}:{s.Line}")
+                .Order(StringComparer.Ordinal));
+    }
 }
