@@ -191,54 +191,69 @@ def _regularized_incomplete_beta(x: float, a: float, b: float) -> float:
         return 0.0
     if x >= 1:
         return 1.0
+    # The continued fraction converges fast only on this side; use the symmetry for the other.
+    if x > (a + 1) / (a + b + 2):
+        return 1 - _regularized_incomplete_beta(1 - x, b, a)
+
     ln_beta = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
     front = math.exp(math.log(x) * a + math.log(1 - x) * b - ln_beta) / a
-    fp = 1.0
+
+    def nonzero(value: float) -> float:
+        return value if abs(value) >= 1e-30 else 1e-30
+
+    # Modified Lentz evaluation (Numerical Recipes, 6.4)
     c = 1.0
-    d = 0.0
+    d = 1 / nonzero(1 - (a + b) * x / (a + 1))
+    fraction = d
     for m in range(1, 201):
-        if m % 2 == 0:
-            numerator = m / 2 * (b - m / 2) * x
-            denominator = (a + m - 1)
-        else:
-            numerator = -(a + m - 1) * (a + b + m - 1) * x / (a + m - 1)
-            denominator = a + m
-        d = 1 + numerator / denominator * d
-        if abs(d) < 1e-30:
-            d = 1e-30
-        c = 1 + numerator / denominator / c
-        if abs(c) < 1e-30:
-            c = 1e-30
-        d = 1 / d
-        delta = c * d
-        fp *= delta
-        if abs(delta - 1) < 1e-10:
+        for numerator in (
+            m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
+            -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1)),
+        ):
+            d = 1 / nonzero(1 + numerator * d)
+            c = nonzero(1 + numerator / c)
+            fraction *= c * d
+        if abs(c * d - 1) < 1e-12:
             break
-    return front * (fp - 1)
+    return front * fraction
 
 
 def normalize_path(path: str) -> str:
     return path.replace("\\", "/").rstrip("/")
 
 
+def find_repo_subdir(project_path: str, repo_path: Path) -> str:
+    """Path of the analyzed project inside its repository, "" if it is the repository root.
+
+    The JSON may come from another checkout, so fall back to the longest tail of its
+    project path that is a folder of this repository.
+    """
+    project = Path(project_path)
+    try:
+        relative = project.resolve().relative_to(repo_path.resolve()).as_posix()
+        return "" if relative == "." else relative
+    except ValueError:
+        pass
+    parts = [part for part in normalize_path(project_path).split("/") if part]
+    for start in range(len(parts)):
+        if (repo_path / Path(*parts[start:])).is_dir():
+            return "/".join(parts[start:])
+    return ""
+
+
 def resolve_change_count(
     file_path: str | None,
     project_path: str,
+    repo_subdir: str,
     change_by_rel_path: dict[str, int],
 ) -> int:
+    """Change count of a file; the counts are keyed by path from the repository root, like git log."""
     if not file_path:
         return 0
 
-    normalized_project = normalize_path(str(Path(project_path).resolve()))
-    normalized_absolute = normalize_path(str(Path(file_path).resolve()))
-    prefix = normalized_project + "/"
-    if normalized_absolute.lower().startswith(prefix.lower()):
-        relative = normalized_absolute[len(prefix) :]
-        if relative in change_by_rel_path:
-            return change_by_rel_path[relative]
-
-    file_name = Path(file_path).name.lower()
-    for rel_path, count in change_by_rel_path.items():
-        if Path(rel_path).name.lower() == file_name:
-            return count
-    return 0
+    prefix = normalize_path(project_path) + "/"
+    relative = normalize_path(file_path)
+    if relative.lower().startswith(prefix.lower()):
+        relative = relative[len(prefix) :]
+    key = f"{repo_subdir}/{relative}" if repo_subdir else relative
+    return change_by_rel_path.get(key, 0)

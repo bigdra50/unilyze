@@ -21,6 +21,7 @@ from phase6_common import (
     iter_type_metrics,
     load_unilyze_json,
     normalize_path,
+    find_repo_subdir,
     resolve_change_count,
     type_health_inputs,
 )
@@ -65,13 +66,15 @@ def run_git_commits(repo_path: Path) -> list[GitCommit]:
         "git",
         "-C",
         str(repo_path),
+        "-c",
+        "core.quotepath=false",
         "log",
         "--format=format:%H%x09%s",
         "--name-only",
         "--",
         "*.cs",
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
     if proc.returncode != 0:
         raise RuntimeError(f"git log failed for {repo_path}: {proc.stderr.strip()}")
 
@@ -109,6 +112,7 @@ def map_bugfix_counts(
 ) -> tuple[dict[str, int], dict[str, int], dict[str, int], list[GitCommit]]:
     data = load_unilyze_json(json_path)
     project_path = data.get("projectPath") or str(repo_path)
+    repo_subdir = find_repo_subdir(project_path, repo_path)
     type_metrics = list(iter_type_metrics(data))
 
     commits = run_git_commits(repo_path)
@@ -128,10 +132,10 @@ def map_bugfix_counts(
     for tm in type_metrics:
         type_id = tm.get("typeId") or tm.get("qualifiedName") or tm.get("typeName")
         file_path = tm.get("filePath")
-        bugfix_by_type[type_id] += resolve_change_count(file_path, project_path, bugfix_by_rel)
-        total_by_type[type_id] += resolve_change_count(file_path, project_path, total_by_rel)
+        bugfix_by_type[type_id] += resolve_change_count(file_path, project_path, repo_subdir, bugfix_by_rel)
+        total_by_type[type_id] += resolve_change_count(file_path, project_path, repo_subdir, total_by_rel)
 
-    return dict(bugfix_by_type), dict(total_by_type), dict(bugfix_by_rel), bugfix_commits
+    return dict(bugfix_by_type), dict(total_by_type), dict(bugfix_by_rel), commits
 
 
 def per_type_densities(
@@ -237,15 +241,15 @@ def validate_heuristic(commits: list[GitCommit], sample_size: int = 50, seed: in
 def analyze_project(project: dict, json_path: Path, repo_path: Path) -> dict:
     data = load_unilyze_json(json_path)
     type_metrics = list(iter_type_metrics(data))
-    bugfix_by_type, total_by_type, _, bugfix_commits = map_bugfix_counts(repo_path, json_path)
+    bugfix_by_type, total_by_type, _, commits = map_bugfix_counts(repo_path, json_path)
     rows = per_type_densities(type_metrics, bugfix_by_type, total_by_type)
     return {
         "label": project["label"],
         "repo_path": str(repo_path),
         "json_path": str(json_path),
         "type_count": len(rows),
-        "bugfix_commits": sum(1 for c in bugfix_commits if is_bugfix_subject(c.subject)),
-        "heuristic_validation": validate_heuristic(bugfix_commits),
+        "bugfix_commits": sum(1 for c in commits if is_bugfix_subject(c.subject)),
+        "heuristic_validation": validate_heuristic(commits),
         "density_per_touch": correlation_block(rows, "bugfixDensityPerTouch"),
         "density_per_kloc": correlation_block(rows, "bugfixDensityPerKLoc"),
     }
