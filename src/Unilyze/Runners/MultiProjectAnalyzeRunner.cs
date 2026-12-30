@@ -20,13 +20,14 @@ internal static class MultiProjectAnalyzeRunner
                 "HTML output is not supported with --projects. Use -f json or -f sarif.",
                 MultiProjectRunnerSupport.ExitUsageError);
 
-        var matchError = MultiProjectRunnerSupport.ValidateMatches(context.Cli.ProjectGlobs, context.Cli.OutputDir);
+        var matches = MultiProjectRunnerSupport.ResolveProjects(context.Cli.ProjectGlobs);
+        var matchError = MultiProjectRunnerSupport.ValidateMatches(matches, context.Cli.OutputDir);
         if (matchError is not null)
             return MultiProjectRunnerSupport.Fail(matchError, MultiProjectRunnerSupport.ExitUsageError);
 
         try
         {
-            return ExecuteMatches(context);
+            return ExecuteMatches(context, matches);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException)
         {
@@ -34,15 +35,14 @@ internal static class MultiProjectAnalyzeRunner
         }
     }
 
-    static int ExecuteMatches(AnalyzeRunContext context)
+    static int ExecuteMatches(AnalyzeRunContext context, IReadOnlyList<ProjectMatch> matches)
     {
-        var matches = DirectoryGlobMatcher.Expand(context.Cli.ProjectGlobs);
         var entries = new List<MultiProjectSummaryEntry>();
         var toolVersion = MultiProjectRunnerSupport.ToolVersion();
 
-        foreach (var (pattern, rawPath) in matches)
+        foreach (var match in matches)
         {
-            var request = new ProjectAnalysisRequest(context, pattern, rawPath);
+            var request = new ProjectAnalysisRequest(context, match);
             var work = AnalyzeProject(request);
             if (work is null)
                 return MultiProjectRunnerSupport.ExitUsageError;
@@ -58,8 +58,7 @@ internal static class MultiProjectAnalyzeRunner
     static ProjectWorkResult? AnalyzeProject(ProjectAnalysisRequest request)
     {
         var context = request.Run;
-        var projectRoot = ProgramHelpers.ResolveProjectRoot(request.RawPath);
-        var name = DirectoryGlobMatcher.DeriveProjectName(request.Pattern, projectRoot);
+        var (name, projectRoot) = request.Match;
         var config = UnilyzeConfig.LoadMerged(projectRoot, context.CliExcludeDirs, context.CliProfile);
         var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, context.Cli.Opts);
         var resolved = config.ResolveAnalysisConfig();

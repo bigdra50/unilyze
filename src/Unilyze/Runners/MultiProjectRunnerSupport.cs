@@ -25,9 +25,73 @@ internal static class MultiProjectRunnerSupport
         return null;
     }
 
-    internal static string? ValidateMatches(IReadOnlyList<string> projectGlobs, string? outputDir)
+    // summary.json is written next to the per-project files.
+    const string ReservedName = "summary";
+
+    internal static IReadOnlyList<ProjectMatch> ResolveProjects(IReadOnlyList<string> projectGlobs)
     {
         var matches = DirectoryGlobMatcher.Expand(projectGlobs);
+        var matchedDirs = matches.Select(m => m.Path).ToHashSet(StringComparer.Ordinal);
+        var projects = new List<ProjectMatch>();
+        foreach (var (pattern, path) in matches)
+        {
+            var root = ProgramHelpers.ResolveProjectRoot(path);
+            // A glob asks for the directories that it matches, not for a project around them.
+            if (pattern.Contains('*') && IsStrictlyBelow(path, root))
+            {
+                if (matchedDirs.Contains(root) || !ContainsSources(path))
+                    continue;
+                root = path;
+            }
+
+            if (projects.All(p => p.ProjectRoot != root))
+                projects.Add(new ProjectMatch(DirectoryGlobMatcher.DeriveProjectName(pattern, root), root));
+        }
+
+        return MakeNamesUnique(projects);
+    }
+
+    static bool IsStrictlyBelow(string path, string root) =>
+        path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
+    static bool ContainsSources(string dir) => Directory.EnumerateFiles(
+        dir, "*.cs", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Any();
+
+    // Each name becomes a file name, so names that differ only in case clash too. A clash is
+    // resolved with as many parent directory names as it takes.
+    static List<ProjectMatch> MakeNamesUnique(List<ProjectMatch> projects)
+    {
+        for (var depth = 2; ; depth++)
+        {
+            var clashing = projects
+                .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1 || string.Equals(g.Key, ReservedName, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(g => g)
+                .ToHashSet();
+            if (clashing.Count == 0)
+                return projects;
+
+            var renamed = projects
+                .Select(p => clashing.Contains(p) ? p with { Name = LastSegments(p.ProjectRoot, depth) } : p)
+                .ToList();
+            if (renamed.SequenceEqual(projects))
+                return NumberNames(projects);
+            projects = renamed;
+        }
+    }
+
+    static string LastSegments(string path, int count)
+    {
+        var segments = path.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        return string.Join('-', segments.TakeLast(count)).Replace(":", "", StringComparison.Ordinal);
+    }
+
+    static List<ProjectMatch> NumberNames(List<ProjectMatch> projects)
+        => projects.Select((p, i) => p with { Name = $"{p.Name}-{i + 1}" }).ToList();
+
+    internal static string? ValidateMatches(IReadOnlyList<ProjectMatch> matches, string? outputDir)
+    {
         if (matches.Count == 0)
             return "No directories matched --projects glob.";
         if (matches.Count > 1 && outputDir is null)

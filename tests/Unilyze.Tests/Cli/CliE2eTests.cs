@@ -61,7 +61,7 @@ public sealed class CliE2eTests : IDisposable
     private static string ResolveAppDllPath()
     {
         var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", "Debug", CurrentTargetFramework, "Unilyze.dll"));
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
 
         if (!File.Exists(path))
             throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);
@@ -1209,6 +1209,57 @@ public sealed class CliE2eTests : IDisposable
     }
 
     [Fact]
+    public void Projects_Badge_Dup_MeasuresDuplication()
+    {
+        var glob = Path.Combine(WriteMonorepoFixture(), "packages", "*");
+        var outDir = Path.Combine(_tempDir, "badges-dup");
+
+        var (exitCode, _, stderr) = Run("badge", "--projects", glob, "--metric", "dup", "--fail-over", "100", "-o", outDir);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("| a | 0.0% | pass |", stderr);
+        Assert.Contains("0.0%", File.ReadAllText(Path.Combine(outDir, "a-dup.json")));
+    }
+
+    [Fact]
+    public void Projects_WithTheSameName_AreWrittenToSeparateFiles()
+    {
+        foreach (var parent in new[] { "x", "y" })
+        {
+            var app = Directory.CreateDirectory(Path.Combine(_tempDir, parent, "app")).FullName;
+            File.WriteAllText(Path.Combine(app, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            File.WriteAllText(Path.Combine(app, "A.cs"), "class A { }");
+        }
+        var outDir = Path.Combine(_tempDir, "same-name");
+
+        var (exitCode, _, _) = Run(
+            "--projects", Path.Combine(_tempDir, "x", "app"), "--projects", Path.Combine(_tempDir, "y", "app"),
+            "-o", outDir, "-f", "json");
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            ["summary.json", "x-app.json", "y-app.json"],
+            Directory.GetFiles(outDir).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Projects_GlobDoesNotReachTheProjectAroundTheMatches()
+    {
+        var monoRoot = WriteMonorepoFixture();
+        File.WriteAllText(Path.Combine(monoRoot, "All.sln"), "");
+        Directory.CreateDirectory(Path.Combine(monoRoot, "packages", "docs"));
+        var outDir = Path.Combine(_tempDir, "with-docs");
+
+        var (exitCode, _, _) = Run(
+            "--projects", Path.Combine(monoRoot, "packages", "*"), "-o", outDir, "-f", "json");
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            ["a.json", "b.json", "summary.json"],
+            Directory.GetFiles(outDir).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Projects_CombinedWithPath_ExitsUsageError()
     {
         var monoRoot = WriteMonorepoFixture();
@@ -1860,12 +1911,13 @@ public sealed class CliE2eTests : IDisposable
         RunGit(_tempDir, "-c", $"user.email={email}", "-c", $"user.name={name}", "commit", "-m", message);
     }
 
-    private static string ListGitWorktrees()
+    private string ListGitWorktrees()
     {
         var psi = new ProcessStartInfo
         {
             FileName = "git",
             Arguments = "worktree list",
+            WorkingDirectory = _tempDir,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -1889,7 +1941,7 @@ public sealed class CliE2eTests : IDisposable
             throw new TimeoutException("git worktree list timed out");
         }
 
-        _ = stderrTask.GetAwaiter().GetResult();
+        Assert.True(proc.ExitCode == 0, stderrTask.GetAwaiter().GetResult());
         return stdoutTask.GetAwaiter().GetResult();
     }
 
