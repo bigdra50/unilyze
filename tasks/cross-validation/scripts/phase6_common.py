@@ -1,19 +1,14 @@
 #!/usr/bin/env python3
-"""Shared helpers for Phase 6 CodeHealth validity analysis."""
+"""Shared helpers for Phase 6 CodeHealth validity analysis. Requires scipy."""
 
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-try:
-    from scipy import stats as scipy_stats
-except ImportError:  # pragma: no cover
-    scipy_stats = None
-
+from scipy import stats
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -24,35 +19,30 @@ CORPUS_PROJECTS = [
         "key": "bossroom",
         "label": "BossRoom",
         "clone_dir": TMP_REPO_ROOT / "bossroom",
-        "legacy_json": "unilyze-bossroom.json",
         "mv2_json": "unilyze-bossroom-mv2.json",
     },
     {
         "key": "hmf",
         "label": "HelloMarioFramework",
         "clone_dir": TMP_REPO_ROOT / "HelloMarioFramework",
-        "legacy_json": "unilyze-hmf.json",
         "mv2_json": "unilyze-hmf-mv2.json",
     },
     {
         "key": "unitask",
         "label": "UniTask",
         "clone_dir": TMP_REPO_ROOT / "UniTask",
-        "legacy_json": "unilyze-unitask.json",
         "mv2_json": "unilyze-unitask-mv2.json",
     },
     {
         "key": "vcontainer",
         "label": "VContainer",
         "clone_dir": TMP_REPO_ROOT / "VContainer",
-        "legacy_json": "unilyze-vcontainer.json",
         "mv2_json": "unilyze-vcontainer-mv2.json",
     },
     {
         "key": "self",
         "label": "Unilyze (self)",
         "clone_dir": None,
-        "legacy_json": "unilyze-self.json",
         "mv2_json": "unilyze-self-mv2.json",
     },
 ]
@@ -98,111 +88,14 @@ def type_health_inputs(tm: dict) -> dict[str, float]:
     }
 
 
-def pearson_r(x: list[float], y: list[float]) -> float:
-    n = len(x)
-    if n < 2:
-        return float("nan")
-    mx, my = sum(x) / n, sum(y) / n
-    num = sum((a - mx) * (b - my) for a, b in zip(x, y))
-    dx = math.sqrt(sum((a - mx) ** 2 for a in x))
-    dy = math.sqrt(sum((b - my) ** 2 for b in y))
-    denom = dx * dy
-    return num / denom if denom > 0 else float("nan")
-
-
-def spearman_rho(x: list[float], y: list[float]) -> float:
-    n = len(x)
-    if n < 2:
-        return float("nan")
-
-    def ranks(vals: list[float]) -> list[float]:
-        indexed = sorted(enumerate(vals), key=lambda t: t[1])
-        result = [0.0] * n
-        i = 0
-        while i < n:
-            j = i
-            while j < n and indexed[j][1] == indexed[i][1]:
-                j += 1
-            avg_rank = (i + j - 1) / 2.0 + 1
-            for k in range(i, j):
-                result[indexed[k][0]] = avg_rank
-            i = j
-        return result
-
-    rx, ry = ranks(x), ranks(y)
-    return pearson_r(rx, ry)
-
-
 def correlation_with_pvalues(x: list[float], y: list[float]) -> CorrelationResult:
     n = len(x)
     if n < 3:
         return CorrelationResult(n, float("nan"), float("nan"), float("nan"), float("nan"))
 
-    if scipy_stats is not None:
-        pr, pp = scipy_stats.pearsonr(x, y)
-        sr, sp = scipy_stats.spearmanr(x, y)
-        return CorrelationResult(n, float(pr), float(pp), float(sr), float(sp))
-
-    r = pearson_r(x, y)
-    rho = spearman_rho(x, y)
-    return CorrelationResult(
-        n,
-        r,
-        _approx_pearson_p(r, n),
-        rho,
-        _approx_spearman_p(rho, n),
-    )
-
-
-def _approx_pearson_p(r: float, n: int) -> float:
-    if n < 3 or math.isnan(r) or abs(r) >= 1:
-        return float("nan")
-    t = r * math.sqrt((n - 2) / max(1e-12, 1 - r * r))
-    return _two_tailed_t_p(t, n - 2)
-
-
-def _approx_spearman_p(rho: float, n: int) -> float:
-    if n < 3 or math.isnan(rho) or abs(rho) >= 1:
-        return float("nan")
-    t = rho * math.sqrt((n - 2) / max(1e-12, 1 - rho * rho))
-    return _two_tailed_t_p(t, n - 2)
-
-
-def _two_tailed_t_p(t: float, df: int) -> float:
-    x = df / (df + t * t)
-    return _regularized_incomplete_beta(x, df / 2, 0.5)
-
-
-def _regularized_incomplete_beta(x: float, a: float, b: float) -> float:
-    if x <= 0:
-        return 0.0
-    if x >= 1:
-        return 1.0
-    # The continued fraction converges fast only on this side; use the symmetry for the other.
-    if x > (a + 1) / (a + b + 2):
-        return 1 - _regularized_incomplete_beta(1 - x, b, a)
-
-    ln_beta = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
-    front = math.exp(math.log(x) * a + math.log(1 - x) * b - ln_beta) / a
-
-    def nonzero(value: float) -> float:
-        return value if abs(value) >= 1e-30 else 1e-30
-
-    # Modified Lentz evaluation (Numerical Recipes, 6.4)
-    c = 1.0
-    d = 1 / nonzero(1 - (a + b) * x / (a + 1))
-    fraction = d
-    for m in range(1, 201):
-        for numerator in (
-            m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
-            -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1)),
-        ):
-            d = 1 / nonzero(1 + numerator * d)
-            c = nonzero(1 + numerator / c)
-            fraction *= c * d
-        if abs(c * d - 1) < 1e-12:
-            break
-    return front * fraction
+    pr, pp = stats.pearsonr(x, y)
+    sr, sp = stats.spearmanr(x, y)
+    return CorrelationResult(n, float(pr), float(pp), float(sr), float(sp))
 
 
 def normalize_path(path: str) -> str:

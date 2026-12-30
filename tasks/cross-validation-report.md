@@ -250,20 +250,25 @@ Unity プロジェクトは `UNILYZE_EDITORS_ROOT` と `corpus-projects.json` �
 
 ## データ
 
-- `cross-validation/data/unilyze-*-v2.json` — 現行版 smell コーパス再計測
-- `cross-validation/data/smell-precision-labels.csv` — ラベリング対象（未ラベル）
-- `cross-validation/data/smell-corpus-measurement.json` — 再計測メタデータ
-- `cross-validation/data/smell-precision-sample-plan.json` — サンプリング計画
+リポジトリに置くもの:
+
 - `cross-validation/corpus-projects.json` — clone URL / pin commit / 解析レベル
-- `cross-validation/data/unilyze-*.json` — Unilyze 出力 (v0.1.2 比較用・旧)
-- `cross-validation/data/lizard-*.csv` — lizard 出力
-- `cross-validation/data/sonar-cogcc-*.json` — SonarAnalyzer 出力
 - `cross-validation/data/manual-oop-metrics.csv` — 手計算結果
-- `cross-validation/data/jb-inspect-unilyze.sarif` — jb inspectcode SARIF
-- `cross-validation/data/unilyze-*-mv2.json` — Phase 6 再計測 corpus (metricsVersion 3)
 - `cross-validation/data/phase6-collinearity.json` — 共線性分析結果
 - `cross-validation/data/phase6-bugfix-validity.json` — bug-fix 密度相関結果
 - `cross-validation/data/phase6-corpus-shas.json` — corpus 固定 SHA
+
+スクリプトで作り直すもの:
+
+- `cross-validation/data/unilyze-*-v2.json`、`smell-corpus-measurement.json` — `measure_smell_corpus.py`
+- `cross-validation/data/smell-precision-labels.csv`、`smell-precision-sample-plan.json` — `sample_smells.py`
+- `cross-validation/data/unilyze-*-mv2.json` — `phase6_remeasure.sh`
+
+計測当時のファイル（上記のほか、v0.1.2 の Unilyze 出力、lizard・SonarAnalyzer・jb inspectcode の生出力）は git 履歴から取り出せる:
+
+```bash
+git restore --source=bafe10aa -- tasks/cross-validation/data
+```
 
 ## 環境
 

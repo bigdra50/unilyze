@@ -1,4 +1,4 @@
-"""Run with: python3 -m unittest discover -s tasks/cross-validation/scripts"""
+"""Run with: uv run --with scipy python -m unittest discover -s tasks/cross-validation/scripts"""
 
 import subprocess
 import tempfile
@@ -6,15 +6,7 @@ import unittest
 from pathlib import Path
 
 from phase6_bugfix_density import run_git_commits, validate_heuristic
-from phase6_common import _two_tailed_t_p, find_repo_subdir, resolve_change_count
-
-
-class TwoTailedP(unittest.TestCase):
-    def test_matches_reference_values(self) -> None:
-        # Reference: scipy.stats.t.sf(t, df) * 2
-        for t, df, expected in [(2, 10, 0.073388), (1, 10, 0.340893), (0, 5, 1.0), (2, 200, 0.046853)]:
-            with self.subTest(t=t, df=df):
-                self.assertAlmostEqual(_two_tailed_t_p(t, df), expected, places=6)
+from phase6_common import find_repo_subdir, resolve_change_count
 
 
 class ChangeCounts(unittest.TestCase):
