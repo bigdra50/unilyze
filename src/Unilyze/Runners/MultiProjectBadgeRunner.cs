@@ -18,13 +18,14 @@ internal static class MultiProjectBadgeRunner
         if (badgeSetup != 0)
             return badgeSetup;
 
-        var matchError = MultiProjectRunnerSupport.ValidateMatches(cli.ProjectGlobs, cli.OutputDir);
+        var matches = MultiProjectRunnerSupport.ResolveProjects(cli.ProjectGlobs);
+        var matchError = MultiProjectRunnerSupport.ValidateMatches(matches, cli.OutputDir);
         if (matchError is not null)
             return MultiProjectRunnerSupport.Fail(matchError, MultiProjectRunnerSupport.ExitUsageError);
 
         try
         {
-            return ExecuteMatches(new BadgeRunContext(cli, setup));
+            return ExecuteMatches(new BadgeRunContext(cli, setup), matches);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException)
         {
@@ -32,9 +33,8 @@ internal static class MultiProjectBadgeRunner
         }
     }
 
-    static int ExecuteMatches(BadgeRunContext context)
+    static int ExecuteMatches(BadgeRunContext context, IReadOnlyList<ProjectMatch> matches)
     {
-        var matches = DirectoryGlobMatcher.Expand(context.Cli.ProjectGlobs);
         var state = ProcessMatches(context, matches);
         if (state.ErrorExit is int exit)
             return exit;
@@ -55,15 +55,15 @@ internal static class MultiProjectBadgeRunner
 
     static BadgeLoopStateResult ProcessMatches(
         BadgeRunContext context,
-        IReadOnlyList<(string Pattern, string Path)> matches)
+        IReadOnlyList<ProjectMatch> matches)
     {
         var entries = new List<MultiProjectSummaryEntry>();
         var tableRows = new List<(MultiProjectSummaryEntry Entry, string MetricValue)>();
         var anyFailed = false;
 
-        foreach (var (pattern, rawPath) in matches)
+        foreach (var match in matches)
         {
-            var request = new BadgeProjectRequest(context, pattern, rawPath);
+            var request = new BadgeProjectRequest(context, match);
             var badgeResult = BuildProject(request);
             if (badgeResult.ErrorExit is int exit)
                 return new BadgeLoopStateResult(entries, tableRows, anyFailed, exit);
@@ -75,7 +75,8 @@ internal static class MultiProjectBadgeRunner
             var entry = MultiProjectSummary.FromAnalysis(
                 work.Name, work.ProjectRoot, work.Result, work.Summary, work.GateLabel);
             entries.Add(entry);
-            tableRows.Add((entry, MultiProjectSummary.FormatBadgeMetricValue(context.Setup.Metric, work.Summary)));
+            tableRows.Add((entry, MultiProjectSummary.FormatBadgeMetricValue(
+                context.Setup.Metric, work.Summary, work.DuplicationPercent)));
             WriteOutput(work, context.Setup, context.Cli.OutputDir, matches.Count);
         }
 
@@ -85,8 +86,7 @@ internal static class MultiProjectBadgeRunner
     static (ProjectWorkResult? Work, int? ErrorExit) BuildProject(BadgeProjectRequest request)
     {
         var context = request.Run;
-        var projectRoot = ProgramHelpers.ResolveProjectRoot(request.RawPath);
-        var name = DirectoryGlobMatcher.DeriveProjectName(request.Pattern, projectRoot);
+        var (name, projectRoot) = request.Match;
         var config = UnilyzeConfig.LoadMerged(projectRoot);
         var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, context.Cli.Opts);
         var resolved = config.ResolveAnalysisConfig();
@@ -108,18 +108,21 @@ internal static class MultiProjectBadgeRunner
             result,
             effectiveBaseline is not null,
             context.Setup.UseCodeHealthV1);
+        double? duplicationPercent = context.Setup.Metric == BadgeMetric.Dup
+            ? BadgeDupRunner.Analyze(projectRoot, config).DuplicationPercent
+            : null;
         var gate = BadgeGate.Evaluate(
-            context.Setup.Metric, summary, context.Setup.FailUnder, context.Setup.FailOver);
+            context.Setup.Metric, summary, context.Setup.FailUnder, context.Setup.FailOver, duplicationPercent);
         if (gate.Outcome == GateOutcome.UsageError)
             return (null, MultiProjectRunnerSupport.Fail(gate.Message, MultiProjectRunnerSupport.ExitUsageError));
 
         var gateLabel = MultiProjectSummary.FormatGateOutcome(gate);
-        return (new ProjectWorkResult(name, projectRoot, result, summary, resolved, gateLabel), null);
+        return (new ProjectWorkResult(name, projectRoot, result, summary, resolved, gateLabel, duplicationPercent), null);
     }
 
     static void WriteOutput(ProjectWorkResult work, BadgeSetup setup, string? outputDir, int matchCount)
     {
-        var badge = BadgeFormatter.Build(setup.Metric, work.Summary);
+        var badge = BadgeFormatter.Build(setup.Metric, work.Summary, work.DuplicationPercent);
         var content = setup.Format == BadgeFormat.Svg
             ? BadgeSvgRenderer.Render(badge)
             : BadgeFormatter.Serialize(badge);

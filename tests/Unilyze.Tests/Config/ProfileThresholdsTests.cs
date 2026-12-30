@@ -269,7 +269,7 @@ internal static class GoldenCorpusTestsHelper
     static string ResolveAppDllPath()
     {
         var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", "Debug", CurrentTargetFramework, "Unilyze.dll"));
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Unilyze", "bin", IncrementalCliHelper.Configuration, CurrentTargetFramework, "Unilyze.dll"));
 
         if (!File.Exists(path))
             throw new FileNotFoundException($"Could not find CLI assembly under test: {path}", path);

@@ -16,6 +16,7 @@ function qualifiedName(ns,name){
 }
 function typeKey(t){ return t.typeId || qualifiedName(t.namespace, t.name); }
 function metricKey(m){ return m.typeId || qualifiedName(m.namespace, m.typeName); }
+function diffKey(td){ return td.typeId || td.typeKey; }
 function depFromId(d){ return d.fromTypeId || d.fromType; }
 function depToId(d){ return d.toTypeId || d.toType; }
 
@@ -56,7 +57,7 @@ let tm = {};
 const DIFF = __DIFF_DATA_PLACEHOLDER__;
 // Metric names that are higher-is-better. Keep in sync with DiffCalculator.HigherIsBetter.
 const HIGHER_IS_BETTER = new Set(['CodeHealth','AverageMaintainabilityIndex','MinMaintainabilityIndex']);
-let dl = {}; // typeKey -> TypeDiff annotated with _bucket
+let dl = {}; // type ID -> TypeDiff annotated with _bucket
 const diffState = { changedOnly: false };
 let cy; // Cytoscape instance (set when graph mode initializes)
 let diffChangedOnlyHandler = null; // graph-mode refresh (rebuild+layout), set after cy init
@@ -71,14 +72,14 @@ function buildTypeIndexes(){
   (DATA.typeMetrics||[]).forEach(m=>{tm[metricKey(m)]=m});
   dl = {};
   if (DIFF) {
-    // TypeDiff.typeKey is a display-friendly qualified name (e.g. "Foo.Bar"),
-    // but the offline view's row.id uses TypeId form ("Asm::Foo.Bar"). Index both
-    // so lookups succeed regardless of which form the table row uses.
+    // Keyed like tl and tm. TypeDiff.typeKey is only for display: it is the same for
+    // Foo and Foo<T>, and differs from the TypeId of nested and generic types.
     ['improved','degraded','unchanged','added','removed'].forEach(bucket => {
       (DIFF[bucket]||[]).forEach(td => {
-        const annotated = Object.assign({_bucket: bucket}, td);
-        dl[td.typeKey] = annotated;
-        if (td.assembly) dl[td.assembly + '::' + td.typeKey] = annotated;
+        const entry = Object.assign({_bucket: bucket}, td);
+        dl[diffKey(td)] = entry;
+        // Types of snapshots written before typeId existed are keyed by their name (typeKey()).
+        if (!dl[td.typeKey]) dl[td.typeKey] = entry;
       });
     });
   }
@@ -210,6 +211,69 @@ function escapeHtml(value){
     .replace(/"/g,'&quot;');
 }
 
+// Used by both the graph and the offline report, so outside the graph-only block below.
+function isEditableTarget(el){
+  if(!el) return false;
+  const tag=el.tagName;
+  return tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||el.isContentEditable;
+}
+
+function focusSearchInput(){
+  const q=document.getElementById('q');
+  if(!q) return;
+  q.focus(); q.select();
+}
+
+function clearSearchInput(){
+  const q=document.getElementById('q');
+  if(!q||!q.value) return false;
+  q.value='';
+  q.dispatchEvent(new Event('input'));
+  return true;
+}
+
+function handleEscapeKey(opts){
+  if(!opts?.offline){
+    const asmOv=document.getElementById('asmOv');
+    if(asmOv&&!asmOv.classList.contains('hidden')){
+      asmOv.classList.add('hidden');
+      return true;
+    }
+    const hp=document.getElementById('hp');
+    if(hp&&!hp.classList.contains('hidden')){
+      togglePanel('hp','bHot');
+      return true;
+    }
+    const cycp=document.getElementById('cycp');
+    if(cycp&&!cycp.classList.contains('hidden')){
+      togglePanel('cycp','bCyc');
+      return true;
+    }
+  }
+  const dp=document.getElementById('dp');
+  if(dp&&!dp.classList.contains('hidden')){
+    dp.classList.add('hidden');
+    return true;
+  }
+  return clearSearchInput();
+}
+
+function installViewerKeyboard(opts){
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){
+      if(handleEscapeKey(opts)) e.preventDefault();
+      return;
+    }
+    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+      const ae=document.activeElement;
+      if(isEditableTarget(ae)&&ae.id!=='q') return;
+      if(ae&&ae.id==='q') return;
+      e.preventDefault();
+      focusSearchInput();
+    }
+  });
+}
+
 function renderOfflineReport(){
   document.body.classList.add('offline-mode');
 
@@ -261,9 +325,9 @@ function renderOfflineReport(){
   if (DIFF) {
     const existing = new Set(typeRows.map(r => r.id));
     (DIFF.removed||[]).forEach(td => {
-      if (existing.has(td.typeKey)) return;
+      if (existing.has(diffKey(td))) return;
       typeRows.push({
-        id: td.typeKey,
+        id: diffKey(td),
         name: td.typeName,
         namespace: td.namespace || '(global)',
         qualifiedName: td.typeKey,
@@ -287,7 +351,7 @@ function renderOfflineReport(){
     (typeMetric.methods||[]).forEach(method=>{
       methodHotspots.push({
         typeId:metricKey(typeMetric),
-        methodName:method.name,
+        methodName:method.methodName,
         typeName:typeMetric.typeName,
         qualifiedName:typeMetric.qualifiedName||qualifiedName(typeMetric.namespace,typeMetric.typeName),
         cogcc:method.cognitiveComplexity||0,
@@ -829,7 +893,7 @@ function _mw(label,font){
 function typeNodeElement(t){
   const tk=typeKey(t);
   const m=tm[tk];
-  const diffEntry=dl[t.assembly+'::'+tk]||dl[tk];
+  const diffEntry=dl[tk];
   const data={
     id:'t:'+tk, typeId:tk, label:t.name, nodeType:'type', kind:t.kind,
     assembly:t.assembly, color:ac[t.assembly]||'#6e7681',
@@ -1068,7 +1132,7 @@ function collapseDescendants(ns){
 function typePassesMaterialization(t){
   if(!diffState.changedOnly||!DIFF) return true;
   const tk=typeKey(t);
-  const diffEntry=dl[t.assembly+'::'+tk]||dl[tk];
+  const diffEntry=dl[tk];
   return !!diffEntry&&diffEntry._bucket!=='unchanged';
 }
 
@@ -1627,7 +1691,7 @@ cy.on('tap','node[nodeType="type"]',e=>{
   const c=ac[t.assembly]||'#6e7681';
   const tk=typeKey(t);
   const mx=tm[tk];
-  const gtd=dl[t.assembly+'::'+tk]||dl[tk];
+  const gtd=dl[tk];
   let h='<h2 style="color:'+c+'">';
   if(gtd) h+=diffBucketBadge(gtd._bucket);
   h+=esc(t.name)+'</h2>';
@@ -1977,68 +2041,6 @@ let searchDebounce;
 function scheduleGraphSearch(){
   clearTimeout(searchDebounce);
   searchDebounce=setTimeout(runGraphSearch,180);
-}
-
-function isEditableTarget(el){
-  if(!el) return false;
-  const tag=el.tagName;
-  return tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||el.isContentEditable;
-}
-
-function focusSearchInput(){
-  const q=document.getElementById('q');
-  if(!q) return;
-  q.focus(); q.select();
-}
-
-function clearSearchInput(){
-  const q=document.getElementById('q');
-  if(!q||!q.value) return false;
-  q.value='';
-  q.dispatchEvent(new Event('input'));
-  return true;
-}
-
-function handleEscapeKey(opts){
-  if(!opts?.offline){
-    const asmOv=document.getElementById('asmOv');
-    if(asmOv&&!asmOv.classList.contains('hidden')){
-      asmOv.classList.add('hidden');
-      return true;
-    }
-    const hp=document.getElementById('hp');
-    if(hp&&!hp.classList.contains('hidden')){
-      togglePanel('hp','bHot');
-      return true;
-    }
-    const cycp=document.getElementById('cycp');
-    if(cycp&&!cycp.classList.contains('hidden')){
-      togglePanel('cycp','bCyc');
-      return true;
-    }
-  }
-  const dp=document.getElementById('dp');
-  if(dp&&!dp.classList.contains('hidden')){
-    dp.classList.add('hidden');
-    return true;
-  }
-  return clearSearchInput();
-}
-
-function installViewerKeyboard(opts){
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){
-      if(handleEscapeKey(opts)) e.preventDefault();
-      return;
-    }
-    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-      const ae=document.activeElement;
-      if(isEditableTarget(ae)&&ae.id!=='q') return;
-      if(ae&&ae.id==='q') return;
-      e.preventDefault();
-      focusSearchInput();
-    }
-  });
 }
 
 function wireFilterChips(onChange){

@@ -4,13 +4,16 @@ using Unilyze.Config;
 using Unilyze.Pipeline;
 namespace Unilyze.Runners;
 
+internal sealed record ProjectMatch(string Name, string ProjectRoot);
+
 internal sealed record ProjectWorkResult(
     string Name,
     string ProjectRoot,
     AnalysisResult Result,
     StatuslineFormatter.Summary Summary,
     ResolvedAnalysisConfig Resolved,
-    string? GateLabel = null);
+    string? GateLabel = null,
+    double? DuplicationPercent = null);
 
 internal sealed record MultiProjectCliContext(
     IReadOnlyDictionary<string, string> Opts,
@@ -30,8 +33,7 @@ internal sealed record AnalyzeRunContext(
 
 internal sealed record ProjectAnalysisRequest(
     AnalyzeRunContext Run,
-    string Pattern,
-    string RawPath);
+    ProjectMatch Match);
 
 internal sealed record BadgeRunContext(
     MultiProjectCliContext Cli,
@@ -39,8 +41,7 @@ internal sealed record BadgeRunContext(
 
 internal sealed record BadgeProjectRequest(
     BadgeRunContext Run,
-    string Pattern,
-    string RawPath);
+    ProjectMatch Match);
 
 internal sealed record BadgeLoopStateResult(
     List<MultiProjectSummaryEntry> Entries,

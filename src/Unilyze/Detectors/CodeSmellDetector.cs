@@ -72,7 +72,7 @@ internal static class CodeSmellDetector
         var smells = new List<CodeSmell>();
 
         DetectGodClass(typeMetrics, smells, thresholds);
-        DetectMethodSmells(typeMetrics, smells, thresholds);
+        DetectMethodSmells(typeMetrics, typeInfo, smells, thresholds);
         DetectLowCohesion(typeMetrics, lcom, smells, thresholds);
         DetectHighCoupling(typeMetrics, cbo, smells, thresholds);
         DetectDeepInheritance(typeMetrics, dit, smells, thresholds);
@@ -100,16 +100,34 @@ internal static class CodeSmellDetector
         smells.Add(new CodeSmell(CodeSmellKind.GodClass, severity, metrics.TypeName, null, message));
     }
 
-    static void DetectMethodSmells(TypeMetrics metrics, List<CodeSmell> smells, EffectiveSmellThresholds thresholds)
+    static void DetectMethodSmells(
+        TypeMetrics metrics, TypeNodeInfo typeInfo, List<CodeSmell> smells, EffectiveSmellThresholds thresholds)
     {
         foreach (var method in metrics.Methods)
         {
+            var first = smells.Count;
             DetectLongMethod(metrics.TypeName, method, smells, thresholds);
             DetectExcessiveParameters(metrics.TypeName, method, smells, thresholds);
             DetectHighComplexity(metrics.TypeName, method, smells, thresholds);
             DetectDeepNesting(metrics.TypeName, method, smells, thresholds);
             DetectLowMaintainability(metrics.TypeName, method, smells, thresholds);
+
+            if (smells.Count == first || FindOtherFile(typeInfo, method) is not { } file)
+                continue;
+            for (var i = first; i < smells.Count; i++)
+                smells[i] = smells[i] with { SourceFile = file };
         }
+    }
+
+    // The file of a method that a partial type declares outside of its FilePath.
+    static string? FindOtherFile(TypeNodeInfo typeInfo, MethodMetrics method)
+    {
+        var file = typeInfo.Members
+            .FirstOrDefault(m => m.Name == method.MethodName
+                && m.StartLine == method.StartLine
+                && m.MemberId == method.MemberId)
+            ?.SourceFile;
+        return file == typeInfo.FilePath ? null : file;
     }
 
     static void DetectLongMethod(
@@ -132,7 +150,8 @@ internal static class CodeSmellDetector
 
         smells.Add(new CodeSmell(
             CodeSmellKind.LongMethod, severity, typeName, method.MethodName,
-            string.Join(", ", parts)));
+            string.Join(", ", parts),
+            Line: method.StartLine));
     }
 
     static void DetectExcessiveParameters(
@@ -144,7 +163,8 @@ internal static class CodeSmellDetector
         smells.Add(new CodeSmell(
             CodeSmellKind.ExcessiveParameters, SmellSeverity.Warning,
             typeName, method.MethodName,
-            $"{method.ParameterCount} parameters (threshold: {thresholds.ExcessiveParametersMax})"));
+            $"{method.ParameterCount} parameters (threshold: {thresholds.ExcessiveParametersMax})",
+            Line: method.StartLine));
     }
 
     static void DetectHighComplexity(
@@ -162,7 +182,8 @@ internal static class CodeSmellDetector
             smells.Add(new CodeSmell(
                 CodeSmellKind.HighComplexity, SmellSeverity.Warning,
                 typeName, method.MethodName,
-                string.Join(", ", parts)));
+                string.Join(", ", parts),
+                Line: method.StartLine));
         }
     }
 
@@ -177,7 +198,8 @@ internal static class CodeSmellDetector
             : SmellSeverity.Warning;
         smells.Add(new CodeSmell(
             CodeSmellKind.DeepNesting, severity, typeName, method.MethodName,
-            $"nesting depth {method.MaxNestingDepth} (threshold: {thresholds.DeepNestingDepthWarning})"));
+            $"nesting depth {method.MaxNestingDepth} (threshold: {thresholds.DeepNestingDepthWarning})",
+            Line: method.StartLine));
     }
 
     static void DetectLowMaintainability(
@@ -189,7 +211,8 @@ internal static class CodeSmellDetector
         smells.Add(new CodeSmell(
             CodeSmellKind.LowMaintainability, SmellSeverity.Warning,
             typeName, method.MethodName,
-            $"MI {method.MaintainabilityIndex:F0} (threshold: {thresholds.LowMaintainabilityMiWarning:0})"));
+            $"MI {method.MaintainabilityIndex:F0} (threshold: {thresholds.LowMaintainabilityMiWarning:0})",
+            Line: method.StartLine));
     }
 
     static void DetectLowCohesion(

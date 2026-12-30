@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -42,19 +43,23 @@ internal static class McpStdioServer
     static void HandleMessage(JsonObject message, McpToolHandlers handlers, TextWriter stdout)
     {
         var id = message["id"];
-        var method = message["method"]?.GetValue<string>();
-        if (method is null)
+        if (!TryGetString(message["method"], out var method))
         {
-            McpJsonRpc.WriteError(stdout, id, -32600, "Invalid Request: missing method");
+            McpJsonRpc.WriteError(stdout, id, -32600, "Invalid Request: method must be a string");
             return;
         }
+
+        // A message without an id is a notification, which must not be answered.
+        if (!message.ContainsKey("id"))
+            return;
 
         switch (method)
         {
             case "initialize":
                 HandleInitialize(message, id, stdout);
                 break;
-            case "notifications/initialized":
+            case "ping":
+                McpJsonRpc.WriteResponse(stdout, id, new JsonObject());
                 break;
             case "tools/list":
                 McpJsonRpc.WriteResponse(stdout, id, McpToolSchemas.BuildToolsList());
@@ -66,6 +71,12 @@ internal static class McpStdioServer
                 McpJsonRpc.WriteError(stdout, id, -32601, $"Method not found: {method}");
                 break;
         }
+    }
+
+    static bool TryGetString(JsonNode? node, [NotNullWhen(true)] out string? value)
+    {
+        value = null;
+        return node is JsonValue json && json.TryGetValue(out value);
     }
 
     static void HandleInitialize(JsonObject message, JsonNode? id, TextWriter stdout)
@@ -88,8 +99,7 @@ internal static class McpStdioServer
         }
 
         var @params = message["params"] as JsonObject;
-        var name = @params?["name"]?.GetValue<string>();
-        if (string.IsNullOrEmpty(name))
+        if (!TryGetString(@params?["name"], out var name) || name.Length == 0)
         {
             McpJsonRpc.WriteError(stdout, id, -32602, "Invalid params: missing tool name");
             return;

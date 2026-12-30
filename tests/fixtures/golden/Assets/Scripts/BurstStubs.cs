@@ -1,3 +1,4 @@
-namespace Burst;
-
-public class BurstCompileAttribute : System.Attribute { }
+namespace Burst
+{
+    public class BurstCompileAttribute : System.Attribute { }
+}

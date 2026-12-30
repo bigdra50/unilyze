@@ -12,6 +12,10 @@ namespace Unilyze.Tests.Helpers;
 internal static class IncrementalCliHelper
 {
     public static readonly string CurrentTargetFramework = ResolveCurrentTargetFramework();
+    // bin/<configuration>/<framework>: run the build that belongs to these tests, not a
+    // leftover from another configuration.
+    public static readonly string Configuration = Path.GetFileName(Path.GetDirectoryName(
+        AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)))!;
     public static readonly string DotnetHostPath = ResolveDotnetHostPath();
     public static readonly string AppDllPath = ResolveAppDllPath();
 
@@ -72,15 +76,8 @@ internal static class IncrementalCliHelper
 
     static string ResolveAppDllPath()
     {
-        var path = Path.GetFullPath(Path.Combine(
+        return Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "Unilyze", "bin", "Release", CurrentTargetFramework, "Unilyze.dll"));
-        if (!File.Exists(path))
-        {
-            path = Path.GetFullPath(Path.Combine(
-                AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-                "src", "Unilyze", "bin", "Debug", CurrentTargetFramework, "Unilyze.dll"));
-        }
-        return path;
+            "src", "Unilyze", "bin", Configuration, CurrentTargetFramework, "Unilyze.dll"));
     }
 }

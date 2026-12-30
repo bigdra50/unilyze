@@ -1,3 +1,5 @@
+using Unilyze.Discovery;
+
 namespace Unilyze.Serve;
 
 /// <summary>
@@ -16,7 +18,13 @@ internal static class ServeInputFilter
 
     static readonly HashSet<string> ExcludedSegments = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".git", "obj", "bin", "Temp", "node_modules", "Logs",
+        ".git", "obj", "bin", "node_modules",
+    };
+
+    // Unity writes these next to Assets. Elsewhere they are ordinary names for a source folder.
+    static readonly HashSet<string> UnityRootSegments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Temp", "Logs",
     };
 
     public static bool IsRelevant(string fullPath, string projectRoot)
@@ -42,6 +50,9 @@ internal static class ServeInputFilter
         for (var i = 0; i < segments.Length - 1; i++)
         {
             if (ExcludedSegments.Contains(segments[i]))
+                return false;
+            if (UnityRootSegments.Contains(segments[i])
+                && (i == 0 || UnityProjectLayout.LooksLikeProject(Path.Combine([projectRoot, .. segments[..i]]))))
                 return false;
         }
 

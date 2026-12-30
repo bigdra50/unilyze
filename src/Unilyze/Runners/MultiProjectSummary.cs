@@ -61,8 +61,12 @@ internal static class MultiProjectSummary
             Console.Error.WriteLine($"| {entry.Name} | {value} | {entry.Gate} |");
     }
 
-    public static string FormatBadgeMetricValue(BadgeMetric metric, StatuslineFormatter.Summary summary)
+    public static string FormatBadgeMetricValue(
+        BadgeMetric metric, StatuslineFormatter.Summary summary, double? duplicationPercent)
     {
+        if (duplicationPercent is { } percent)
+            return string.Format(CultureInfo.InvariantCulture, "{0:F1}%", percent);
+
         if (metric == BadgeMetric.Energy && summary.HotPathMethodCount == 0)
             return "n/a";
 

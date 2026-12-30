@@ -142,25 +142,6 @@ public sealed class SerializedReferenceTests : IDisposable
     }
 
     [Fact]
-    public void Parser_IgnoresUnityBuiltInMFields()
-    {
-        var yaml = """
-            %YAML 1.1
-            %TAG !u! tag:unity3d.com,2011:
-            --- !u!114 &1
-            MonoBehaviour:
-              m_Script: {fileID: 11500000, guid: abcdef0123456789abcdef0123456789, type: 3}
-              m_GameObject: {fileID: 2}
-            """;
-
-        WriteFile("test.unity", yaml);
-        var parsed = UnitySceneReferenceParser.TryParseFile(Path.Combine(_tempDir, "test.unity"));
-
-        Assert.NotNull(parsed);
-        Assert.DoesNotContain("m_GameObject", parsed!.MonoBehaviours[1].FieldReferences.Keys);
-    }
-
-    [Fact]
     public void Resolver_EmitsEdgeForBaseTypedFieldWiredToConcreteType()
     {
         WriteUnityProject("""
@@ -320,5 +301,52 @@ public sealed class SerializedReferenceTests : IDisposable
         Assert.Equal(-30, Assert.Single(first.FieldReferences["list"]).FileId);
         var second = parsed.MonoBehaviours[long.Parse(header.Split(' ')[0])];
         Assert.Equal("bbb0000000000000000000000000002", second.ScriptGuid);
+    }
+
+    const string HostWithSpawner = """
+        %YAML 1.1
+        %TAG !u! tag:unity3d.com,2011:
+        --- !u!114 &10
+        MonoBehaviour:
+          m_GameObject: {fileID: 20}
+          m_Script: {fileID: 11500000, guid: aaa0000000000000000000000000003, type: 3}
+          FIELD: {fileID: 20}
+        --- !u!114 &20
+        MonoBehaviour:
+          m_Script: {fileID: 11500000, guid: aaa0000000000000000000000000002, type: 3}
+        """;
+
+    [Theory]
+    [InlineData("m_Spawner", """
+        public class SpawnerHost : UnityEngine.MonoBehaviour { [UnityEngine.SerializeField] BaseSpawner m_Spawner; }
+        """)]
+    [InlineData("spawner", """
+        public enum HostState { Idle }
+        public class SpawnerHost : UnityEngine.MonoBehaviour { [UnityEngine.SerializeField] BaseSpawner spawner; }
+        """)]
+    [InlineData("spawner", """
+        public class HostBase : UnityEngine.MonoBehaviour { }
+        public class SpawnerHost : HostBase { [UnityEngine.SerializeField] BaseSpawner spawner; }
+        """)]
+    [InlineData("spawner", """
+        public class HostBase<T> : UnityEngine.MonoBehaviour { [UnityEngine.SerializeField] BaseSpawner spawner; }
+        public class SpawnerHost : HostBase<int> { }
+        """)]
+    public void Resolver_FindsTheFieldOfTheScriptClass(string field, string hostSource)
+    {
+        WriteUnityProject(HostWithSpawner.Replace("FIELD", field));
+        WriteFile("Assets/Scripts/SpawnerHost.cs", "namespace Sample;\n" + hostSource);
+
+        var edge = Assert.Single(AnalyzeProject().Dependencies, d => d.Kind == DependencyKind.SerializedReference);
+
+        Assert.Equal(("SpawnerHost", "EnemySpawner"), (edge.FromType, edge.ToType));
+    }
+
+    [Fact]
+    public void Resolver_IgnoresUnityBuiltInFields()
+    {
+        WriteUnityProject(HostWithSpawner.Replace("FIELD", "m_Father"));
+
+        Assert.DoesNotContain(AnalyzeProject().Dependencies, d => d.Kind == DependencyKind.SerializedReference);
     }
 }

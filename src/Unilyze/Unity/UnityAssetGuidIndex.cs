@@ -39,7 +39,7 @@ internal sealed class UnityAssetGuidIndex
 
         var pathToTypeId = types
             .GroupBy(t => Path.GetFullPath(t.FilePath), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => TypeIdentity.GetTypeId(g.First()), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => TypeIdentity.GetTypeId(SelectScriptType(g.Key, g)), StringComparer.OrdinalIgnoreCase);
 
         var guidToTypeId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (guid, assetPath) in guidToAssetPath)
@@ -51,6 +51,16 @@ internal sealed class UnityAssetGuidIndex
         }
 
         return new UnityAssetGuidIndex(guidToAssetPath, guidToTypeId);
+    }
+
+    // Unity binds a script asset to the class that has the name of the file.
+    static TypeNodeInfo SelectScriptType(string filePath, IEnumerable<TypeNodeInfo> types)
+    {
+        var scriptName = Path.GetFileNameWithoutExtension(filePath);
+        return types
+            .OrderByDescending(t => !t.IsNested && TypeIdentity.GetSimpleName(t) == scriptName)
+            .ThenByDescending(t => !t.IsNested && t.Kind == "class")
+            .First();
     }
 
     public bool TryGetAssetPath(string guid, out string assetPath)

@@ -1,26 +1,27 @@
-namespace GoldenFixture;
-
-public class DeepNestingTarget
+namespace GoldenFixture
 {
-    public int DeeplyNested(int a, int b, int c, int d, int e, int f)
+    public class DeepNestingTarget
     {
-        if (a > 0)
+        public int DeeplyNested(int a, int b, int c, int d, int e, int f)
         {
-            if (b > 0)
+            if (a > 0)
             {
-                if (c > 0)
+                if (b > 0)
                 {
-                    if (d > 0)
+                    if (c > 0)
                     {
-                        if (e > 0)
+                        if (d > 0)
                         {
-                            if (f > 0)
-                                return a + b + c + d + e + f;
+                            if (e > 0)
+                            {
+                                if (f > 0)
+                                    return a + b + c + d + e + f;
+                            }
                         }
                     }
                 }
             }
+            return 0;
         }
-        return 0;
     }
 }

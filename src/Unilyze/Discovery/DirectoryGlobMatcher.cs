@@ -175,7 +175,15 @@ internal static class DirectoryGlobMatcher
 
         var globBase = ResolveGlobBaseDir(pattern, wildcardIndex);
         var relative = Path.GetRelativePath(globBase, Path.GetFullPath(matchPath));
-        return SanitizeName(relative);
+        // ** also matches the directory that it starts from.
+        return SanitizeName(relative == "." ? Path.GetFileName(globBase) : relative);
+    }
+
+    /// <summary>The directory in front of the first wildcard, or null when there is no wildcard.</summary>
+    public static string? GetGlobBase(string pattern)
+    {
+        var wildcardIndex = pattern.IndexOf('*');
+        return wildcardIndex < 0 ? null : ResolveGlobBaseDir(pattern, wildcardIndex);
     }
 
     static string SanitizeName(string relativePath)

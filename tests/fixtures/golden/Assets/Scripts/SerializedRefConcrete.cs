@@ -1,5 +1,6 @@
-namespace GoldenFixture;
-
-public class SerializedRefConcrete : SerializedRefBase
+namespace GoldenFixture
 {
+    public class SerializedRefConcrete : SerializedRefBase
+    {
+    }
 }

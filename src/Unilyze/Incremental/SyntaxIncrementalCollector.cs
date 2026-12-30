@@ -128,7 +128,10 @@ internal static class SyntaxIncrementalCollector
             preciseLogSuffix,
             membersChangedTypeIds,
             baseChangedTypeIds,
-            rdeps);
+            rdeps)
+        {
+            ContentHashByFile = scannedFiles.ToDictionary(f => f.AbsolutePath, f => f.ContentHash, StringComparer.Ordinal),
+        };
     }
 
     static readonly IReadOnlySet<string> EmptyTypeIdSet = new HashSet<string>(StringComparer.Ordinal);
@@ -377,7 +380,9 @@ internal static class SyntaxIncrementalCollector
         {
             var assembly = rawTypes.FirstOrDefault()?.Assembly ?? "Assembly-CSharp";
             var relativePath = Path.GetRelativePath(projectRoot, absolutePath).Replace('\\', '/');
-            var hash = SyntaxCacheFingerprint.HashFileContent(absolutePath);
+            // The hash from before parsing: hashing again here would tag results of the old
+            // content with the new one when the file was edited in between.
+            var hash = collect.ContentHashByFile[absolutePath];
             enrichedByFile.TryGetValue(Path.GetFullPath(absolutePath), out var enrichedTypes);
             var usingsHash = collect.UsingsHashByFile?.GetValueOrDefault(absolutePath) ?? string.Empty;
             files.Add(new SyntaxCacheFileEntry(

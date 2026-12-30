@@ -84,7 +84,12 @@ internal sealed record SyntaxIncrementalCollectResult(
     // resolved B's PREVIOUS surface. Carried forward so SyntaxIncrementalSemanticPhase.Run can
     // resolve Δmembers/Δbase without re-loading the manifest or rebuilding this map a second time.
     // Null when the precise path never engaged (body-only generation, cold path, or full fallback).
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Rdeps = null);
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Rdeps = null)
+{
+    // Absolute path -> hash of the content as scanned, i.e. from before it was parsed.
+    public IReadOnlyDictionary<string, string> ContentHashByFile { get; init; } =
+        new Dictionary<string, string>();
+}
 
 [JsonSourceGenerationOptions(
     WriteIndented = true,

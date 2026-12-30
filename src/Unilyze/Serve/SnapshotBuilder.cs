@@ -27,16 +27,17 @@ internal sealed class SnapshotBuilder
     readonly ServeOptions _options;
     readonly string _projectRoot;
 
-    // Input stamps captured at the previous build, diffed on the next build to learn which
-    // source files the user edited. Only touched on the single analysis worker thread
-    // (AnalysisCoordinator.Loop), so no synchronization is needed.
-    IReadOnlyDictionary<string, string>? _previousStamps;
+    // Input stamps of the last published and the last finished build. The next build is diffed
+    // against the published one to learn which source files the user edited. Only touched on the
+    // single analysis worker thread (AnalysisCoordinator.Loop), so no synchronization is needed.
+    IReadOnlyDictionary<string, string>? _publishedStamps;
+    IReadOnlyDictionary<string, string>? _builtStamps;
 
     // "Generation" for --verify-incremental purposes: this builder's own call count, incremented
     // once per Build(). Deliberately independent of SnapshotStore's published-snapshot Generation
     // (which only advances on success) — sampling by call count is simpler to reason about and
     // keeps this class decoupled from the store. Only touched on the single analysis worker
-    // thread, like _previousStamps above.
+    // thread, like the stamps above.
     int _generationCount;
 
     public SnapshotBuilder(ServeOptions options)
@@ -47,6 +48,8 @@ internal sealed class SnapshotBuilder
 
     public ServeSnapshotContent Build()
     {
+        // Taken before the analysis, so that an edit made during it still counts as new next time.
+        var stamps = ServeInputFingerprint.ComputeStamps(_projectRoot);
         var sw = Stopwatch.StartNew();
         var rawResult = RunAnalysis(incremental: true);
         var result = ApplyBaselineAndTriage(rawResult);
@@ -64,7 +67,8 @@ internal sealed class SnapshotBuilder
         var bytes = Encoding.UTF8.GetBytes(json);
         var serializeMillis = sw.Elapsed.TotalMilliseconds;
 
-        var changedFileIds = DetectChangedFileIds(sanitized.FileIdToDisplayPath);
+        var changedFileIds = ServeChangedFiles.Detect(_publishedStamps, stamps, sanitized.FileIdToDisplayPath);
+        _builtStamps = stamps;
 
         return new ServeSnapshotContent(
             JsonBytes: bytes,
@@ -78,32 +82,13 @@ internal sealed class SnapshotBuilder
     }
 
     /// <summary>
-    /// Captures the current input stamps and diffs them against the previous build via
-    /// <see cref="ServeChangedFiles.Detect"/> to learn which source blocks the user edited.
+    /// Makes the last build the baseline for changed files. A build that is not published must
+    /// not become the baseline, or the edits that it saw are never reported.
     /// </summary>
-    IReadOnlyList<string> DetectChangedFileIds(IReadOnlyDictionary<string, string> fileIdToDisplayPath)
-    {
-        var current = ServeInputFingerprint.ComputeStamps(_projectRoot);
-        var previous = _previousStamps;
-        _previousStamps = current;
-        return ServeChangedFiles.Detect(previous, current, fileIdToDisplayPath);
-    }
+    public void MarkPublished() => _publishedStamps = _builtStamps;
 
-    public IReadOnlyList<string> ResolveWatchedInputPaths()
-    {
-        var paths = new List<string>
-        {
-            UnilyzeConfig.GetGlobalConfigPath(),
-            UnilyzeConfig.GetProjectConfigPath(_projectRoot),
-        };
-        var config = UnilyzeConfig.LoadMerged(_projectRoot, _options.ExcludeDirs, _options.Profile);
-        if (config.Baseline is { } baselinePath)
-            paths.Add(BaselineFile.ResolvePath(_projectRoot, baselinePath));
-        paths.Add(config.Triage is { } triagePath
-            ? TriageFile.ResolvePath(_projectRoot, triagePath)
-            : TriageFile.DefaultPath(_projectRoot));
-        return paths;
-    }
+    public IReadOnlyList<string> ResolveWatchedInputPaths() =>
+        ServeInputFingerprint.ResolveExplicitInputPaths(_projectRoot, _options.ExcludeDirs, _options.Profile);
 
     // `incremental` selects the analysis path only: RunAnalysis always returns the RAW pipeline
     // result, before baseline/triage post-processing. Build() applies baseline/triage itself, once,

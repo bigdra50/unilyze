@@ -35,9 +35,13 @@ internal sealed class ServeApp
         using var coordinator = new AnalysisCoordinator(
             store,
             builder.Build,
-            onPublished: snapshot => Console.Error.WriteLine(
-                $"gen {snapshot.Generation}: analysis {snapshot.Content.Metrics.AnalysisMillis:F0}ms, "
-                + $"json {snapshot.Content.Metrics.JsonSizeBytes} bytes"),
+            onPublished: snapshot =>
+            {
+                builder.MarkPublished();
+                Console.Error.WriteLine(
+                    $"gen {snapshot.Generation}: analysis {snapshot.Content.Metrics.AnalysisMillis:F0}ms, "
+                    + $"json {snapshot.Content.Metrics.JsonSizeBytes} bytes");
+            },
             onFailed: (failure, exception) => Console.Error.WriteLine(
                 $"analysis failed [{failure.Code}] (snapshot kept stale): {exception}"));
         using var watcher = new ServeChangeWatcher(

@@ -131,7 +131,7 @@ internal static class GoldenCorpusTestSupport
                 "src",
                 "Unilyze",
                 "bin",
-                "Debug",
+                IncrementalCliHelper.Configuration,
                 CurrentTargetFramework,
                 "Unilyze.dll"));
 

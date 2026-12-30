@@ -145,4 +145,28 @@ public sealed class McpToolHandlerTests
         Assert.Equal(
             McpToolSchemas.BuildToolsList().ToJsonString(),
             McpToolSchemas.BuildToolsList().ToJsonString());
+
+    [Fact]
+    public void GetSummary_SeesSourcesEditedSinceTheLastCall()
+    {
+        var root = Directory.CreateTempSubdirectory("unilyze-mcp-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            File.WriteAllText(Path.Combine(root, "A.cs"), "class A { }");
+            var args = McpToolArgs.From(JsonSerializer.SerializeToElement(new { path = root }));
+            var handlers = new McpToolHandlers();
+            var before = handlers.Call("get_summary", args).Text;
+
+            Assert.Equal(before, handlers.Call("get_summary", args).Text);
+            File.WriteAllText(Path.Combine(root, "B.cs"), "class B { } class C { }");
+
+            var after = handlers.Call("get_summary", args).Text;
+            Assert.NotEqual(before, after);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

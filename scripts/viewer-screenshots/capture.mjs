@@ -5,7 +5,7 @@
 // ./out for human review (uploaded as a CI artifact). This is a smoke/visual gate, not a
 // pixel-diff regression — it catches "the viewer is broken", not cosmetic drift.
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -64,6 +64,49 @@ function startServe(dll, projectDir) {
     });
     proc.on('exit', (code) => { clearTimeout(timer); reject(new Error('serve exited early (' + code + ')')); });
   });
+}
+
+// Static diff report: nested and generic types must carry their diff, and the report view
+// must render when Cytoscape is missing.
+async function captureStaticDiff(dll, browser) {
+  const dir = mkdtempSync(join(tmpdir(), 'unilyze-diff-'));
+  const branches = Array.from({ length: 8 }, (_, i) => `if (x > ${i}) { if (x > 1) { if (x > 2) x--; } }`).join(' ');
+  const source = (body) => `namespace N;
+public class Outer { public class Inner { public int F(int x) { ${body} return x; } } }
+public class Foo { public int Q() => 1; }
+public class Foo<T> { public int G(int x) { ${body} return x; } }
+`;
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    for (const [name, body] of [['before', ''], ['after', branches]]) {
+      mkdirSync(join(dir, name));
+      writeFileSync(join(dir, name, 'T.cs'), source(body));
+      execFileSync('dotnet', [dll, '-p', join(dir, name), '-f', 'json', '-o', join(dir, name + '.json')]);
+    }
+    const html = join(dir, 'diff.html');
+    execFileSync('dotnet', [dll, 'diff', join(dir, 'before.json'), join(dir, 'after.json'), '-f', 'html', '--no-open', '-o', html]);
+
+    await page.goto('file://' + html);
+    await page.click('#bExp');
+    await page.waitForFunction(() => cy.nodes('[nodeType="type"]').length === 4, { timeout: 30000 })
+      .catch(() => fail('static diff did not show all types'));
+    const degraded = await page.evaluate(() => cy.nodes('[diffBucket="degraded"]').map((n) => n.data('label')).sort());
+    if (degraded.join() !== 'Foo<T>,Inner') fail('static diff marks the wrong types: ' + degraded.join());
+    await page.waitForTimeout(1000);
+    await page.screenshot({ path: join(outDir, '06-static-diff.png') });
+
+    await page.addInitScript(() => Object.defineProperty(window, 'cytoscape', { get: () => undefined, set() {} }));
+    await page.reload();
+    const rows = await page.locator('#offline-types tbody tr').count();
+    if (rows !== 4) fail('offline report shows ' + rows + ' types instead of 4');
+    await page.screenshot({ path: join(outDir, '07-offline-report.png') });
+    if (errors.length) fail('static report page errors: ' + errors.join(' | '));
+  } finally {
+    await page.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -141,6 +184,8 @@ public class ProductRepository : IRepository<Product> { public Product? Get(int 
       .catch(() => fail('stale banner did not appear after analysis failure'));
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(outDir, '05-stale.png') });
+
+    await captureStaticDiff(dll, browser);
 
     if (consoleErrors.length) fail('console/page errors: ' + consoleErrors.join(' | '));
   } finally {
