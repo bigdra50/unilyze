@@ -1,10 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace Unilyze.Dup;
 
 internal readonly record struct NormalizedToken(string Text, int StartLine, int EndLine);
 
 internal sealed record FileTokenSequence(string FilePath, IReadOnlyList<NormalizedToken> Tokens, int LineCount);
 
-internal sealed record CloneOccurrence(string File, int StartLine, int EndLine);
+internal sealed record CloneOccurrence(
+    string File,
+    int StartLine,
+    int EndLine,
+    [property: JsonIgnore] CloneTokenRange Tokens = default);
 
 internal sealed record CloneClass(int Id, int TokenCount, IReadOnlyList<CloneOccurrence> Occurrences)
 {

@@ -6,7 +6,7 @@ namespace Unilyze.Dup;
 internal static class DupAnalyzer
 {
     public const int DefaultMinTokens = 100;
-    public const int MetricsVersion = 3;
+    public const int MetricsVersion = 4;
 
     public static CloneReport Analyze(DupAnalysisOptions options)
     {
