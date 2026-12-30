@@ -398,4 +398,25 @@ public class AsyncFlowAnalyzerTests
         Assert.Contains("\"UNI022\"", json, StringComparison.Ordinal);
         Assert.Contains("\"UNI023\"", json, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void NestedTypeOccurrences_AreNotCountedForOuterType()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+            class Outer {
+                class Inner {
+                    async void Bad() { Task.Delay(1).GetAwaiter().GetResult(); }
+                }
+            }
+            """;
+
+        var outer = Analyze(code, "Outer");
+        var inner = Analyze(code, "Inner");
+
+        Assert.Empty(outer.AsyncVoidMethods);
+        Assert.Empty(outer.BlockingWaits);
+        Assert.Single(inner.AsyncVoidMethods);
+        Assert.Single(inner.BlockingWaits);
+    }
 }

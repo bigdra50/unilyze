@@ -1,5 +1,6 @@
 namespace Unilyze.Detectors;
 
+using Unilyze.Pipeline;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -22,7 +23,7 @@ internal static class ExceptionFlowAnalyzer
         var missingInnerExceptions = new List<MissingInnerException>();
         var systemExceptionThrows = new List<SystemExceptionThrow>();
 
-        foreach (var catchClause in typeDecl.DescendantNodes().OfType<CatchClauseSyntax>())
+        foreach (var catchClause in typeDecl.DescendantsOutsideNestedTypes<CatchClauseSyntax>())
         {
             var methodName = GetEnclosingMethodName(catchClause);
             var line = catchClause.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -36,7 +37,7 @@ internal static class ExceptionFlowAnalyzer
             DetectMissingInnerException(catchClause, methodName, missingInnerExceptions);
         }
 
-        foreach (var throwStmt in typeDecl.DescendantNodes().OfType<ThrowStatementSyntax>())
+        foreach (var throwStmt in typeDecl.DescendantsOutsideNestedTypes<ThrowStatementSyntax>())
         {
             DetectSystemExceptionThrow(throwStmt, model, systemExceptionThrows);
         }

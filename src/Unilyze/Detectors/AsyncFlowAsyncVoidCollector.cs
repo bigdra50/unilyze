@@ -1,5 +1,6 @@
 namespace Unilyze.Detectors;
 
+using Unilyze.Pipeline;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -36,7 +37,7 @@ internal static class AsyncFlowAsyncVoidCollector
         bool isMonoBehaviour,
         List<AsyncVoidOccurrence> results)
     {
-        foreach (var method in typeDecl.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        foreach (var method in typeDecl.DescendantsOutsideNestedTypes<MethodDeclarationSyntax>())
         {
             if (ShouldReportAsyncVoidMethod(method, model, isMonoBehaviour))
                 results.Add(CreateOccurrence(method.Identifier));
@@ -61,7 +62,7 @@ internal static class AsyncFlowAsyncVoidCollector
         TypeDeclarationSyntax typeDecl,
         List<AsyncVoidOccurrence> results)
     {
-        foreach (var localFn in typeDecl.DescendantNodes().OfType<LocalFunctionStatementSyntax>())
+        foreach (var localFn in typeDecl.DescendantsOutsideNestedTypes<LocalFunctionStatementSyntax>())
         {
             if (!IsAsyncVoid(localFn))
                 continue;
