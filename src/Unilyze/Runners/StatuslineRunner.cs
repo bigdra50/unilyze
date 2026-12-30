@@ -49,7 +49,7 @@ internal static class StatuslineRunner
         if (!TryResolveFullPath(request.Path, request.Verbose, out var fullPath))
             return 1;
 
-        var paths = CreateCachePaths(fullPath, request.UseCodeHealthV1, request.ShowMi);
+        var paths = CreateCachePaths(fullPath, request);
 
         // Default is stale-while-revalidate: never block a foreground caller on analysis.
         // The detached child re-enters here with --refresh-now to run the synchronous path.
@@ -120,13 +120,17 @@ internal static class StatuslineRunner
         }
     }
 
-    static StatuslineCachePaths CreateCachePaths(string fullPath, bool useCodeHealthV1, bool showMi)
+    static StatuslineCachePaths CreateCachePaths(string fullPath, StatuslineRequest request)
     {
         var cacheKey = fullPath;
-        if (useCodeHealthV1)
+        if (request.UseCodeHealthV1)
             cacheKey += "\0codehealth-v1";
-        if (showMi)
+        if (request.ShowMi)
             cacheKey += "\0show-mi";
+        if (request.RequestedLevel is { } level)
+            cacheKey += "\0level=" + level;
+        if (request.BaselinePath is not null)
+            cacheKey += "\0baseline=" + request.BaselinePath;
         var cacheHash = ComputePathHash(cacheKey);
         var cacheDir = Path.GetTempPath();
         return new StatuslineCachePaths(

@@ -56,8 +56,7 @@ internal static class TrendRunner
             var entries = new List<(string? SourceFile, AnalysisResult Result)>();
             foreach (var file in jsonFiles)
             {
-                var json = File.ReadAllText(file);
-                var result = JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult);
+                var result = TryLoadSnapshot(file);
                 if (result is null)
                 {
                     Console.Error.WriteLine($"Skipping invalid file: {file}");
@@ -107,6 +106,19 @@ internal static class TrendRunner
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
+        }
+    }
+
+    static AnalysisResult? TryLoadSnapshot(string file)
+    {
+        var json = File.ReadAllText(file);
+        try
+        {
+            return JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

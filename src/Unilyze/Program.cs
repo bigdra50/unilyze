@@ -78,6 +78,14 @@ if (incremental && input != null)
     Console.Error.WriteLine("--incremental cannot be combined with -i/--input.");
     return 1;
 }
+foreach (var option in new[] { "--baseline", "--triage" })
+{
+    if (input != null && opts.ContainsKey(option))
+    {
+        Console.Error.WriteLine($"{option} cannot be combined with -i/--input.");
+        return 1;
+    }
+}
 var output = opts.GetValueOrDefault("-o") ?? opts.GetValueOrDefault("--output");
 var prefix = opts.GetValueOrDefault("--prefix");
 var assembly = opts.GetValueOrDefault("-a") ?? opts.GetValueOrDefault("--assembly");

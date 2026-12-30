@@ -153,22 +153,8 @@ internal static class ConfigRunner
     static void PrintEffectiveRules(ResolvedAnalysisConfig resolved)
     {
         Console.WriteLine("  rules:");
-        Console.WriteLine($"    UNI001: {RuleState("UNI001", resolved)}");
-        Console.WriteLine($"    UNI002: {RuleState("UNI002", resolved)}");
-        Console.WriteLine($"    UNI003: {RuleState("UNI003", resolved)}");
-        Console.WriteLine($"    UNI004: {RuleState("UNI004", resolved)}");
-        Console.WriteLine($"    UNI005: {RuleState("UNI005", resolved)}");
-        Console.WriteLine($"    UNI006: {RuleState("UNI006", resolved)}");
-        Console.WriteLine($"    UNI007: {RuleState("UNI007", resolved)}");
-        Console.WriteLine($"    UNI008: {RuleState("UNI008", resolved)}");
-        Console.WriteLine($"    UNI009: {RuleState("UNI009", resolved)}");
-        Console.WriteLine($"    UNI010: {RuleState("UNI010", resolved)}");
-        Console.WriteLine($"    UNI011: {RuleState("UNI011", resolved)}");
-        Console.WriteLine($"    UNI012: {RuleState("UNI012", resolved)}");
-        Console.WriteLine($"    UNI013: {RuleState("UNI013", resolved)}");
-        Console.WriteLine($"    UNI014: {RuleState("UNI014", resolved)}");
-        Console.WriteLine($"    UNI015: {RuleState("UNI015", resolved)}");
-        Console.WriteLine($"    UNI016: {RuleState("UNI016", resolved)}");
+        foreach (var ruleId in SarifFormatter.RuleIds)
+            Console.WriteLine($"    {ruleId}: {RuleState(ruleId, resolved)}");
     }
 
     static string RuleState(string ruleId, ResolvedAnalysisConfig resolved)

@@ -226,7 +226,7 @@ internal static class DiffRunner
                 input.BaseRef!, input.Positional[0], input.PathOverride,
                 input.RequestedLevel, ToDiffRunOptions(input)));
         }
-        catch (Exception ex) when (ex is FileNotFoundException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -250,7 +250,7 @@ internal static class DiffRunner
                 AfterPath = input.Positional[1],
             });
         }
-        catch (Exception ex) when (ex is FileNotFoundException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;

@@ -75,8 +75,14 @@ internal sealed class ServeApp
         };
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            if (!shutdown.IsCancellationRequested)
+            try
+            {
                 shutdown.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Run has already returned, for example because the port was in use
+            }
         };
     }
 
