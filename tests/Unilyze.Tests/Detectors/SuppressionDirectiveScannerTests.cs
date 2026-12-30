@@ -72,7 +72,7 @@ public sealed class SuppressionDirectiveScannerTests
                 "// unilyze-disable UNI999",
                 out _,
                 out var entry));
-            Assert.Null(entry.Kinds);
+            Assert.Empty(entry.Kinds!);
             Assert.Contains("Unknown rule id 'UNI999'", stderr.ToString());
         }
         finally
@@ -93,7 +93,7 @@ public sealed class SuppressionDirectiveScannerTests
                 "// unilyze-disable UNI009",
                 out _,
                 out var entry));
-            Assert.Null(entry.Kinds);
+            Assert.Empty(entry.Kinds!);
             Assert.Contains("UNI009", stderr.ToString());
         }
         finally
@@ -117,5 +117,22 @@ public sealed class SuppressionDirectiveScannerTests
             .First(pair => pair.line.Contains(snippet, StringComparison.Ordinal))
             .index;
         return lineIndex + 1;
+    }
+
+    [Fact]
+    public void UnknownRuleId_SuppressesNothing()
+    {
+        const string code = """
+            public class Sample
+            {
+                // unilyze-disable UNI999
+                void M() { try { } catch { } }
+            }
+            """;
+        var smell = new DetectedSmell(
+            CodeSmellKind.CatchAllException, SmellSeverity.Warning, "Sample", "M", "catch-all",
+            Line: LineOf(code, "catch { }"));
+
+        Assert.False(SuppressionIndex.Build(ParseType(code)).IsDetectorSmellSuppressed(smell, out _));
     }
 }
