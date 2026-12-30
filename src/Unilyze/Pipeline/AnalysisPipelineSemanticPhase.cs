@@ -1,6 +1,7 @@
 using Unilyze.DI;
 using Unilyze.Unity;
 using Unilyze.Discovery;
+using Unilyze.Incremental;
 using Unilyze.Metrics;
 using Unilyze.Cli;
 using Microsoft.CodeAnalysis;
@@ -30,7 +31,7 @@ internal static class AnalysisPipelineSemanticPhase
 
         var typeMetrics = CodeHealthCalculator.ComputeTypeMetrics(allTypes);
         var couplingMap = CouplingMetricsCalculator.Calculate(deps, allTypes);
-        typeMetrics = EnrichWithCouplingMetrics(typeMetrics, couplingMap);
+        typeMetrics = typeMetrics.Select(m => SyntaxCacheMetrics.ApplyCouplingFields(m, couplingMap)).ToList();
 
         var config = options.EffectiveAnalysisConfig;
         typeMetrics = SemanticEnricher.Enrich(
@@ -69,50 +70,13 @@ internal static class AnalysisPipelineSemanticPhase
             return;
 
         var assetsDir = ProgramHelpers.ResolveAssetsDir(discover.ProjectRoot);
-        var excludeDirectories = MergeSerializedReferenceExcludes(discover, options);
+        var excludeDirectories = AnalysisPipelineDiscovery.MergeExcludeDirectories(
+            DefaultExcludes.ResolveProjectPaths(discover.ProjectRoot), options.ExcludeDirectories);
         var serializedDeps = SerializedReferenceResolver.Resolve(
             assetsDir,
             allTypes,
             excludeDirectories,
             options.ApplyAnyDepthExcludes);
         deps.AddRange(serializedDeps);
-    }
-
-    static IReadOnlyList<string>? MergeSerializedReferenceExcludes(
-        PipelineDiscoverState discover,
-        AnalysisBuildOptions options)
-    {
-        var projectExcludes = DefaultExcludes.ResolveProjectPaths(discover.ProjectRoot);
-        if (options.ExcludeDirectories is not { Count: > 0 })
-            return projectExcludes;
-
-        var merged = new List<string>(projectExcludes.Count + options.ExcludeDirectories.Count);
-        merged.AddRange(projectExcludes);
-        merged.AddRange(options.ExcludeDirectories);
-        return merged;
-    }
-
-    static IReadOnlyList<TypeMetrics> EnrichWithCouplingMetrics(
-        IReadOnlyList<TypeMetrics> typeMetrics,
-        IReadOnlyDictionary<string, CouplingInfo> couplingMap)
-    {
-        var enriched = new List<TypeMetrics>(typeMetrics.Count);
-        foreach (var metrics in typeMetrics)
-        {
-            if (!couplingMap.TryGetValue(TypeIdentity.GetTypeId(metrics), out var coupling))
-            {
-                enriched.Add(metrics);
-                continue;
-            }
-
-            enriched.Add(metrics with
-            {
-                AfferentCoupling = coupling.AfferentCoupling,
-                EfferentCoupling = coupling.EfferentCoupling,
-                Instability = coupling.Instability.HasValue ? Math.Round(coupling.Instability.Value, 2) : null
-            });
-        }
-
-        return enriched;
     }
 }

@@ -39,18 +39,6 @@ internal static class AnalysisPipeline
 
     static AnalysisResult Build(AnalysisBuildOptions options)
     {
-        try
-        {
-            return BuildCore(options);
-        }
-        finally
-        {
-            SyntaxIncrementalState.Current = null;
-        }
-    }
-
-    static AnalysisResult BuildCore(AnalysisBuildOptions options)
-    {
         var config = options.EffectiveAnalysisConfig;
         var log = options.EffectiveLog;
         var sw = Stopwatch.StartNew();
@@ -59,7 +47,10 @@ internal static class AnalysisPipeline
         log.PhaseCompleted("discover", sw.Elapsed);
         sw.Restart();
 
-        var (allTypes, allSyntaxTrees) = AnalysisPipelineDiscovery.CollectTypes(discover, options);
+        var incremental = options.Incremental ? SyntaxIncrementalCollector.Collect(discover, options) : null;
+        var (allTypes, allSyntaxTrees) = incremental is not null
+            ? (incremental.Types, incremental.SyntaxTrees)
+            : AnalysisPipelineDiscovery.CollectTypes(discover, options);
         var referenceOnlyTrees = AnalysisPipelineDiscovery.CollectReferenceOnlyTrees(
             discover, options, allSyntaxTrees);
         log.PhaseCompleted("parse", sw.Elapsed);
@@ -76,10 +67,10 @@ internal static class AnalysisPipeline
         IReadOnlyDictionary<string, CouplingInfo> couplingMap;
         IReadOnlyDictionary<string, IReadOnlyList<string>> usedTypesByTypeId =
             new Dictionary<string, IReadOnlyList<string>>();
-        if (options.UseIncrementalCache && SyntaxIncrementalState.Current is { } collect)
+        if (incremental is not null)
         {
             (resolvedTypes, deps, typeMetrics, couplingMap, usedTypesByTypeId) = SyntaxIncrementalSemanticPhase.Run(
-                allTypes, allSyntaxTrees, compile.CompilationResult, options, collect, discover);
+                allTypes, allSyntaxTrees, compile.CompilationResult, options, incremental, discover);
         }
         else
         {
@@ -93,10 +84,10 @@ internal static class AnalysisPipeline
             discover, resolvedTypes, deps, typeMetrics, couplingMap, config.DisableCycles);
         log.PhaseCompleted("aggregate", sw.Elapsed);
 
-        if (options.UseIncrementalCache && SyntaxIncrementalState.Current is { } incrementalCollect)
+        if (incremental is not null)
         {
             var manifest = SyntaxIncrementalCollector.BuildManifest(
-                discover.ProjectRoot, incrementalCollect, finalMetrics, resolvedTypes, usedTypesByTypeId);
+                discover.ProjectRoot, incremental, finalMetrics, resolvedTypes, usedTypesByTypeId);
             SyntaxCacheStore.Save(discover.ProjectRoot, manifest);
         }
 

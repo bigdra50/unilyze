@@ -45,24 +45,12 @@ internal static class AnalysisPipelineAggregation
             var internalRelationCount = aggregationIndex.InternalRelationCounts.GetValueOrDefault(asm.Name);
             var metrics = AssemblyMetrics.Compute(
                 asm.Name, types, couplingMap: couplingMap, internalRelationCount: internalRelationCount);
-            var asmTypeMetrics = FilterMetricsByAssembly(typeMetrics, asm.Name);
+            var asmTypeMetrics = typeMetrics.Where(m => m.Assembly == asm.Name).ToList();
             var health = CodeHealthCalculator.ComputeAssemblyHealth(asmTypeMetrics);
             assemblyInfos.Add(new AssemblyInfo(asm.Name, asm.Directory, asm.References, metrics, health));
         }
 
         return assemblyInfos;
-    }
-
-    static List<TypeMetrics> FilterMetricsByAssembly(IReadOnlyList<TypeMetrics> typeMetrics, string assemblyName)
-    {
-        var filtered = new List<TypeMetrics>();
-        foreach (var metrics in typeMetrics)
-        {
-            if (metrics.Assembly == assemblyName)
-                filtered.Add(metrics);
-        }
-
-        return filtered;
     }
 
     static IReadOnlyList<TypeMetrics> EnrichWithNewMetrics(

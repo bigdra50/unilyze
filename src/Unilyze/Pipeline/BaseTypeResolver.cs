@@ -23,12 +23,6 @@ internal static class BaseTypeResolver
 
         foreach (var type in allTypes)
         {
-            if (type.Kind is "enum" or "delegate")
-            {
-                resolved.Add(type);
-                continue;
-            }
-
             if (!typeDeclLookup.TryGetValue(TypeIdentity.GetTypeId(type), out var typeDecls))
             {
                 resolved.Add(type);

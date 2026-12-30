@@ -3,6 +3,7 @@ using Unilyze.Diff;
 using Unilyze.History;
 using Unilyze.Detectors;
 using Unilyze.Metrics;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Unilyze.Pipeline;
@@ -37,6 +38,10 @@ internal sealed record AnalysisResult(
 
     public const int CurrentSchemaVersion = 1;
 
+    public static AnalysisResult Load(string path) =>
+        JsonSerializer.Deserialize(File.ReadAllText(path), AnalysisJsonContext.Default.AnalysisResult)
+        ?? throw new InvalidOperationException($"Failed to parse: {path}");
+
     /// <summary>File that <paramref name="smell"/> is in; partial types span several files.</summary>
     public string? GetFilePath(TypeMetrics type, CodeSmell smell) =>
         smell.FileRef is { } index && index < SourceTable?.Count ? SourceTable[index] : type.FilePath;
@@ -66,13 +71,4 @@ internal sealed record AssemblyInfo(
 [JsonSerializable(typeof(HotspotResult))]
 [JsonSerializable(typeof(TrendResult))]
 [JsonSerializable(typeof(QueryResult))]
-[JsonSerializable(typeof(TypeEvidencePack))]
-[JsonSerializable(typeof(TypeEvidenceMetrics))]
-[JsonSerializable(typeof(TypeEvidenceSmell))]
-[JsonSerializable(typeof(TypeEvidenceDependencyGroup))]
-[JsonSerializable(typeof(TypeEvidenceMethod))]
-[JsonSerializable(typeof(TypeApiSurface))]
-[JsonSerializable(typeof(TypeEvidenceApiSurface))]
-[JsonSerializable(typeof(MetricDelta<int>))]
-[JsonSerializable(typeof(MetricDelta<double>))]
 internal partial class AnalysisJsonContext : JsonSerializerContext;

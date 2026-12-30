@@ -110,32 +110,29 @@ internal static class SemanticEnricher
     static TypeMetrics EnrichSingleType(TypeMetrics metrics, EnrichmentContext context)
     {
         var key = TypeIdentity.GetTypeId(metrics);
-        context.TypeInfoByKey.TryGetValue(key, out var typeInfo);
+        var typeInfo = context.TypeInfoByKey[key];
 
         var typeDecls = context.TypeDeclLookup.GetValueOrDefault(key, []);
         var typeDecl = typeDecls.FirstOrDefault();
         var model = typeDecl is not null ? context.GetModel(typeDecl.SyntaxTree) : null;
 
-        var role = typeInfo is not null
-            ? UnityContextClassifier.ClassifyRole(typeInfo, typeDecl, model)
-            : TypeRole.PlainCSharp;
+        var role = UnityContextClassifier.ClassifyRole(typeInfo, typeDecl, model);
         var thresholds = SmellThresholdProfiles.ResolveEffectiveThresholds(
             context.Profile, role, context.SmellOverrides);
 
         var current = typeDecl is not null
-            ? CohesionEnrichment.Apply(metrics, typeDecl, typeInfo, context)
+            ? CohesionEnrichment.Apply(metrics, typeDecl, typeInfo, model)
             : metrics;
 
-        var smells = typeInfo is not null
-            ? CodeSmellDetector.Detect(current, typeInfo, current.Lcom, current.Cbo, current.Dit, thresholds).ToList()
-            : new List<CodeSmell>();
+        var smells = CodeSmellDetector.Detect(
+            current, typeInfo, current.Lcom, current.Cbo, current.Dit, thresholds).ToList();
 
         var informationalCount = ApplyInformationalSmells(
-            ref smells, current, thresholds, context.InformationalSmellKinds);
+            smells, current, thresholds, context.InformationalSmellKinds);
 
-        var wmc = WmcCalculator.Calculate(typeInfo?.Members ?? []);
+        var wmc = WmcCalculator.Calculate(typeInfo.Members);
         var unityContext = ClassifyUnityContext(typeDecls, context);
-        smells = SmellFiltering.Apply(smells, context.DisabledRuleKinds);
+        smells.RemoveAll(s => context.DisabledRuleKinds.Contains(s.Kind));
 
         var suppressionIndex = typeDecl is not null
             ? SuppressionIndex.Build(typeDecl)
@@ -167,9 +164,9 @@ internal static class SemanticEnricher
         UnityTypeContext unityContext,
         EnrichmentContext context)
     {
-        var detected = SmellFiltering.Apply(
-            FeatureDetection.Run(typeDecl, context.GetModel(typeDecl.SyntaxTree), unityContext),
-            context.DisabledRuleKinds);
+        var detected = FeatureDetection.Run(typeDecl, context.GetModel(typeDecl.SyntaxTree), unityContext)
+            .Where(d => !context.DisabledRuleKinds.Contains(d.Kind))
+            .ToList();
         if (detected.Count == 0)
             return [];
 
@@ -179,33 +176,23 @@ internal static class SemanticEnricher
     }
 
     static int ApplyInformationalSmells(
-        ref List<CodeSmell> smells,
+        List<CodeSmell> smells,
         TypeMetrics metrics,
         EffectiveSmellThresholds thresholds,
         IReadOnlySet<CodeSmellKind> informationalKinds)
     {
-        if (informationalKinds.Count == 0)
+        if (!informationalKinds.Contains(CodeSmellKind.LowCohesion)
+            || !(metrics.Lcom >= thresholds.LowCohesionLcomWarning))
             return 0;
 
-        var count = 0;
-        if (informationalKinds.Contains(CodeSmellKind.LowCohesion)
-            && metrics.Lcom is { } lcom
-            && lcom >= thresholds.LowCohesionLcomWarning)
-        {
-            count++;
-            smells = smells.Where(s => s.Kind != CodeSmellKind.LowCohesion).ToList();
-        }
-
-        return count;
+        smells.RemoveAll(s => s.Kind == CodeSmellKind.LowCohesion);
+        return 1;
     }
 
     static List<CodeSmell> ApplyInlineSuppressionToMetricSmells(
         IReadOnlyList<CodeSmell> smells,
         SuppressionIndex suppressionIndex)
     {
-        if (smells.Count == 0)
-            return smells is List<CodeSmell> list ? list : smells.ToList();
-
         var updated = new List<CodeSmell>(smells.Count);
         foreach (var smell in smells)
         {
@@ -248,13 +235,13 @@ internal static class SemanticEnricher
         public static TypeMetrics Apply(
             TypeMetrics metrics,
             TypeDeclarationSyntax typeDecl,
-            TypeNodeInfo? typeInfo,
-            EnrichmentContext context)
+            TypeNodeInfo typeInfo,
+            SemanticModel? model)
         {
-            var cohesion = Calculate(typeDecl, typeInfo, context, out var cohesionModel);
+            var cohesion = Calculate(typeDecl, typeInfo, ref model);
 
-            var current = cohesionModel is not null
-                ? RecalculateCycCC(metrics, typeDecl, cohesionModel)
+            var current = model is not null
+                ? RecalculateCycCC(metrics, typeDecl, model)
                 : metrics;
 
             return current with
@@ -268,22 +255,13 @@ internal static class SemanticEnricher
 
         static CohesionMetrics Calculate(
             TypeDeclarationSyntax typeDecl,
-            TypeNodeInfo? typeInfo,
-            EnrichmentContext context,
-            out SemanticModel? model)
+            TypeNodeInfo typeInfo,
+            ref SemanticModel? model)
         {
-            model = null;
             double? lcom = null;
             int? cbo = null;
             int? dit = null;
             int? rfc = null;
-
-            if (context.CompilationResult.Compilation is not null)
-            {
-                var tree = typeDecl.SyntaxTree;
-                model = context.ModelCache.GetOrAdd(
-                    tree, static (t, c) => c.GetSemanticModel(t), context.CompilationResult.Compilation);
-            }
 
             try
             {
@@ -305,14 +283,12 @@ internal static class SemanticEnricher
                 model = null;
             }
 
-            dit ??= ResolveDitFallback(typeInfo, typeDecl);
+            dit ??= ResolveDitFallback(typeInfo);
             return new CohesionMetrics(lcom, cbo, dit, rfc);
         }
 
-        static int ResolveDitFallback(TypeNodeInfo? typeInfo, TypeDeclarationSyntax typeDecl)
+        static int ResolveDitFallback(TypeNodeInfo typeInfo)
         {
-            if (typeInfo is null)
-                return DitCalculator.Calculate(typeDecl, model: null);
             if (typeInfo.Kind is "interface" or "struct" or "record struct")
                 return 0;
             return typeInfo.BaseType != null ? 1 : 0;
@@ -335,18 +311,12 @@ internal static class SemanticEnricher
 
             if (!anyChanged) return metrics;
 
-            var avgCycCC = updatedMethods.Count > 0
-                ? Math.Round(updatedMethods.Average(m => (double)m.CyclomaticComplexity), 1)
-                : 0.0;
-            var maxCycCC = updatedMethods.Count > 0
-                ? updatedMethods.Max(m => m.CyclomaticComplexity)
-                : 0;
-
             return metrics with
             {
                 Methods = updatedMethods,
-                AverageCyclomaticComplexity = avgCycCC,
-                MaxCyclomaticComplexity = maxCycCC
+                AverageCyclomaticComplexity = Math.Round(
+                    updatedMethods.Average(m => (double)m.CyclomaticComplexity), 1),
+                MaxCyclomaticComplexity = updatedMethods.Max(m => m.CyclomaticComplexity)
             };
         }
 
@@ -391,21 +361,13 @@ internal static class SemanticEnricher
                 if (TestSimulateRoslynFailureInFeatureDetect?.Invoke(td) == true)
                     throw new NullReferenceException("Simulated Roslyn internal error");
 
-                var detected = RunAllDetectors(td, mdl);
+                var detected = SmellDetectorRegistry.All.SelectMany(d => d.Detect(td, mdl)).ToList();
                 return StampHotPathMembership(detected, unityContext);
             }
             catch (Exception)
             {
                 return [];
             }
-        }
-
-        static List<DetectedSmell> RunAllDetectors(TypeDeclarationSyntax td, SemanticModel? mdl)
-        {
-            var detected = new List<DetectedSmell>();
-            foreach (var detector in SmellDetectorRegistry.All)
-                detected.AddRange(detector.Detect(td, mdl));
-            return detected;
         }
 
         static IReadOnlyList<DetectedSmell> StampHotPathMembership(
@@ -450,27 +412,6 @@ internal static class SemanticEnricher
             => smell.Kind is CodeSmellKind.BoxingAllocation
                 or CodeSmellKind.ClosureCapture
                 or CodeSmellKind.ParamsArrayAllocation;
-    }
-
-    static class SmellFiltering
-    {
-        public static List<CodeSmell> Apply(
-            IReadOnlyList<CodeSmell> smells, IReadOnlySet<CodeSmellKind> disabledRuleKinds)
-        {
-            if (disabledRuleKinds.Count == 0)
-                return smells is List<CodeSmell> list ? list : smells.ToList();
-
-            return smells.Where(s => !disabledRuleKinds.Contains(s.Kind)).ToList();
-        }
-
-        public static List<DetectedSmell> Apply(
-            IReadOnlyList<DetectedSmell> detected, IReadOnlySet<CodeSmellKind> disabledRuleKinds)
-        {
-            if (disabledRuleKinds.Count == 0)
-                return detected is List<DetectedSmell> list ? list : detected.ToList();
-
-            return detected.Where(d => !disabledRuleKinds.Contains(d.Kind)).ToList();
-        }
     }
 
     static class SmellMerging

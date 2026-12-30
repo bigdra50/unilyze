@@ -94,8 +94,7 @@ internal static class ApiSurfaceExtractor
             if (memberHasDoc)
                 documentedPublic++;
 
-            if (IsPublicOrProtectedMember(member))
-                publicSignatures.Add(RenderMemberSignature(member).TrimStart());
+            publicSignatures.Add(RenderMemberSignature(member).TrimStart());
         }
 
         return new TypeApiSurface(
@@ -237,11 +236,8 @@ internal static class ApiSurfaceExtractor
             identifiers.Add(param.Identifier.Text);
     }
 
-    static void CollectParameterNames(BaseParameterListSyntax? paramList, List<string> identifiers)
+    static void CollectParameterNames(BaseParameterListSyntax paramList, List<string> identifiers)
     {
-        if (paramList is null)
-            return;
-
         foreach (var param in paramList.Parameters)
             identifiers.Add(param.Identifier.Text);
     }
@@ -307,18 +303,10 @@ internal static class ApiSurfaceExtractor
 
     static string RenderTypeDeclaration(TypeDeclarationSyntax typeDecl)
     {
-        var kind = typeDecl switch
-        {
-            RecordDeclarationSyntax r => r.ClassOrStructKeyword.Text == "struct" ? "record struct" : "record",
-            ClassDeclarationSyntax => "class",
-            StructDeclarationSyntax => "struct",
-            InterfaceDeclarationSyntax => "interface",
-            _ => "type"
-        };
-
+        var kind = TypeAnalyzer.GetTypeKind(typeDecl);
         var name = RenderTypeName(typeDecl.Identifier.Text, typeDecl.TypeParameterList);
         var modifiers = string.Join(" ", MemberExtractor.GetModifiers(typeDecl.Modifiers));
-        var bases = RenderBaseList(typeDecl.BaseList, typeDecl is InterfaceDeclarationSyntax);
+        var bases = RenderBaseList(typeDecl.BaseList);
         return string.IsNullOrEmpty(bases)
             ? $"{modifiers} {kind} {name}".Trim()
             : $"{modifiers} {kind} {name} {bases}".Trim();
@@ -335,8 +323,7 @@ internal static class ApiSurfaceExtractor
     {
         var modifiers = string.Join(" ", MemberExtractor.GetModifiers(delegateDecl.Modifiers));
         var name = RenderTypeName(delegateDecl.Identifier.Text, delegateDecl.TypeParameterList);
-        var parameters = RenderParameterList(delegateDecl.ParameterList);
-        return $"{modifiers} delegate {delegateDecl.ReturnType} {name}{parameters}".Trim();
+        return $"{modifiers} delegate {delegateDecl.ReturnType} {name}{delegateDecl.ParameterList}".Trim();
     }
 
     static string RenderMemberSignature(MemberDeclarationSyntax member) =>
@@ -353,43 +340,26 @@ internal static class ApiSurfaceExtractor
             EventFieldDeclarationSyntax eventField =>
                 $"{string.Join(" ", MemberExtractor.GetModifiers(eventField.Modifiers))} {eventField.Declaration}",
             IndexerDeclarationSyntax indexer =>
-                $"{string.Join(" ", MemberExtractor.GetModifiers(indexer.Modifiers))} {indexer.Type} this{RenderParameterList(indexer.ParameterList)} {{ ... }}",
+                $"{string.Join(" ", MemberExtractor.GetModifiers(indexer.Modifiers))} {indexer.Type} this{indexer.ParameterList} {{ ... }}",
             ConstructorDeclarationSyntax ctor =>
-                $"{string.Join(" ", MemberExtractor.GetModifiers(ctor.Modifiers))} {ctor.Identifier.Text}{RenderParameterList(ctor.ParameterList)}",
-            _ => member.ToString().Split('{')[0].TrimEnd()
+                $"{string.Join(" ", MemberExtractor.GetModifiers(ctor.Modifiers))} {ctor.Identifier.Text}{ctor.ParameterList}",
+            _ => throw new ArgumentException($"Unexpected member: {member.Kind()}", nameof(member))
         };
 
     static string RenderMethodName(MethodDeclarationSyntax method)
     {
-        var typeParams = method.TypeParameterList is null ? "" : method.TypeParameterList.ToString();
-        var parameters = RenderParameterList(method.ParameterList);
-        return $"{method.ReturnType} {method.Identifier.Text}{typeParams}{parameters}";
+        return $"{method.ReturnType} {method.Identifier.Text}{method.TypeParameterList}{method.ParameterList}";
     }
 
     static string RenderTypeName(string identifier, TypeParameterListSyntax? typeParams)
     {
-        if (typeParams is null || typeParams.Parameters.Count == 0)
+        if (typeParams is null)
             return identifier;
 
         var args = string.Join(", ", typeParams.Parameters.Select(p => p.Identifier.Text));
         return $"{identifier}<{args}>";
     }
 
-    static string RenderParameterList(BaseParameterListSyntax? paramList) =>
-        paramList?.ToString() ?? "()";
-
-    static string RenderBaseList(BaseListSyntax? baseList, bool isInterface)
-    {
-        if (baseList is null || baseList.Types.Count == 0)
-            return "";
-
-        var items = baseList.Types.Select(t => t.ToString()).ToList();
-        if (isInterface)
-            return $": {string.Join(", ", items)}";
-
-        if (items.Count == 1)
-            return $": {items[0]}";
-
-        return $": {items[0]}, {string.Join(", ", items[1..])}";
-    }
+    static string RenderBaseList(BaseListSyntax? baseList) =>
+        baseList is null ? "" : $": {string.Join(", ", baseList.Types)}";
 }

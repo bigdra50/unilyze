@@ -9,10 +9,7 @@ internal static class AnalysisLevelOption
     {
         level = AnalysisLevel.Complete;
 
-        if (string.IsNullOrWhiteSpace(value))
-            return false;
-
-        switch (value.Trim().ToLowerInvariant())
+        switch (value?.Trim().ToLowerInvariant())
         {
             case "syntax":
                 level = AnalysisLevel.Syntax;

@@ -19,133 +19,43 @@ internal static class MemberBodyEnumerator
 
     static IEnumerable<ExecutableMember> EnumerateMember(MemberDeclarationSyntax member) => member switch
     {
-        MethodDeclarationSyntax method => EnumerateMethod(method),
-        ConstructorDeclarationSyntax ctor => EnumerateConstructor(ctor),
+        MethodDeclarationSyntax method => WithLocalFunctions(method, method.Identifier.Text),
+        ConstructorDeclarationSyntax ctor => WithLocalFunctions(ctor, ctor.Identifier.Text + ".ctor"),
         PropertyDeclarationSyntax prop => EnumerateProperty(prop),
         IndexerDeclarationSyntax indexer => EnumerateIndexer(indexer),
-        OperatorDeclarationSyntax op => EnumerateOperator(op),
-        ConversionOperatorDeclarationSyntax conv => EnumerateConversionOperator(conv),
-        FieldDeclarationSyntax field => EnumerateField(field),
+        OperatorDeclarationSyntax op => WithLocalFunctions(op, GetOperatorMemberName(op)),
+        ConversionOperatorDeclarationSyntax conv => WithLocalFunctions(conv, GetConversionOperatorName(conv)),
+        FieldDeclarationSyntax field => field.Declaration.Variables
+            .SelectMany(v => EnumerateInitializer(v.Initializer, v.Identifier.Text)),
         _ => []
     };
 
-    static IEnumerable<ExecutableMember> EnumerateMethod(MethodDeclarationSyntax method)
-    {
-        var name = method.Identifier.Text;
-        yield return new(method, name);
-        foreach (var local in EnumerateNestedLocalFunctions(method, name))
-            yield return local;
-    }
+    static IEnumerable<ExecutableMember> WithLocalFunctions(SyntaxNode node, string name) =>
+        EnumerateNestedLocalFunctions(node, name).Prepend(new(node, name));
 
-    static IEnumerable<ExecutableMember> EnumerateConstructor(ConstructorDeclarationSyntax ctor)
-    {
-        var name = ctor.Identifier.Text + ".ctor";
-        yield return new(ctor, name);
-        foreach (var local in EnumerateNestedLocalFunctions(ctor, name))
-            yield return local;
-    }
-
-    static IEnumerable<ExecutableMember> EnumerateOperator(OperatorDeclarationSyntax op)
-    {
-        var name = GetOperatorMemberName(op);
-        yield return new(op, name);
-        foreach (var local in EnumerateNestedLocalFunctions(op, name))
-            yield return local;
-    }
-
-    static IEnumerable<ExecutableMember> EnumerateConversionOperator(ConversionOperatorDeclarationSyntax conv)
-    {
-        var name = conv.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword)
-            ? "op_Implicit"
-            : "op_Explicit";
-        yield return new(conv, name);
-        foreach (var local in EnumerateNestedLocalFunctions(conv, name))
-            yield return local;
-    }
-
-    static IEnumerable<ExecutableMember> EnumerateField(FieldDeclarationSyntax field)
-    {
-        foreach (var variable in field.Declaration.Variables)
-        {
-            if (variable.Initializer?.Value is not { } initExpr)
-                continue;
-
-            var initName = variable.Identifier.Text + ".init";
-            yield return new(initExpr, initName);
-            foreach (var local in EnumerateNestedLocalFunctions(initExpr, initName))
-                yield return local;
-        }
-    }
+    static IEnumerable<ExecutableMember> EnumerateInitializer(EqualsValueClauseSyntax? initializer, string name) =>
+        initializer is null ? [] : WithLocalFunctions(initializer.Value, name + ".init");
 
     static IEnumerable<ExecutableMember> EnumerateProperty(PropertyDeclarationSyntax prop)
     {
-        if (prop.ExpressionBody is { } exprBody)
-        {
-            var getterName = "get_" + prop.Identifier.Text;
-            yield return new(exprBody, getterName);
-            foreach (var local in EnumerateNestedLocalFunctions(exprBody, getterName))
-                yield return local;
-        }
-
-        if (prop.Initializer?.Value is { } propInit)
-        {
-            var initName = prop.Identifier.Text + ".init";
-            yield return new(propInit, initName);
-            foreach (var local in EnumerateNestedLocalFunctions(propInit, initName))
-                yield return local;
-        }
-
-        if (prop.AccessorList is null)
-            yield break;
-
-        foreach (var accessor in prop.AccessorList.Accessors)
-        {
-            if (!HasExecutableBody(accessor))
-                continue;
-
-            var accessorName = GetPropertyAccessorMemberName(prop.Identifier.Text, accessor);
-            yield return new(accessor, accessorName);
-            foreach (var local in EnumerateNestedLocalFunctions(accessor, accessorName))
-                yield return local;
-        }
+        var name = prop.Identifier.Text;
+        return EnumerateExpressionBody(prop.ExpressionBody, "get_" + name)
+            .Concat(EnumerateInitializer(prop.Initializer, name))
+            .Concat(EnumerateAccessors(prop.AccessorList, accessor => $"{GetAccessorSuffix(accessor)}_{name}"));
     }
 
-    static IEnumerable<ExecutableMember> EnumerateIndexer(IndexerDeclarationSyntax indexer)
-    {
-        if (indexer.ExpressionBody is { } exprBody)
-        {
-            const string getterName = "this_get";
-            yield return new(exprBody, getterName);
-            foreach (var local in EnumerateNestedLocalFunctions(exprBody, getterName))
-                yield return local;
-        }
+    static IEnumerable<ExecutableMember> EnumerateIndexer(IndexerDeclarationSyntax indexer) =>
+        EnumerateExpressionBody(indexer.ExpressionBody, "this_get")
+            .Concat(EnumerateAccessors(indexer.AccessorList, accessor => "this_" + GetAccessorSuffix(accessor)));
 
-        if (indexer.AccessorList is null)
-            yield break;
+    static IEnumerable<ExecutableMember> EnumerateExpressionBody(ArrowExpressionClauseSyntax? body, string name) =>
+        body is null ? [] : WithLocalFunctions(body, name);
 
-        foreach (var accessor in indexer.AccessorList.Accessors)
-        {
-            if (!HasExecutableBody(accessor))
-                continue;
-
-            var accessorName = GetIndexerAccessorMemberName(accessor);
-            yield return new(accessor, accessorName);
-            foreach (var local in EnumerateNestedLocalFunctions(accessor, accessorName))
-                yield return local;
-        }
-    }
-
-    static bool HasExecutableBody(AccessorDeclarationSyntax accessor) =>
-        accessor.Body is not null || accessor.ExpressionBody is not null;
-
-    static string GetPropertyAccessorMemberName(string propertyName, AccessorDeclarationSyntax accessor) =>
-        GetAccessorPrefix(accessor) + propertyName;
-
-    static string GetIndexerAccessorMemberName(AccessorDeclarationSyntax accessor) =>
-        "this_" + GetAccessorSuffix(accessor);
-
-    static string GetAccessorPrefix(AccessorDeclarationSyntax accessor) =>
-        GetAccessorSuffix(accessor) + "_";
+    static IEnumerable<ExecutableMember> EnumerateAccessors(
+        AccessorListSyntax? accessorList, Func<AccessorDeclarationSyntax, string> getName) =>
+        (accessorList?.Accessors ?? default)
+            .Where(accessor => accessor.Body is not null || accessor.ExpressionBody is not null)
+            .SelectMany(accessor => WithLocalFunctions(accessor, getName(accessor)));
 
     static string GetAccessorSuffix(AccessorDeclarationSyntax accessor) => accessor.Kind() switch
     {
@@ -155,30 +65,13 @@ internal static class MemberBodyEnumerator
         _ => "accessor"
     };
 
+    internal static string GetConversionOperatorName(ConversionOperatorDeclarationSyntax conv) =>
+        conv.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword) ? "op_Implicit" : "op_Explicit";
+
     internal static string GetOperatorMemberName(OperatorDeclarationSyntax op)
     {
-        var isUnary = op.ParameterList.Parameters.Count == 1;
-        var opKind = op.OperatorToken.Kind();
-        if (TryGetOperatorName(isUnary, opKind, out var name))
-            return name;
-
-        return "op_" + op.OperatorToken.Text;
-    }
-
-    static bool TryGetOperatorName(bool isUnary, SyntaxKind opKind, out string name)
-    {
-        if (isUnary)
-        {
-            var found = UnaryOperatorNames.TryGetValue(opKind, out var n);
-            name = n ?? "";
-            return found;
-        }
-
-        {
-            var found = BinaryOperatorNames.TryGetValue(opKind, out var n);
-            name = n ?? "";
-            return found;
-        }
+        var names = op.ParameterList.Parameters.Count == 1 ? UnaryOperatorNames : BinaryOperatorNames;
+        return names.GetValueOrDefault(op.OperatorToken.Kind()) ?? "op_" + op.OperatorToken.Text;
     }
 
     static readonly Dictionary<SyntaxKind, string> UnaryOperatorNames = new()
@@ -243,26 +136,12 @@ internal static class MemberBodyEnumerator
             if (node is not LocalFunctionStatementSyntax localFunc)
                 continue;
 
-            if (HasEnclosingLocalFunction(localFunc, parent))
+            if (IsInsideNestedLocalFunction(localFunc, parent))
                 continue;
 
             var name = parentMemberName + "." + localFunc.Identifier.Text;
-            yield return new(localFunc, name);
-            foreach (var nested in EnumerateNestedLocalFunctions(localFunc, name))
+            foreach (var nested in WithLocalFunctions(localFunc, name))
                 yield return nested;
         }
-    }
-
-    static bool HasEnclosingLocalFunction(LocalFunctionStatementSyntax localFunc, SyntaxNode parent)
-    {
-        foreach (var ancestor in localFunc.Ancestors())
-        {
-            if (ancestor == parent)
-                break;
-            if (ancestor is LocalFunctionStatementSyntax)
-                return true;
-        }
-
-        return false;
     }
 }
