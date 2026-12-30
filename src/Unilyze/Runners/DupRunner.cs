@@ -60,7 +60,7 @@ internal static class DupRunner
 
             return ProgramHelpers.WriteOutput(content, output);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -90,13 +90,7 @@ internal static class DupRunner
             return true;
         }
 
-        if (formatStr is "markdown" or "text")
-        {
-            format = DupOutputFormat.Markdown;
-            return true;
-        }
-
-        return false;
+        return formatStr is "markdown" or "text";
     }
 
     static int PrintUsage()

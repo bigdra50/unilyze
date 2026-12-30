@@ -7,78 +7,28 @@ internal static class HotspotCommitParser
 
     internal static IReadOnlyList<GitCommitRecord> ParseCommitLog(string gitLogOutput)
     {
-        if (string.IsNullOrWhiteSpace(gitLogOutput))
-            return [];
-
         var commits = new List<GitCommitRecord>();
-        string? currentHash = null;
-        string? currentAuthor = null;
-        string? currentEmail = null;
-        long currentTimestamp = 0;
-        var currentFiles = new List<string>();
+        List<string>? files = null;
 
-        void FlushCommit()
+        foreach (var line in gitLogOutput.Split(
+                     ['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (currentHash is null)
-                return;
-            commits.Add(new GitCommitRecord(
-                currentHash,
-                currentAuthor ?? "",
-                currentEmail ?? "",
-                currentTimestamp,
-                currentFiles.ToList()));
-            currentHash = null;
-            currentAuthor = null;
-            currentEmail = null;
-            currentFiles.Clear();
-        }
-
-        foreach (var rawLine in SplitLines(gitLogOutput))
-        {
-            var line = rawLine.Trim();
-            if (line.Length == 0)
-                continue;
-
-            if (line[0] == RecordDelimiter)
+            if (line[0] != RecordDelimiter)
             {
-                FlushCommit();
-                var payload = line[1..];
-                var fields = payload.Split(FieldDelimiter);
-                if (fields.Length < 4)
-                    continue;
-                currentHash = fields[0];
-                currentAuthor = fields[1];
-                currentEmail = fields[2];
-                _ = long.TryParse(fields[3], out currentTimestamp);
+                files?.Add(line);
                 continue;
             }
 
-            if (currentHash is not null)
-                currentFiles.Add(line);
-        }
-
-        FlushCommit();
-        return commits;
-    }
-
-    internal static IEnumerable<string> SplitLines(string text)
-    {
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] != '\n' && text[i] != '\r')
+            files = null;
+            var fields = line[1..].Split(FieldDelimiter);
+            if (fields.Length < 4)
                 continue;
 
-            if (i > start)
-                yield return text[start..i];
-
-            if (text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
-                i++;
-
-            start = i + 1;
+            _ = long.TryParse(fields[3], out var timestamp);
+            files = [];
+            commits.Add(new GitCommitRecord(fields[0], fields[1], fields[2], timestamp, files));
         }
 
-        if (start < text.Length)
-            yield return text[start..];
+        return commits;
     }
 }

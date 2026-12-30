@@ -44,13 +44,13 @@ public sealed class NuGetResolutionPipelineTests : TempDirectoryTest
 
         var csproj = Path.Combine(_tempDir, "App.csproj");
         var dlls = NuGetAssetsReferenceResolver.Resolve(
-            [csproj], ["net8.0"], null, "net8.0", NullAnalysisLogSink.Null);
+            [csproj], "net8.0", NullAnalysisLogSink.Null);
         Assert.Single(dlls);
 
-        var with = AnalysisPipeline.Build(_tempDir, null, null, resolveNuget: true);
+        var with = AnalysisPipeline.Build(new(_tempDir, ResolveNuget: true));
         Assert.True(with.ResolveNuget);
         Assert.Equal("net8.0", with.TargetFramework);
-        var without = AnalysisPipeline.Build(_tempDir, null, null);
+        var without = AnalysisPipeline.Build(new(_tempDir));
         Assert.Null(without.ResolveNuget);
         Assert.Equal(without.Types.Count, with.Types.Count);
     }
@@ -84,8 +84,8 @@ public sealed class NuGetResolutionPipelineTests : TempDirectoryTest
             }
             """);
 
-        var baseline = AnalysisPipeline.Build(_tempDir, null, null);
-        var withGenerated = AnalysisPipeline.Build(_tempDir, null, null, includeGenerated: true);
+        var baseline = AnalysisPipeline.Build(new(_tempDir));
+        var withGenerated = AnalysisPipeline.Build(new(_tempDir, IncludeGenerated: true));
 
         Assert.Equal(baseline.Types.Count, withGenerated.Types.Count);
         Assert.True(withGenerated.IncludeGenerated);

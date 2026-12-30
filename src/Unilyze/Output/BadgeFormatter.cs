@@ -15,10 +15,8 @@ internal enum BadgeFormat { Json, Svg }
 
 internal static class BadgeFormatter
 {
-    internal static ShieldsBadge Build(BadgeMetric metric, StatuslineFormatter.Summary s) =>
-        Build(metric, s, duplicationPercent: null);
-
-    internal static ShieldsBadge Build(BadgeMetric metric, StatuslineFormatter.Summary s, double? duplicationPercent)
+    internal static ShieldsBadge Build(
+        BadgeMetric metric, StatuslineFormatter.Summary s, double? duplicationPercent = null)
     {
         var label = metric switch
         {
@@ -33,10 +31,7 @@ internal static class BadgeFormatter
         if (metric == BadgeMetric.Dup)
             return BuildDupBadge(label, duplicationPercent, s.AnalysisLevel);
 
-        if (metric == BadgeMetric.Energy && s.HotPathMethodCount == 0)
-            return new ShieldsBadge(1, label, "n/a", "lightgrey", s.AnalysisLevel);
-
-        if (s.TypeCount == 0)
+        if (s.TypeCount == 0 || (metric == BadgeMetric.Energy && s.HotPathMethodCount == 0))
             return new ShieldsBadge(1, label, "n/a", "lightgrey", s.AnalysisLevel);
 
         return metric switch
@@ -78,8 +73,8 @@ internal static class BadgeFormatter
             BadgeMetric.Energy => new ShieldsBadge(
                 1,
                 label,
-                EnergyPressure(s).ToString("F2", CultureInfo.InvariantCulture),
-                EnergyPressure(s) switch
+                s.EnergyPressure.ToString("F2", CultureInfo.InvariantCulture),
+                s.EnergyPressure switch
                 {
                     0 => "brightgreen",
                     < 1.0 => "yellow",
@@ -89,9 +84,6 @@ internal static class BadgeFormatter
             _ => throw new ArgumentOutOfRangeException(nameof(metric), metric, null)
         };
     }
-
-    static double EnergyPressure(StatuslineFormatter.Summary summary)
-        => summary.HotPathSmellCount / (double)summary.HotPathMethodCount;
 
     static ShieldsBadge BuildDupBadge(string label, double? duplicationPercent, string? analysisLevel)
     {
@@ -110,64 +102,27 @@ internal static class BadgeFormatter
 
     internal static bool TryParseMetric(string? value, out BadgeMetric metric)
     {
-        metric = BadgeMetric.CodeHealth;
-
-        if (string.IsNullOrWhiteSpace(value))
-            return true;
-
-        if (value.Equals("codehealth", StringComparison.OrdinalIgnoreCase))
+        (var known, metric) = (string.IsNullOrWhiteSpace(value) ? "codehealth" : value.ToLowerInvariant()) switch
         {
-            metric = BadgeMetric.CodeHealth;
-            return true;
-        }
-
-        if (value.Equals("mi", StringComparison.OrdinalIgnoreCase))
-        {
-            metric = BadgeMetric.Mi;
-            return true;
-        }
-
-        if (value.Equals("smells", StringComparison.OrdinalIgnoreCase))
-        {
-            metric = BadgeMetric.Smells;
-            return true;
-        }
-
-        if (value.Equals("energy", StringComparison.OrdinalIgnoreCase))
-        {
-            metric = BadgeMetric.Energy;
-            return true;
-        }
-
-        if (value.Equals("dup", StringComparison.OrdinalIgnoreCase))
-        {
-            metric = BadgeMetric.Dup;
-            return true;
-        }
-
-        return false;
+            "codehealth" => (true, BadgeMetric.CodeHealth),
+            "mi" => (true, BadgeMetric.Mi),
+            "smells" => (true, BadgeMetric.Smells),
+            "energy" => (true, BadgeMetric.Energy),
+            "dup" => (true, BadgeMetric.Dup),
+            _ => (false, BadgeMetric.CodeHealth)
+        };
+        return known;
     }
 
     internal static bool TryParseFormat(string? value, out BadgeFormat format)
     {
-        format = BadgeFormat.Json;
-
-        if (string.IsNullOrWhiteSpace(value))
-            return true;
-
-        if (value.Equals("json", StringComparison.OrdinalIgnoreCase))
+        (var known, format) = (string.IsNullOrWhiteSpace(value) ? "json" : value.ToLowerInvariant()) switch
         {
-            format = BadgeFormat.Json;
-            return true;
-        }
-
-        if (value.Equals("svg", StringComparison.OrdinalIgnoreCase))
-        {
-            format = BadgeFormat.Svg;
-            return true;
-        }
-
-        return false;
+            "json" => (true, BadgeFormat.Json),
+            "svg" => (true, BadgeFormat.Svg),
+            _ => (false, BadgeFormat.Json)
+        };
+        return known;
     }
 
     internal static string Serialize(ShieldsBadge badge) =>

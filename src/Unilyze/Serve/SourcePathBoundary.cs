@@ -14,7 +14,7 @@ internal static class SourcePathBoundary
         foreach (var root in roots)
         {
             if (TryResolveExistingPath(root, expectDirectory: true, out var canonical))
-                resolved.Add(TrimEndingDirectorySeparator(canonical));
+                resolved.Add(Path.TrimEndingDirectorySeparator(canonical));
         }
         return resolved.ToList();
     }
@@ -82,13 +82,5 @@ internal static class SourcePathBoundary
         if (string.Equals(path, root, PathComparison))
             return true;
         return path.StartsWith(root + Path.DirectorySeparatorChar, PathComparison);
-    }
-
-    static string TrimEndingDirectorySeparator(string path)
-    {
-        var root = Path.GetPathRoot(path);
-        return string.Equals(path, root, PathComparison)
-            ? path
-            : Path.TrimEndingDirectorySeparator(path);
     }
 }

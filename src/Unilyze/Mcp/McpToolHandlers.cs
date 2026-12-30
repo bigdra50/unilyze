@@ -21,16 +21,15 @@ internal sealed class McpToolHandlers
         {
             var text = name switch
             {
-                "analyze" => HandleAnalyze(args),
-                "get_summary" => HandleGetSummary(args),
+                "analyze" or "get_summary" => McpAnalyzeSummary.ToMarkdown(_cache.Load(args)),
                 "worst_types" => HandleWorstTypes(args),
                 "query_type" => HandleQueryType(args),
                 "diff" => HandleDiff(args),
                 "hotspot" => HandleHotspot(args),
                 "baseline_status" => HandleBaselineStatus(args),
                 "triage_add" => HandleTriageAdd(args),
-                "schema" => HandleSchema(args),
-                "version" => HandleVersion(args),
+                "schema" => EmbeddedCliText.Schema,
+                "version" => HandleVersion(),
                 _ => throw new InvalidOperationException($"Unknown tool: {name}"),
             };
             var maxChars = name == "schema"
@@ -43,18 +42,6 @@ internal sealed class McpToolHandlers
         {
             return McpToolResult.Error(ex.Message);
         }
-    }
-
-    string HandleAnalyze(McpToolArgs args)
-    {
-        var analysis = _cache.Load(args);
-        return McpAnalyzeSummary.ToMarkdown(analysis);
-    }
-
-    string HandleGetSummary(McpToolArgs args)
-    {
-        var analysis = _cache.Load(args);
-        return McpAnalyzeSummary.ToMarkdown(analysis);
     }
 
     string HandleWorstTypes(McpToolArgs args)
@@ -88,7 +75,7 @@ internal sealed class McpToolHandlers
         if (afterInput is null)
             throw new ArgumentException("diff requires 'after_input' or 'input' for the after snapshot.");
 
-        var after = LoadSnapshot(afterInput);
+        var after = AnalysisResult.Load(afterInput);
         var before = LoadBeforeSnapshot(args, after);
         var diff = DiffCalculator.Compare(before, after);
         var beforeSummary = StatuslineFormatter.ComputeSummary(before);
@@ -105,10 +92,10 @@ internal sealed class McpToolHandlers
         var typeMetrics = analysis.TypeMetrics ?? [];
 
         var gitLogOutput = HotspotAnalyzer.RunGitLog(path, since);
-        var allCommits = HotspotAnalyzer.ParseCommitLog(gitLogOutput);
-        var (includedCommits, botExcluded) = HotspotAnalyzer.ApplyBotFilter(
-            allCommits, BotAuthorMatcher.CreateDefault(), botFilterEnabled: true);
-        var changeFrequencies = HotspotAnalyzer.AggregateFileChanges(includedCommits, halfLife: null);
+        var allCommits = HotspotCommitParser.ParseCommitLog(gitLogOutput);
+        var (includedCommits, botExcluded) = HotspotChurnAggregator.ApplyBotFilter(
+            allCommits, new BotAuthorMatcher(), botFilterEnabled: true);
+        var changeFrequencies = HotspotChurnAggregator.AggregateFileChanges(includedCommits, halfLife: null);
         var context = new HotspotAnalysisContext(
             path, since, topN, BotFilter: true, BotCommitsExcluded: botExcluded,
             HalfLife: null, HalfLifeSpan: null);
@@ -172,9 +159,7 @@ internal sealed class McpToolHandlers
         });
     }
 
-    string HandleSchema(McpToolArgs args) => EmbeddedCliText.Schema;
-
-    string HandleVersion(McpToolArgs args) =>
+    string HandleVersion() =>
         JsonSerializer.Serialize(new
         {
             toolVersion = ToolVersionInfo.Current,
@@ -203,55 +188,22 @@ internal sealed class McpToolHandlers
             _ => throw new ArgumentException($"Unknown format: '{format}'. Valid formats: md, json"),
         };
 
-    static AnalysisResult LoadSnapshot(string path)
-    {
-        var json = File.ReadAllText(path);
-        return JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)
-               ?? throw new InvalidOperationException($"Failed to parse: {path}");
-    }
-
     static AnalysisResult LoadBeforeSnapshot(McpToolArgs args, AnalysisResult after)
     {
         var beforeInput = args.GetString("before_input");
         if (beforeInput is not null)
-            return LoadSnapshot(beforeInput);
+            return AnalysisResult.Load(beforeInput);
 
         var baseRef = args.GetString("base_ref");
         if (baseRef is null)
             throw new ArgumentException("diff requires 'before_input' or 'base_ref'.");
 
         var projectPath = args.GetString("path") ?? after.ProjectPath;
-        GitWorktreeSession? session = null;
-        try
-        {
-            session = GitWorktreeSession.Create(projectPath, baseRef);
-            var baseProjectPath = ResolveBaseProjectPath(session, projectPath);
-            var projectRoot = ProgramHelpers.ResolveProjectRoot(baseProjectPath);
-            var config = UnilyzeConfig.LoadMerged(projectRoot, []);
-            var resolved = config.ResolveAnalysisConfig();
-            return AnalysisPipeline.Build(
-                baseProjectPath,
-                null,
-                null,
-                config.ExcludeDirs,
-                requestedLevel: null,
-                excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-                applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-                analysisConfig: resolved,
-                maxParallelism: config.MaxParallelism);
-        }
-        finally
-        {
-            session?.Dispose();
-        }
-    }
-
-    static string ResolveBaseProjectPath(GitWorktreeSession session, string projectPath)
-    {
-        var relative = GitWorktreeSession.GetRepoRelativePath(projectPath);
-        return string.IsNullOrEmpty(relative)
-            ? session.WorktreePath
-            : Path.GetFullPath(Path.Combine(session.WorktreePath, relative));
+        using var session = GitWorktreeSession.Create(projectPath, baseRef);
+        var baseProjectPath = session.ResolveProjectPath(projectPath);
+        var projectRoot = ProgramHelpers.ResolveProjectRoot(baseProjectPath);
+        var config = UnilyzeConfig.LoadMerged(projectRoot, []);
+        return AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(baseProjectPath, config));
     }
 
     static string FormatHotspots(HotspotResult hotspot)
@@ -260,8 +212,7 @@ internal sealed class McpToolHandlers
         sb.AppendLine("# Hotspots");
         sb.AppendLine();
         sb.AppendLine($"Project: `{hotspot.ProjectPath}` | Since: {hotspot.Since} | Top: {hotspot.TopN}");
-        if (hotspot.BotFilter)
-            sb.AppendLine($"Bot commits excluded: {hotspot.BotCommitsExcluded}");
+        sb.AppendLine($"Bot commits excluded: {hotspot.BotCommitsExcluded}");
         sb.AppendLine();
         if (hotspot.Hotspots.Count == 0)
         {

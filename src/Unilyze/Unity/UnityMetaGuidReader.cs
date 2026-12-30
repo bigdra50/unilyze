@@ -4,9 +4,6 @@ internal static class UnityMetaGuidReader
 {
     public static string? TryReadGuid(string metaFilePath)
     {
-        if (!File.Exists(metaFilePath))
-            return null;
-
         foreach (var line in File.ReadLines(metaFilePath))
         {
             var trimmed = line.Trim();

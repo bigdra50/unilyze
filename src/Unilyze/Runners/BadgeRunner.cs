@@ -1,4 +1,3 @@
-using Unilyze.Discovery;
 using Unilyze.Output;
 using Unilyze.Config;
 using Unilyze.Cli;
@@ -22,13 +21,12 @@ internal static class BadgeRunner
         var opts = ProgramHelpers.ParseOptions(args);
         var projectGlobs = ProgramHelpers.ParseMultiValueOption(args, "--projects");
         if (projectGlobs.Count > 0)
-            return MultiProjectRunner.RunBadge(args, opts, projectGlobs);
+            return MultiProjectBadgeRunner.Run(args, opts, projectGlobs);
 
         var path = opts.GetValueOrDefault("-p") ?? opts.GetValueOrDefault("--path") ?? ".";
         var output = opts.GetValueOrDefault("-o") ?? opts.GetValueOrDefault("--output");
         var metricStr = opts.GetValueOrDefault("--metric");
         var formatStr = opts.GetValueOrDefault("--format");
-        var levelStr = opts.GetValueOrDefault("--level");
         var failUnder = opts.GetValueOrDefault("--fail-under");
         var failOver = opts.GetValueOrDefault("--fail-over");
         var baselinePath = opts.GetValueOrDefault("--baseline");
@@ -52,16 +50,8 @@ internal static class BadgeRunner
             return 1;
         }
 
-        AnalysisLevel? requestedLevel = null;
-        if (levelStr != null)
-        {
-            if (!AnalysisLevelOption.TryParse(levelStr, out var lvl))
-            {
-                Console.Error.WriteLine($"Unknown level: '{levelStr}'. Valid levels: syntax, core, full, complete");
-                return 1;
-            }
-            requestedLevel = lvl;
-        }
+        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
+            return 1;
 
         // ParseOptions drops a value-taking flag that has no value token, which
         // would silently skip the gate (false green in CI). Reject it explicitly.
@@ -75,7 +65,6 @@ internal static class BadgeRunner
         var optionCheck = BadgeGate.ValidateOptions(metric, failUnder, failOver);
         if (optionCheck.Outcome == GateOutcome.UsageError)
             return Fail(optionCheck.Message, ExitUsageError);
-
 
         try
         {
@@ -112,15 +101,7 @@ internal static class BadgeRunner
             var content = format == BadgeFormat.Svg ? BadgeSvgRenderer.Render(badge) : BadgeFormatter.Serialize(badge);
 
             // Emit the badge unchanged (backward compatible) before evaluating the gate.
-            if (output != null)
-            {
-                File.WriteAllText(output, content);
-                Console.Error.WriteLine($"Written to {output}");
-            }
-            else
-            {
-                Console.Write(content);
-            }
+            ProgramHelpers.WriteOutput(content, output);
 
             var gate = BadgeGate.Evaluate(metric, summary, failUnder, failOver, duplicationPercent);
             return gate.Outcome switch
@@ -130,7 +111,7 @@ internal static class BadgeRunner
                 _ => 0
             };
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;

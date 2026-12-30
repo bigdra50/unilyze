@@ -15,38 +15,19 @@ internal static class RfcCalculator
 
     static int CalculateSemantic(TypeDeclarationSyntax typeDecl, SemanticModel model)
     {
-        var methods = new List<MethodDeclarationSyntax>();
-        var constructors = new List<ConstructorDeclarationSyntax>();
-
-        foreach (var member in typeDecl.Members)
-        {
-            switch (member)
-            {
-                case MethodDeclarationSyntax method:
-                    methods.Add(method);
-                    break;
-                case ConstructorDeclarationSyntax ctor:
-                    constructors.Add(ctor);
-                    break;
-            }
-        }
-
-        int m = methods.Count + constructors.Count;
-
+        var members = GetMethodsAndConstructors(typeDecl);
         var calledMethods = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
-        foreach (var method in methods)
-        {
-            CollectInvokedSymbols(method, model, calledMethods);
-        }
+        foreach (var member in members)
+            CollectInvokedSymbols(member, model, calledMethods);
 
-        foreach (var ctor in constructors)
-        {
-            CollectInvokedSymbols(ctor, model, calledMethods);
-        }
-
-        return m + calledMethods.Count;
+        return members.Count + calledMethods.Count;
     }
+
+    static List<MemberDeclarationSyntax> GetMethodsAndConstructors(TypeDeclarationSyntax typeDecl) =>
+        typeDecl.Members
+            .Where(m => m is MethodDeclarationSyntax or ConstructorDeclarationSyntax)
+            .ToList();
 
     static void CollectInvokedSymbols(SyntaxNode memberNode, SemanticModel model, HashSet<ISymbol> calledMethods)
     {
@@ -62,28 +43,12 @@ internal static class RfcCalculator
 
     static int CalculateSyntactic(TypeDeclarationSyntax typeDecl)
     {
-        var methods = new List<BaseMethodDeclarationSyntax>();
-
-        foreach (var member in typeDecl.Members)
-        {
-            switch (member)
-            {
-                case MethodDeclarationSyntax method:
-                    methods.Add(method);
-                    break;
-                case ConstructorDeclarationSyntax ctor:
-                    methods.Add(ctor);
-                    break;
-            }
-        }
-
-        int m = methods.Count;
-
+        var members = GetMethodsAndConstructors(typeDecl);
         var invokedNames = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var method in methods)
+        foreach (var member in members)
         {
-            foreach (var invocation in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            foreach (var invocation in member.DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
                 var name = ExtractInvocationName(invocation);
                 if (name is not null)
@@ -91,7 +56,7 @@ internal static class RfcCalculator
             }
         }
 
-        return m + invokedNames.Count;
+        return members.Count + invokedNames.Count;
     }
 
     static string? ExtractInvocationName(InvocationExpressionSyntax invocation)

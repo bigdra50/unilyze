@@ -35,17 +35,11 @@ internal static class AsyncFlowEventHandlerMatcher
     {
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType!)
         {
-            if (current.Name == "EventArgs" && IsSystemNamespace(current))
+            if (current.Name == "EventArgs" && current.ContainingNamespace?.ToDisplayString() == "System")
                 return true;
         }
 
         return false;
-    }
-
-    static bool IsSystemNamespace(ITypeSymbol type)
-    {
-        var ns = type.ContainingNamespace?.ToDisplayString();
-        return ns is "System" or "global::System";
     }
 
     static bool IsEventHandlerSignatureSyntaxFallback(ParameterSyntax first, ParameterSyntax second)

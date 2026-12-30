@@ -24,9 +24,6 @@ internal static class ServeChangedFiles
                 changedPaths.Add(path);
         }
 
-        if (changedPaths.Count == 0)
-            return [];
-
         // Both sides express a source file as Path.GetRelativePath(projectRoot, file) with
         // forward slashes, so a fileId's display path matches the stamp's relative key.
         // Inputs that carry no fileId (config / .meta / .csproj / .dll) simply don't match.

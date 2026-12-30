@@ -20,10 +20,8 @@ internal static class SmellThresholdProfiles
     static readonly IReadOnlySet<CodeSmellKind> UnityInformationalSmells =
         new HashSet<CodeSmellKind> { CodeSmellKind.LowCohesion };
 
-    public static bool IsKnownProfile(string? profile)
-        => profile is null
-           or DefaultProfileName
-           or UnityProfileName;
+    public static bool IsKnownProfile(string profile)
+        => profile is DefaultProfileName or UnityProfileName;
 
     public static string NormalizeProfile(string? profile)
         => string.IsNullOrWhiteSpace(profile) || profile == DefaultProfileName
@@ -37,11 +35,7 @@ internal static class SmellThresholdProfiles
 
     public static EffectiveSmellThresholds ResolveBaseThresholds(string profile, TypeRole role)
     {
-        profile = NormalizeProfile(profile);
-        if (profile != UnityProfileName)
-            return EffectiveSmellThresholds.Default;
-
-        return UnityRoleThresholds.TryGetValue(role, out var thresholds)
+        return profile == UnityProfileName && UnityRoleThresholds.TryGetValue(role, out var thresholds)
             ? thresholds
             : EffectiveSmellThresholds.Default;
     }
@@ -54,9 +48,8 @@ internal static class SmellThresholdProfiles
 
     public static string FormatMetricsCliHelp(string? profile)
     {
-        profile = NormalizeProfile(profile);
         if (profile != UnityProfileName)
-            return SmellThresholds.FormatMetricsCliHelp();
+            return SmellThresholds.FormatMetricsCliHelp(EffectiveSmellThresholds.Default);
 
         var sb = new StringBuilder();
         sb.AppendLine($"  Active profile: {UnityProfileName}");
@@ -79,7 +72,6 @@ internal static class SmellThresholdProfiles
         var d = EffectiveSmellThresholds.Default;
         return new Dictionary<TypeRole, EffectiveSmellThresholds>
         {
-            [TypeRole.PlainCSharp] = d,
             [TypeRole.MonoBehaviour] = d with
             {
                 GodClassLinesWarning = 800,

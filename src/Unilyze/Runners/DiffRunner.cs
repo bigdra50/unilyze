@@ -14,20 +14,6 @@ namespace Unilyze.Runners;
 
 internal static class DiffRunner
 {
-    private sealed record DiffRunOptions(
-        string? BeforePath,
-        AnalysisResult? BeforeResult,
-        string AfterPath,
-        AnalysisResult? AfterResult,
-        string? Output,
-        OutputFormat Format,
-        bool NoOpen,
-        bool FailOnRegression,
-        bool FailOnVersionMismatch,
-        bool ChangedOnly,
-        bool UseCodeHealthV1,
-        double? FailOnDeltaBelow);
-
     private sealed record DiffSummaries(
         StatuslineFormatter.Summary? Before,
         StatuslineFormatter.Summary? After);
@@ -37,19 +23,14 @@ internal static class DiffRunner
         int GateExit);
 
     private sealed record DiffOutputContext(
+        DiffCliInput Input,
         string BeforePath,
         string AfterPath,
         string AfterJson,
         string DiffJson,
         AnalysisResult After,
         DiffResult Diff,
-        string? Output,
-        OutputFormat Format,
-        bool NoOpen,
-        bool ChangedOnly,
         DiffSummaries Summaries,
-        bool FailOnRegression,
-        double? FailOnDeltaBelow,
         RegressionGateResult RegressionGate,
         int VersionExit,
         int DeltaExit);
@@ -67,13 +48,6 @@ internal static class DiffRunner
         string? PathOverride,
         AnalysisLevel? RequestedLevel,
         IReadOnlyList<string> Positional);
-
-    private sealed record BaseRefRequest(
-        string BaseRef,
-        string AfterPath,
-        string? PathOverride,
-        AnalysisLevel? RequestedLevel,
-        DiffRunOptions Options);
 
     public static int Run(string[] args)
     {
@@ -99,19 +73,27 @@ internal static class DiffRunner
         if (parseError != 0)
             return parseError;
 
-        return input.BaseRef != null
-            ? ExecuteBaseRefDiff(input)
-            : ExecuteFileDiff(input);
+        try
+        {
+            return input.BaseRef != null
+                ? ExecuteBaseRefDiff(input, input.BaseRef)
+                : ExecuteFileDiff(input);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException
+                                 or UnauthorizedAccessException or GitWorktreeException)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
     }
 
     static int TryParseDiffCliInput(string[] args, out DiffCliInput input)
     {
         var opts = ProgramHelpers.ParseOptions(args);
-        var levelError = TryParseRequestedLevel(opts.GetValueOrDefault("--level"), out var requestedLevel);
-        if (levelError != 0)
+        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
         {
             input = null!;
-            return levelError;
+            return 1;
         }
 
         var output = opts.GetValueOrDefault("-o") ?? opts.GetValueOrDefault("--output");
@@ -164,22 +146,6 @@ internal static class DiffRunner
         return 0;
     }
 
-    static int TryParseRequestedLevel(string? levelStr, out AnalysisLevel? requestedLevel)
-    {
-        requestedLevel = null;
-        if (levelStr == null)
-            return 0;
-
-        if (!AnalysisLevelOption.TryParse(levelStr, out var lvl))
-        {
-            Console.Error.WriteLine($"Unknown level: '{levelStr}'. Valid levels: syntax, core, full, complete");
-            return 1;
-        }
-
-        requestedLevel = lvl;
-        return 0;
-    }
-
     static int TryResolveDiffFormat(string? formatStr, string? output, out OutputFormat format)
     {
         format = OutputFormat.Json;
@@ -205,13 +171,7 @@ internal static class DiffRunner
         return 0;
     }
 
-    static DiffRunOptions ToDiffRunOptions(DiffCliInput input) =>
-        new(null, null, "", null, input.Output, input.Format, input.NoOpen,
-            input.FailOnRegression, input.FailOnVersionMismatch, input.ChangedOnly,
-            input.UseCodeHealthV1,
-            input.FailOnDeltaBelow);
-
-    static int ExecuteBaseRefDiff(DiffCliInput input)
+    static int ExecuteBaseRefDiff(DiffCliInput input, string baseRef)
     {
         if (input.Positional.Count != 1)
         {
@@ -220,17 +180,11 @@ internal static class DiffRunner
             return 1;
         }
 
-        try
-        {
-            return RunWithBaseRef(new BaseRefRequest(
-                input.BaseRef!, input.Positional[0], input.PathOverride,
-                input.RequestedLevel, ToDiffRunOptions(input)));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
+        var after = AnalysisResult.Load(input.Positional[0]);
+        var projectPath = input.PathOverride ?? after.ProjectPath;
+        using var session = GitWorktreeSession.Create(projectPath, baseRef);
+        var before = AnalyzeBaseRef(session.ResolveProjectPath(projectPath), input.RequestedLevel);
+        return RunComparison(input, $"base-ref:{baseRef}", before, input.Positional[0], after);
     }
 
     static int ExecuteFileDiff(DiffCliInput input)
@@ -242,97 +196,18 @@ internal static class DiffRunner
             return 1;
         }
 
-        try
-        {
-            return RunComparison(ToDiffRunOptions(input) with
-            {
-                BeforePath = input.Positional[0],
-                AfterPath = input.Positional[1],
-            });
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
+        var (beforePath, afterPath) = (input.Positional[0], input.Positional[1]);
+        return RunComparison(
+            input, beforePath, AnalysisResult.Load(beforePath), afterPath, AnalysisResult.Load(afterPath));
     }
 
-    static int RunWithBaseRef(BaseRefRequest request)
+    static AnalysisResult AnalyzeBaseRef(string baseProjectPath, AnalysisLevel? requestedLevel)
     {
-        try
-        {
-            var after = LoadAfterSnapshot(request.AfterPath);
-            return RunBaseRefComparison(request, after);
-        }
-        catch (GitWorktreeException ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
-    }
-
-    static AnalysisResult LoadAfterSnapshot(string afterPath)
-    {
-        var afterJson = File.ReadAllText(afterPath);
-        return JsonSerializer.Deserialize(afterJson, AnalysisJsonContext.Default.AnalysisResult)
-               ?? throw new InvalidOperationException($"Failed to parse: {afterPath}");
-    }
-
-    static int RunBaseRefComparison(BaseRefRequest request, AnalysisResult after)
-    {
-        var projectPath = request.PathOverride ?? after.ProjectPath;
-        var beforeLabel = $"base-ref:{request.BaseRef}";
-
-        GitWorktreeSession? session = null;
-        try
-        {
-            session = GitWorktreeSession.Create(projectPath, request.BaseRef);
-            var before = AnalyzeBaseRef(session, projectPath, request.RequestedLevel);
-            return RunComparison(request.Options with
-            {
-                BeforePath = beforeLabel,
-                BeforeResult = before,
-                AfterPath = request.AfterPath,
-                AfterResult = after,
-            });
-        }
-        finally
-        {
-            session?.Dispose();
-        }
-    }
-
-    static string ResolveBaseProjectPath(GitWorktreeSession session, string projectPath)
-    {
-        var relative = GitWorktreeSession.GetRepoRelativePath(projectPath);
-        return string.IsNullOrEmpty(relative)
-            ? session.WorktreePath
-            : Path.GetFullPath(Path.Combine(session.WorktreePath, relative));
-    }
-
-    static AnalysisResult AnalyzeBaseRef(
-        GitWorktreeSession session,
-        string projectPath,
-        AnalysisLevel? requestedLevel)
-    {
-        var baseProjectPath = ResolveBaseProjectPath(session, projectPath);
         var projectRoot = ProgramHelpers.ResolveProjectRoot(baseProjectPath);
         var config = UnilyzeConfig.LoadMerged(projectRoot, []);
-        var referenceSettings = ReferenceAnalysisSettings.LoadMerged(projectRoot);
-        var resolved = config.ResolveAnalysisConfig();
+        var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
         return AnalysisPipeline.Build(
-            baseProjectPath,
-            null,
-            null,
-            config.ExcludeDirs,
-            requestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            analysisConfig: resolved,
-            maxParallelism: config.MaxParallelism,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework);
+            AnalysisBuildOptions.FromConfig(baseProjectPath, config, references) with { RequestedLevel = requestedLevel });
     }
 
     static AnalysisResult ApplyWorkingTreeTriage(AnalysisResult result, string projectPath)
@@ -344,17 +219,15 @@ internal static class DiffRunner
 
         var config = UnilyzeConfig.LoadMerged(projectRoot);
         var triagePath = TriageApplication.ResolvePath(new Dictionary<string, string>(), config, projectRoot);
-        if (triagePath is null)
-            return result;
-
-        var triageError = TriageApplication.TryApply(result, triagePath, out var updated);
-        return triageError is 1 ? result : updated;
+        TriageApplication.TryApply(result, triagePath, out var updated);
+        return updated;
     }
 
-    static int RunComparison(DiffRunOptions options)
+    static int RunComparison(
+        DiffCliInput input, string beforeLabel, AnalysisResult before, string afterPath, AnalysisResult after)
     {
-        var before = LoadBeforeSnapshot(options);
-        var (after, afterJson) = LoadAfterSnapshot(options);
+        // The HTML viewer gets the snapshot as it was given, without the changes made below.
+        var afterJson = File.ReadAllText(afterPath);
         before = ApplyWorkingTreeTriage(before, after.ProjectPath);
         after = ApplyWorkingTreeTriage(after, after.ProjectPath);
 
@@ -362,37 +235,23 @@ internal static class DiffRunner
         WarnIfProfilesDiffer(before, after);
         WarnIfReferenceOptionsDiffer(before, after);
 
-        var versionExit = EvaluateVersionMismatch(before, after, options.FailOnVersionMismatch);
+        var versionExit = EvaluateVersionMismatch(before, after, input.FailOnVersionMismatch);
 
-        before = CodeHealthVersionSelector.Select(before, options.UseCodeHealthV1);
-        after = CodeHealthVersionSelector.Select(after, options.UseCodeHealthV1);
+        before = CodeHealthVersionSelector.Select(before, input.UseCodeHealthV1);
+        after = CodeHealthVersionSelector.Select(after, input.UseCodeHealthV1);
 
         var diff = DiffCalculator.Compare(before, after);
         var diffJson = JsonSerializer.Serialize(diff, AnalysisJsonContext.Default.DiffResult);
 
         PrintSummary(diff);
-        var deltaExit = EvaluateDeltaGate(diff.DeltaScore, options.FailOnDeltaBelow);
+        var deltaExit = EvaluateDeltaGate(diff.DeltaScore, input.FailOnDeltaBelow);
 
-        var summaries = ComputeSummariesIfNeeded(before, after, options.FailOnRegression, options.Format);
-        var regressionGate = EvaluateRegressionGate(summaries, options.FailOnRegression);
+        var summaries = ComputeSummariesIfNeeded(before, after, input.FailOnRegression, input.Format);
+        var regressionGate = EvaluateRegressionGate(summaries, input.FailOnRegression);
 
         return WriteFormattedOutput(new DiffOutputContext(
-            options.BeforePath!,
-            options.AfterPath,
-            afterJson,
-            diffJson,
-            after,
-            diff,
-            options.Output,
-            options.Format,
-            options.NoOpen,
-            options.ChangedOnly,
-            summaries,
-            options.FailOnRegression,
-            options.FailOnDeltaBelow,
-            regressionGate,
-            versionExit,
-            deltaExit));
+            input, beforeLabel, afterPath, afterJson, diffJson, after, diff,
+            summaries, regressionGate, versionExit, deltaExit));
     }
 
     static int EvaluateDeltaGate(double deltaScore, double? threshold)
@@ -404,31 +263,6 @@ internal static class DiffRunner
             $"deltaScore gate failed: {deltaScore.ToString("0.###", CultureInfo.InvariantCulture)} "
             + $"is below {threshold.Value.ToString("0.###", CultureInfo.InvariantCulture)}");
         return 2;
-    }
-
-    static AnalysisResult LoadBeforeSnapshot(DiffRunOptions options)
-    {
-        if (options.BeforeResult != null)
-            return options.BeforeResult;
-
-        var beforeJson = File.ReadAllText(options.BeforePath!);
-        return JsonSerializer.Deserialize(beforeJson, AnalysisJsonContext.Default.AnalysisResult)
-               ?? throw new InvalidOperationException($"Failed to parse: {options.BeforePath}");
-    }
-
-    static (AnalysisResult After, string AfterJson) LoadAfterSnapshot(DiffRunOptions options)
-    {
-        if (options.AfterResult != null)
-        {
-            return (
-                options.AfterResult,
-                JsonSerializer.Serialize(options.AfterResult, AnalysisJsonContext.Default.AnalysisResult));
-        }
-
-        var afterJson = File.ReadAllText(options.AfterPath);
-        var after = JsonSerializer.Deserialize(afterJson, AnalysisJsonContext.Default.AnalysisResult)
-                    ?? throw new InvalidOperationException($"Failed to parse: {options.AfterPath}");
-        return (after, afterJson);
     }
 
     static void WarnIfProfilesDiffer(AnalysisResult before, AnalysisResult after)
@@ -510,10 +344,10 @@ internal static class DiffRunner
 
     static int WriteFormattedOutput(DiffOutputContext ctx)
     {
-        if (ctx.Format == OutputFormat.Html)
+        if (ctx.Input.Format == OutputFormat.Html)
             return WriteHtmlOutput(ctx);
 
-        if (ctx.Format == OutputFormat.Markdown)
+        if (ctx.Input.Format == OutputFormat.Markdown)
             return WriteMarkdownOutput(ctx);
 
         return WriteJsonOutput(ctx);
@@ -521,15 +355,15 @@ internal static class DiffRunner
 
     static int WriteHtmlOutput(DiffOutputContext ctx)
     {
-        var htmlPath = ctx.Output ?? Path.Combine(
+        var htmlPath = ctx.Input.Output ?? Path.Combine(
             Path.GetTempPath(),
             $"unilyze-diff-{Path.GetFileNameWithoutExtension(ctx.BeforePath)}-{Path.GetFileNameWithoutExtension(ctx.AfterPath)}.html");
 
-        var html = HtmlFormatter.GenerateWithDiff(ctx.AfterJson, ctx.DiffJson, ctx.After.ProjectPath);
+        var html = HtmlFormatter.Generate(ctx.AfterJson, ctx.After.ProjectPath, ctx.DiffJson);
         File.WriteAllText(htmlPath, html);
         Console.Error.WriteLine($"Written to {htmlPath}");
 
-        if (ctx.Output == null && !ctx.NoOpen)
+        if (ctx.Input.Output == null && !ctx.Input.NoOpen)
             ProgramHelpers.TryOpenInBrowser(htmlPath);
 
         return ResolveExitCode(ctx);
@@ -539,22 +373,18 @@ internal static class DiffRunner
     {
         var markdown = MarkdownDiffFormatter.Generate(
             ctx.Diff, ctx.Summaries.Before!, ctx.Summaries.After!,
-            ctx.FailOnRegression ? ctx.RegressionGate.Gate : null,
-            ctx.FailOnDeltaBelow);
-        var markdownWrite = ProgramHelpers.WriteOutput(markdown, ctx.Output);
-        if (markdownWrite != 0)
-            return markdownWrite;
+            ctx.RegressionGate.Gate,
+            ctx.Input.FailOnDeltaBelow);
+        ProgramHelpers.WriteOutput(markdown, ctx.Input.Output);
         return ResolveExitCode(ctx);
     }
 
     static int WriteJsonOutput(DiffOutputContext ctx)
     {
-        var jsonOutput = ctx.ChangedOnly
+        var jsonOutput = ctx.Input.ChangedOnly
             ? JsonSerializer.Serialize(ctx.Diff with { Unchanged = Array.Empty<TypeDiff>() }, AnalysisJsonContext.Default.DiffResult)
             : ctx.DiffJson;
-        var writeResult = ProgramHelpers.WriteOutput(jsonOutput, ctx.Output);
-        if (writeResult != 0)
-            return writeResult;
+        ProgramHelpers.WriteOutput(jsonOutput, ctx.Input.Output);
         return ResolveExitCode(ctx);
     }
 

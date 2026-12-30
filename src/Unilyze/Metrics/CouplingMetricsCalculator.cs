@@ -1,6 +1,4 @@
 using Unilyze.Pipeline;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Unilyze.Metrics;
 
@@ -38,11 +36,8 @@ internal static class CouplingMetricsCalculator
             if (dep.FromTypeId == dep.ToTypeId || !seen.Add((dep.FromTypeId, dep.ToTypeId)))
                 continue;
 
-            ref var ceRef = ref CollectionsMarshal.GetValueRefOrNullRef(ceCount, dep.FromTypeId);
-            if (!Unsafe.IsNullRef(ref ceRef)) ceRef++;
-
-            ref var caRef = ref CollectionsMarshal.GetValueRefOrNullRef(caCount, dep.ToTypeId);
-            if (!Unsafe.IsNullRef(ref caRef)) caRef++;
+            ceCount[dep.FromTypeId]++;
+            caCount[dep.ToTypeId]++;
         }
 
         return (ceCount, caCount);

@@ -33,34 +33,19 @@ internal sealed class ExpensiveUnityApiInHotPathDetector : ISmellDetector
         if (node is not InvocationExpressionSyntax invocation)
             return false;
 
-        var memberName = GetInvokedMemberName(invocation);
-        if (!IsExpensiveUnityApiCall(memberName, invocation, scan.Model))
+        if (GetInvokedMemberName(invocation) is not { } memberName
+            || !ExpensiveUnityApiNames.Contains(memberName)
+            || !IsUnityEngineInvocation(invocation, scan.Model))
             return false;
 
-        ReportExpensiveApi(scan, memberName!, invocation);
-        return true;
-    }
-
-    static void ReportExpensiveApi(
-        UnityHotPathScanHelpers.HotPathMethodScan scan,
-        string memberName,
-        InvocationExpressionSyntax invocation)
-    {
         scan.Smells.Add(UnityHotPathScanHelpers.CreateSmell(
             CodeSmellKind.ExpensiveUnityApiInHotPath,
             scan.TypeName,
             scan.MethodName,
             $"{memberName} call in hot-path method '{scan.MethodName}'",
             invocation));
+        return true;
     }
-
-    static bool IsExpensiveUnityApiCall(
-        string? memberName,
-        InvocationExpressionSyntax invocation,
-        SemanticModel? model) =>
-        memberName is not null
-        && ExpensiveUnityApiNames.Contains(memberName)
-        && IsUnityEngineInvocation(invocation, model);
 
     static void TryDetectCameraMain(
         SyntaxNode node,

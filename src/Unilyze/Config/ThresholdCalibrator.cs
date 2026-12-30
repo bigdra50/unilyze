@@ -31,14 +31,18 @@ internal static class ThresholdCalibrator
                 + "Re-analyze all systems with the same unilyze version before calibrating.");
         }
 
-        var systemCount = snapshots.Count;
-        var methodLines = CollectMethodWeighted(snapshots, systemCount, m => m.LineCount);
-        var cycCc = CollectMethodWeighted(snapshots, systemCount, m => m.CyclomaticComplexity);
-        var cogCc = CollectMethodWeighted(snapshots, systemCount, m => m.CognitiveComplexity);
-        var nesting = CollectMethodWeighted(snapshots, systemCount, m => m.MaxNestingDepth);
-        var parameters = CollectMethodWeighted(snapshots, systemCount, m => m.ParameterCount);
-        var methodsPerType = CollectTypeWeighted(snapshots, systemCount, t => t.MethodCount);
-        var typeLines = CollectTypeWeighted(snapshots, systemCount, t => t.LineCount);
+        List<(double Value, double Weight)> CollectMethods(Func<MethodMetrics, int> selector) =>
+            CollectWeighted(snapshots, t => t.Methods, m => m.LineCount, selector);
+        List<(double Value, double Weight)> CollectTypes(Func<TypeMetrics, int> selector) =>
+            CollectWeighted(snapshots, t => [t], t => t.LineCount, selector);
+
+        var methodLines = CollectMethods(m => m.LineCount);
+        var cycCc = CollectMethods(m => m.CyclomaticComplexity);
+        var cogCc = CollectMethods(m => m.CognitiveComplexity);
+        var nesting = CollectMethods(m => m.MaxNestingDepth);
+        var parameters = CollectMethods(m => m.ParameterCount);
+        var methodsPerType = CollectTypes(t => t.MethodCount);
+        var typeLines = CollectTypes(t => t.LineCount);
 
         var metricsVersion = metricsVersions[0];
         if (metricsVersion == 0)
@@ -50,7 +54,7 @@ internal static class ThresholdCalibrator
             BuildMetricThresholds("method", cycCc, DefaultPercentileLevels),
             BuildMetricThresholds("method", cogCc, DefaultPercentileLevels),
             BuildMetricThresholds("method", nesting, DefaultPercentileLevels),
-            BuildParameterThresholds(parameters),
+            BuildMetricThresholds("method", parameters, ParameterPercentileLevels),
             BuildMetricThresholds("type", methodsPerType, DefaultPercentileLevels),
             BuildMetricThresholds("type", typeLines, DefaultPercentileLevels));
 
@@ -77,55 +81,19 @@ internal static class ThresholdCalibrator
             totalMethodLoc);
     }
 
-    static List<(double Value, double Weight)> CollectMethodWeighted(
+    static List<(double Value, double Weight)> CollectWeighted<T>(
         IReadOnlyList<(string FileName, AnalysisResult Result)> snapshots,
-        int systemCount,
-        Func<MethodMetrics, int> selector)
+        Func<TypeMetrics, IEnumerable<T>> items,
+        Func<T, int> lineCount,
+        Func<T, int> selector)
     {
         var pooled = new List<(double Value, double Weight)>();
         foreach (var (_, result) in snapshots)
         {
-            var typeMetrics = result.TypeMetrics ?? [];
-            var methods = typeMetrics.SelectMany(t => t.Methods).Where(m => m.LineCount > 0).ToList();
-            if (methods.Count == 0)
-                continue;
-
-            var totalLoc = methods.Sum(m => m.LineCount);
-            if (totalLoc <= 0)
-                continue;
-
-            foreach (var method in methods)
-            {
-                var share = (double)method.LineCount / totalLoc / systemCount;
-                pooled.Add((selector(method), share));
-            }
-        }
-
-        return pooled;
-    }
-
-    static List<(double Value, double Weight)> CollectTypeWeighted(
-        IReadOnlyList<(string FileName, AnalysisResult Result)> snapshots,
-        int systemCount,
-        Func<TypeMetrics, int> selector)
-    {
-        var pooled = new List<(double Value, double Weight)>();
-        foreach (var (_, result) in snapshots)
-        {
-            var typeMetrics = result.TypeMetrics ?? [];
-            var types = typeMetrics.Where(t => t.LineCount > 0).ToList();
-            if (types.Count == 0)
-                continue;
-
-            var totalLoc = types.Sum(t => t.LineCount);
-            if (totalLoc <= 0)
-                continue;
-
-            foreach (var type in types)
-            {
-                var share = (double)type.LineCount / totalLoc / systemCount;
-                pooled.Add((selector(type), share));
-            }
+            var measured = (result.TypeMetrics ?? []).SelectMany(items).Where(i => lineCount(i) > 0).ToList();
+            var totalLoc = measured.Sum(lineCount);
+            foreach (var item in measured)
+                pooled.Add((selector(item), (double)lineCount(item) / totalLoc / snapshots.Count));
         }
 
         return pooled;
@@ -144,24 +112,8 @@ internal static class ThresholdCalibrator
             BuildRiskBands(percentiles));
     }
 
-    static CalibrateParameterThresholds BuildParameterThresholds(
-        IReadOnlyList<(double Value, double Weight)> samples)
-    {
-        var percentiles = ParameterPercentileLevels
-            .Select(level => WeightedPercentile(samples, level))
-            .ToList();
-        return new CalibrateParameterThresholds(
-            "method",
-            percentiles,
-            ParameterPercentileLevels,
-            BuildRiskBands(percentiles));
-    }
-
     static CalibrateRiskBands BuildRiskBands(IReadOnlyList<double> percentiles)
     {
-        if (percentiles.Count < 3)
-            return new CalibrateRiskBands(0, 0, 0);
-
         return new CalibrateRiskBands(
             Ceiling(percentiles[0]),
             Ceiling(percentiles[1]),

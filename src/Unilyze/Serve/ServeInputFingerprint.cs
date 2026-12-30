@@ -22,9 +22,7 @@ internal static class ServeInputFingerprint
             .ToList();
         entries.Sort(StringComparer.Ordinal);
 
-        using var sha = SHA256.Create();
-        var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join('\n', entries)));
-        return Convert.ToHexString(bytes);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', entries))));
     }
 
     /// <summary>

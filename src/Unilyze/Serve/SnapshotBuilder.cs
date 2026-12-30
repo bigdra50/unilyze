@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Unilyze.Cli;
 using Unilyze.Config;
@@ -16,11 +15,6 @@ namespace Unilyze.Serve;
 /// is identical to a non-incremental run) and turns it into a serve snapshot. The analysis path
 /// mirrors the one-shot <c>analyze</c> command (config merge, reference resolution, baseline,
 /// triage) so the live view matches what <c>analyze</c> would produce.
-///
-/// When <see cref="ServeOptions.VerifyIncrementalEveryN"/> is set, every Nth <see cref="Build"/>
-/// call additionally runs a full (non-incremental) analysis and diffs it against the incremental
-/// one via <see cref="ServeVerifyIncremental"/> (design doc §7.3), logging any divergence to
-/// stderr. Off by default and never affects the served result.
 /// </summary>
 internal sealed class SnapshotBuilder
 {
@@ -63,8 +57,7 @@ internal sealed class SnapshotBuilder
         var sanitizeMillis = sw.Elapsed.TotalMilliseconds;
 
         sw.Restart();
-        var json = JsonSerializer.Serialize(sanitized.Result, AnalysisJsonContext.Default.AnalysisResult);
-        var bytes = Encoding.UTF8.GetBytes(json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(sanitized.Result, AnalysisJsonContext.Default.AnalysisResult);
         var serializeMillis = sw.Elapsed.TotalMilliseconds;
 
         var changedFileIds = ServeChangedFiles.Detect(_publishedStamps, stamps, sanitized.FileIdToDisplayPath);
@@ -90,31 +83,21 @@ internal sealed class SnapshotBuilder
     public IReadOnlyList<string> ResolveWatchedInputPaths() =>
         ServeInputFingerprint.ResolveExplicitInputPaths(_projectRoot, _options.ExcludeDirs, _options.Profile);
 
-    // `incremental` selects the analysis path only: RunAnalysis always returns the RAW pipeline
-    // result, before baseline/triage post-processing. Build() applies baseline/triage itself, once,
-    // to the primary (incremental: true) result — MaybeRunShadowVerification below compares two
-    // RAW results, so an active baseline/triage file never shows up as a false-positive divergence
-    // (baseline/triage application is deterministic post-processing outside RDI's invalidation
-    // scope; comparing before it also means the shadow run never depends on baseline/triage file
-    // I/O succeeding a second time).
+    // Returns the raw pipeline result, before baseline and triage are applied, so that an active
+    // baseline or triage file never shows up as a divergence in the shadow verification.
     AnalysisResult RunAnalysis(bool incremental)
     {
         var config = UnilyzeConfig.LoadMerged(_projectRoot, _options.ExcludeDirs, _options.Profile);
-        var referenceOpts = BuildReferenceOpts();
-        var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(_projectRoot, referenceOpts);
-        var resolved = config.ResolveAnalysisConfig();
+        var references = ReferenceAnalysisSettings.LoadMerged(
+            _projectRoot, _options.ResolveNuget, _options.IncludeGenerated, _options.TargetFramework);
 
-        return AnalysisPipeline.Build(
-            _options.Path, _options.Prefix, _options.Assembly, config.ExcludeDirs, _options.RequestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            includeApiSurface: false,
-            analysisConfig: resolved,
-            maxParallelism: config.MaxParallelism,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework,
-            incremental: incremental);
+        return AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(_options.Path, config, references) with
+        {
+            Prefix = _options.Prefix,
+            AssemblyFilter = _options.Assembly,
+            RequestedLevel = _options.RequestedLevel,
+            Incremental = incremental,
+        });
     }
 
     // Shadow verification (design doc §7.3): opt-in (ServeOptions.VerifyIncrementalEveryN is null
@@ -172,18 +155,6 @@ internal sealed class SnapshotBuilder
         }
 
         return result;
-    }
-
-    Dictionary<string, string> BuildReferenceOpts()
-    {
-        var opts = new Dictionary<string, string>();
-        if (_options.ResolveNuget)
-            opts["--resolve-nuget"] = "true";
-        if (_options.IncludeGenerated)
-            opts["--include-generated"] = "true";
-        if (_options.TargetFramework is not null)
-            opts["--tfm"] = _options.TargetFramework;
-        return opts;
     }
 
     static string ComputeETag(byte[] bytes)

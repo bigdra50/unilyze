@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Unilyze.Detectors;
 
-internal sealed record WeakTemporizationFinding(string MethodName, int Line, string Message);
+internal sealed record WeakTemporizationFinding(string MethodName, int Line);
 
 internal static class WeakTemporizationAnalyzer
 {
@@ -104,10 +104,7 @@ internal static class WeakTemporizationAnalyzer
             return;
 
         var line = GetStatementLine(assign);
-        findings.Add(new WeakTemporizationFinding(
-            methodName,
-            line,
-            "transform mutation without delta-time scaling"));
+        findings.Add(new WeakTemporizationFinding(methodName, line));
     }
 
     static void TryReportInvocation(
@@ -130,10 +127,7 @@ internal static class WeakTemporizationAnalyzer
             return;
 
         var line = GetStatementLine(invocation);
-        findings.Add(new WeakTemporizationFinding(
-            methodName,
-            line,
-            "transform mutation without delta-time scaling"));
+        findings.Add(new WeakTemporizationFinding(methodName, line));
     }
 
     static int GetStatementLine(SyntaxNode node)
@@ -149,7 +143,7 @@ internal static class WeakTemporizationAnalyzer
         foreach (var declarator in body.DescendantNodes().OfType<VariableDeclaratorSyntax>())
         {
             if (declarator.Initializer?.Value is ExpressionSyntax init)
-                locals[declarator.Identifier.Text] = ContainsTimeMemberOrTemporizedLocal(init, locals);
+                locals[declarator.Identifier.Text] = IsTemporized(init, locals);
         }
 
         foreach (var assign in body.DescendantNodes().OfType<AssignmentExpressionSyntax>())
@@ -157,16 +151,13 @@ internal static class WeakTemporizationAnalyzer
             if (assign.Left is not IdentifierNameSyntax id)
                 continue;
 
-            locals[id.Identifier.Text] = ContainsTimeMemberOrTemporizedLocal(assign.Right, locals);
+            locals[id.Identifier.Text] = IsTemporized(assign.Right, locals);
         }
 
         return locals;
     }
 
-    static bool IsTemporized(ExpressionSyntax expression, IReadOnlyDictionary<string, bool> localTemporized)
-        => ContainsTimeMemberOrTemporizedLocal(expression, localTemporized);
-
-    static bool ContainsTimeMemberOrTemporizedLocal(
+    static bool IsTemporized(
         ExpressionSyntax expression,
         IReadOnlyDictionary<string, bool> localTemporized)
     {
@@ -223,8 +214,7 @@ internal static class WeakTemporizationAnalyzer
         if (type.Name != "Transform")
             return false;
 
-        var ns = type.ContainingNamespace?.ToDisplayString();
-        return ns is "UnityEngine" or "global::UnityEngine";
+        return type.ContainingNamespace?.ToDisplayString() == "UnityEngine";
     }
 
     static bool MatchesTransformReceiverSyntax(ExpressionSyntax receiver)
@@ -248,18 +238,8 @@ internal static class WeakTemporizationAnalyzer
     {
         var propertyName = lhsMember.Name.Identifier.Text;
 
-        foreach (var memberAccess in rhs.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
-        {
-            if (memberAccess.Name.Identifier.Text != propertyName)
-                continue;
-
-            if (!IsTransformReceiver(memberAccess.Expression, model))
-                continue;
-
-            return true;
-        }
-
-        return false;
+        return rhs.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>()
+            .Any(m => m.Name.Identifier.Text == propertyName && IsTransformReceiver(m.Expression, model));
     }
 }
 
@@ -274,7 +254,7 @@ internal sealed class WeakTemporizationSmellDetector : ISmellDetector
                 SmellSeverity.Warning,
                 typeName,
                 f.MethodName,
-                f.Message,
+                "transform mutation without delta-time scaling",
                 f.Line))
             .ToList();
     }

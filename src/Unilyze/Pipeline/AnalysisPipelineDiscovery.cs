@@ -1,5 +1,4 @@
 using Unilyze.Discovery;
-using Unilyze.Incremental;
 using Unilyze.Cli;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -41,36 +40,19 @@ internal static class AnalysisPipelineDiscovery
             Path.TrimEndingDirectorySeparator(requestedRoot));
         var scanRoot = resolvedBelowRequest ? projectRoot : requestedRoot;
         var assetsDir = ProgramHelpers.ResolveAssetsDir(resolvedBelowRequest ? projectRoot : options.Path);
-        var asmdefs = AsmdefInfo.Discover(
+        IReadOnlyList<AsmdefInfo> assemblies = AsmdefInfo.Discover(
             assetsDir, options.ExcludeDirectories, options.ExcludeGeneratedCode, options.ApplyAnyDepthExcludes);
-
-        IReadOnlyList<AsmdefInfo> targets;
-        if (asmdefs.Count > 0)
-        {
-            var prefix = options.Prefix ?? ProgramHelpers.DetectCommonPrefix(asmdefs);
-            targets = ProgramHelpers.FilterAssemblies(asmdefs, prefix, options.AssemblyFilter);
-        }
-        else if (projectKind != "unity")
-        {
-            var csprojAssemblies = CsprojAssemblyDiscovery.Discover(
+        if (assemblies.Count == 0 && projectKind != "unity")
+            assemblies = CsprojAssemblyDiscovery.Discover(
                 projectRoot, options.ExcludeDirectories, options.ApplyAnyDepthExcludes, options.EffectiveLog);
-            if (csprojAssemblies.Count > 0)
-            {
-                var prefix = options.Prefix ?? ProgramHelpers.DetectCommonPrefix(csprojAssemblies);
-                targets = ProgramHelpers.FilterAssemblies(csprojAssemblies, prefix, options.AssemblyFilter);
-            }
-            else
-            {
-                targets = [new AsmdefInfo("Assembly-CSharp", assetsDir, [])];
-            }
-        }
-        else
-        {
-            targets = [new AsmdefInfo("Assembly-CSharp", assetsDir, [])];
-        }
 
-        var csprojInfo = ResolveCsprojInfo(projectRoot, options.ExcludeDirectories, options.EffectiveLog);
+        IReadOnlyList<AsmdefInfo> targets = assemblies.Count > 0
+            ? ProgramHelpers.FilterAssemblies(
+                assemblies, options.Prefix ?? ProgramHelpers.DetectCommonPrefix(assemblies), options.AssemblyFilter)
+            : [new AsmdefInfo("Assembly-CSharp", assetsDir, [])];
+
         var csprojFiles = CsprojParser.DiscoverCsprojFiles(projectRoot, options.ExcludeDirectories);
+        var csprojInfo = ResolveCsprojInfo(csprojFiles, options.EffectiveLog);
         string? selectedTfm = null;
         if ((options.ResolveNuget || options.IncludeGenerated) && projectKind != "unity")
         {
@@ -79,7 +61,7 @@ internal static class AnalysisPipelineDiscovery
         }
 
         var resolvedReferences = ResolveReferences(
-            projectRoot, projectKind, csprojFiles, csprojInfo, options, selectedTfm, options.EffectiveLog);
+            projectRoot, projectKind, csprojFiles, options, selectedTfm, options.EffectiveLog);
         var preprocessorSymbols = MergePreprocessorSymbols(projectRoot, csprojInfo);
 
         return new PipelineDiscoverState(
@@ -88,15 +70,6 @@ internal static class AnalysisPipelineDiscovery
     }
 
     public static (List<TypeNodeInfo> Types, List<SyntaxTree> Trees) CollectTypes(
-        PipelineDiscoverState discover, AnalysisBuildOptions options)
-    {
-        if (options.UseIncrementalCache)
-            return CollectTypesIncremental(discover, options);
-
-        return CollectTypesFull(discover, options);
-    }
-
-    static (List<TypeNodeInfo> Types, List<SyntaxTree> Trees) CollectTypesFull(
         PipelineDiscoverState discover, AnalysisBuildOptions options)
     {
         var allTypes = new List<TypeNodeInfo>();
@@ -120,14 +93,6 @@ internal static class AnalysisPipelineDiscovery
         }
 
         return (allTypes, allTrees);
-    }
-
-    static (List<TypeNodeInfo> Types, List<SyntaxTree> Trees) CollectTypesIncremental(
-        PipelineDiscoverState discover, AnalysisBuildOptions options)
-    {
-        var collect = SyntaxIncrementalCollector.Collect(discover, options);
-        SyntaxIncrementalState.Current = collect;
-        return (collect.Types, collect.SyntaxTrees);
     }
 
     public static PipelineCompileState Compile(
@@ -161,15 +126,11 @@ internal static class AnalysisPipelineDiscovery
             return [];
 
         var existingPaths = new HashSet<string>(
-            analysisTrees
-                .Select(t => Path.GetFullPath(t.FilePath ?? string.Empty))
-                .Where(p => p.Length > 0),
+            analysisTrees.Select(t => Path.GetFullPath(t.FilePath)),
             StringComparer.OrdinalIgnoreCase);
 
         return GeneratedSourcesResolver.Collect(
             discover.CsprojFiles,
-            discover.CsprojInfo?.TargetFrameworks,
-            options.TargetFramework,
             discover.SelectedTargetFramework,
             existingPaths,
             discover.PreprocessorSymbols);
@@ -179,7 +140,6 @@ internal static class AnalysisPipelineDiscovery
         string projectRoot,
         string projectKind,
         IReadOnlyList<string> csprojFiles,
-        CsprojInfo? csprojInfo,
         AnalysisBuildOptions options,
         string? selectedTfm,
         IAnalysisLogSink log)
@@ -191,12 +151,7 @@ internal static class AnalysisPipelineDiscovery
         if (!options.ResolveNuget)
             return resolved;
 
-        var nugetPaths = NuGetAssetsReferenceResolver.Resolve(
-            csprojFiles,
-            csprojInfo?.TargetFrameworks,
-            options.TargetFramework,
-            selectedTfm,
-            log);
+        var nugetPaths = NuGetAssetsReferenceResolver.Resolve(csprojFiles, selectedTfm, log);
 
         if (nugetPaths.Count == 0)
             return resolved;
@@ -212,17 +167,11 @@ internal static class AnalysisPipelineDiscovery
         if (resolvedLevel != AnalysisLevel.Syntax || requestedLevel is AnalysisLevel.Syntax)
             return;
 
-        if (projectKind == "unity")
-        {
-            log.Warning(
-                "Warning: Unity project detected but Unity DLLs could not be resolved; "
-                + "analysis degraded to SyntaxOnly. Semantic metrics (boxing, CBO, DIT, etc.) are understated.");
-            return;
-        }
-
+        var cause = projectKind == "unity"
+            ? "Unity project detected but Unity DLLs could not be resolved"
+            : ".NET runtime references could not be resolved";
         log.Warning(
-            "Warning: .NET runtime references could not be resolved; "
-            + "analysis degraded to SyntaxOnly. Semantic metrics (boxing, CBO, DIT, etc.) are understated.");
+            $"Warning: {cause}; analysis degraded to SyntaxOnly. Semantic metrics (boxing, CBO, DIT, etc.) are understated.");
     }
 
     static void EnsureRequestedLevelSatisfied(
@@ -235,27 +184,11 @@ internal static class AnalysisPipelineDiscovery
             ? "Unity DLLs may be missing."
             : ".NET runtime references may be unavailable.";
         throw new InvalidOperationException(
-            "Requested analysis level '" + FormatAnalysisLevel(required) + "' could not be satisfied "
-            + "(resolved '" + FormatAnalysisLevel(resolvedLevel) + "'). " + hint);
+            $"Requested analysis level '{required}' could not be satisfied (resolved '{resolvedLevel}'). {hint}");
     }
 
-    static string FormatAnalysisLevel(AnalysisLevel level) =>
-        level switch
-        {
-            AnalysisLevel.Syntax => nameof(AnalysisLevel.Syntax),
-            AnalysisLevel.Core => nameof(AnalysisLevel.Core),
-            AnalysisLevel.Full => nameof(AnalysisLevel.Full),
-            AnalysisLevel.Complete => nameof(AnalysisLevel.Complete),
-            _ => "Unknown"
-        };
-
-    static CsprojInfo? ResolveCsprojInfo(
-        string projectRoot, IReadOnlyList<string>? excludeDirectories, IAnalysisLogSink log)
+    static CsprojInfo? ResolveCsprojInfo(IReadOnlyList<string> csprojFiles, IAnalysisLogSink log)
     {
-        var csprojFiles = CsprojParser.DiscoverCsprojFiles(projectRoot, excludeDirectories);
-        if (csprojFiles.Count == 0)
-            return null;
-
         var allRefs = new List<string>();
         var allProjectRefs = new List<string>();
         var allDefines = new List<string>();
@@ -296,23 +229,7 @@ internal static class AnalysisPipelineDiscovery
         return merged.Distinct().ToList();
     }
 
-    static IReadOnlyList<string>? MergeExcludeDirectories(
-        IReadOnlyList<string>? asmExclude, IReadOnlyList<string>? configExclude)
-    {
-        if (asmExclude is not { Count: > 0 } && configExclude is not { Count: > 0 })
-            return null;
-        if (asmExclude is not { Count: > 0 })
-            return configExclude;
-        if (configExclude is not { Count: > 0 })
-            return asmExclude;
-
-        var merged = new List<string>(asmExclude.Count + configExclude.Count);
-        merged.AddRange(asmExclude);
-        merged.AddRange(configExclude);
-        return merged;
-    }
-
-    internal static IReadOnlyList<string>? MergeExcludeDirectoriesPublic(
-        IReadOnlyList<string>? asmExclude, IReadOnlyList<string>? configExclude)
-        => MergeExcludeDirectories(asmExclude, configExclude);
+    internal static IReadOnlyList<string> MergeExcludeDirectories(
+        IReadOnlyList<string>? asmExclude, IReadOnlyList<string>? configExclude) =>
+        [.. asmExclude ?? [], .. configExclude ?? []];
 }

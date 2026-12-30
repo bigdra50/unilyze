@@ -117,7 +117,7 @@ public sealed class ProfileThresholdsTests : TempDirectoryTest
 
         var config = UnilyzeConfig.LoadMerged(_tempDir);
         var resolved = config.ResolveAnalysisConfig();
-        var result = AnalysisPipeline.Build(_tempDir, null, null, config.ExcludeDirs, analysisConfig: resolved);
+        var result = AnalysisPipeline.Build(new(_tempDir, ExcludeDirectories: config.ExcludeDirs, AnalysisConfig: resolved));
         var metrics = result.TypeMetrics!.Single(m => m.TypeName == "Player");
 
         Assert.Contains(metrics.CodeSmells ?? [], s => s.Kind == CodeSmellKind.GodClass);
@@ -127,10 +127,10 @@ public sealed class ProfileThresholdsTests : TempDirectoryTest
     {
         WriteFile(".unilyze.json", $$"""{"profile":"{{profile}}","disableDefaultExcludes":true}""");
         var config = UnilyzeConfig.LoadMerged(_tempDir);
-        return AnalysisPipeline.Build(_tempDir, null, null, config.ExcludeDirs,
-            excludeGeneratedCode: false,
-            applyAnyDepthExcludes: false,
-            analysisConfig: config.ResolveAnalysisConfig());
+        return AnalysisPipeline.Build(new(_tempDir, ExcludeDirectories: config.ExcludeDirs,
+            ExcludeGeneratedCode: false,
+            ApplyAnyDepthExcludes: false,
+            AnalysisConfig: config.ResolveAnalysisConfig()));
     }
 }
 

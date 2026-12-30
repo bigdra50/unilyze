@@ -66,34 +66,8 @@ internal static class SarifFormatter
         return sarif.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
-    static readonly Dictionary<string, CodeSmellKind> RuleIdToKind = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["UNI001"] = CodeSmellKind.GodClass,
-        ["UNI002"] = CodeSmellKind.LongMethod,
-        ["UNI003"] = CodeSmellKind.ExcessiveParameters,
-        ["UNI004"] = CodeSmellKind.HighComplexity,
-        ["UNI005"] = CodeSmellKind.DeepNesting,
-        ["UNI006"] = CodeSmellKind.LowCohesion,
-        ["UNI007"] = CodeSmellKind.HighCoupling,
-        ["UNI008"] = CodeSmellKind.LowMaintainability,
-        ["UNI009"] = CodeSmellKind.CyclicDependency,
-        ["UNI010"] = CodeSmellKind.DeepInheritance,
-        ["UNI011"] = CodeSmellKind.BoxingAllocation,
-        ["UNI012"] = CodeSmellKind.ClosureCapture,
-        ["UNI013"] = CodeSmellKind.ParamsArrayAllocation,
-        ["UNI014"] = CodeSmellKind.CatchAllException,
-        ["UNI015"] = CodeSmellKind.MissingInnerException,
-        ["UNI016"] = CodeSmellKind.ThrowingSystemException,
-        ["UNI017"] = CodeSmellKind.ExpensiveUnityApiInHotPath,
-        ["UNI018"] = CodeSmellKind.LinqInHotPath,
-        ["UNI019"] = CodeSmellKind.CollectionAllocationInHotPath,
-        ["UNI020"] = CodeSmellKind.StringConcatenationInHotPath,
-        ["UNI021"] = CodeSmellKind.WeakTemporization,
-        ["UNI022"] = CodeSmellKind.AsyncVoidMethod,
-        ["UNI023"] = CodeSmellKind.BlockingTaskWait,
-        ["UNI024"] = CodeSmellKind.MissingBurstCompile,
-        ["UNI025"] = CodeSmellKind.ManagedReferenceInComponentData,
-    };
+    static readonly Dictionary<string, CodeSmellKind> RuleIdToKind =
+        RuleDefinitions.ToDictionary(r => r.RuleId, r => r.Kind, StringComparer.OrdinalIgnoreCase);
 
     public static bool TryGetKind(string ruleId, out CodeSmellKind kind)
         => RuleIdToKind.TryGetValue(ruleId, out kind);

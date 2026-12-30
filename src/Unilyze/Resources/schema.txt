@@ -23,7 +23,10 @@ analyze (unilyze -f json):
   .suppressedCount                     int?     Count of smells suppressed by inline comments and/or --baseline;
                                                 present only when at least one smell was suppressed.
   .assemblies[]                        object   Assembly info
-    .name                              string   Assembly name (from .asmdef)
+    .name                              string   Assembly name (from .asmdef or .csproj)
+    .directory                         string   Source directory path
+    .references[]                       string   Referenced assembly names
+    .metrics                           object   Assembly-level metrics (abstractness, etc.)
     .metrics.abstractness              float    Abstractness (0.0-1.0)
     .metrics.distanceFromMainSequence  float?   |A + I - 1| (0.0 = ideal)
     .metrics.relationalCohesion        float?   (R + 1) / N
@@ -31,12 +34,6 @@ analyze (unilyze -f json):
                                                 null when assembly has no ISystem/IJobEntity/IJobChunk structs
     .metrics.ecsTypeCount               int?     Count of ECS-classified types (ISystem, IJob*, IComponentData);
                                                 null when assembly has no ECS types
-    .sourceFiles[]                     string   Relative .cs file paths
-    .referencedAssemblies[]            string   Referenced assembly names
-    .name                              string   Assembly name (from .asmdef or .csproj)
-    .directory                         string   Source directory path
-    .references[]                       string   Referenced assembly names
-    .metrics                           object   Assembly-level metrics (abstractness, etc.)
     .healthMetrics                     object?  CodeHealth aggregates and method counts
       .averageCodeHealth               float    Unweighted average across types
       .minCodeHealth                   float    Minimum across types

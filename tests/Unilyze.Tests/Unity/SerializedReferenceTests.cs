@@ -38,7 +38,7 @@ public sealed class SerializedReferenceTests : TempDirectoryTest
     }
 
     AnalysisResult AnalyzeProject()
-        => AnalysisPipeline.Build(_tempDir, null, null, excludeGeneratedCode: false);
+        => AnalysisPipeline.Build(new(_tempDir, ExcludeGeneratedCode: false));
 
     [Fact]
     public void Parser_ReadsMonoBehaviourScriptGuidAndInlineReference()
@@ -211,7 +211,7 @@ public sealed class SerializedReferenceTests : TempDirectoryTest
         WriteFile("Program.cs", "class Program { static void Main() {} }");
         WriteFile("Assets/Scenes/Test.unity", "%YAML 1.1\n--- !u!114 &1\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: abc, type: 3}\n");
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
         Assert.DoesNotContain(result.Dependencies, d => d.Kind == DependencyKind.SerializedReference);
     }
 
@@ -249,7 +249,7 @@ public sealed class SerializedReferenceTests : TempDirectoryTest
             </Project>
             """);
 
-        return AnalysisPipeline.Build(fixtureRoot, null, null, excludeGeneratedCode: false);
+        return AnalysisPipeline.Build(new(fixtureRoot, ExcludeGeneratedCode: false));
     }
 
     [Theory]

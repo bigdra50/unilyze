@@ -44,7 +44,7 @@ public class HotspotAnalyzerTests
                      + "\n\n"
                      + FormatCommit("def", "Bob", "bob@example.com", 2000, "src/A.cs");
 
-        var result = HotspotAnalyzer.ParseCommitLog(output);
+        var result = HotspotCommitParser.ParseCommitLog(output);
 
         Assert.Equal(2, result.Count);
         Assert.Equal("abc", result[0].Hash);
@@ -57,9 +57,9 @@ public class HotspotAnalyzerTests
     [Fact]
     public void ParseCommitLog_EmptyOutput()
     {
-        Assert.Empty(HotspotAnalyzer.ParseCommitLog(""));
-        Assert.Empty(HotspotAnalyzer.ParseCommitLog("   "));
-        Assert.Empty(HotspotAnalyzer.ParseCommitLog("\n\n\n"));
+        Assert.Empty(HotspotCommitParser.ParseCommitLog(""));
+        Assert.Empty(HotspotCommitParser.ParseCommitLog("   "));
+        Assert.Empty(HotspotCommitParser.ParseCommitLog("\n\n\n"));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class HotspotAnalyzerTests
     {
         var output = FormatCommit("abc", "Alice", "alice@example.com", 1000, "src/A.cs", "src/B.cs\n")
                      .Replace("\n", "\r\n");
-        var commits = HotspotAnalyzer.ParseCommitLog(output);
+        var commits = HotspotCommitParser.ParseCommitLog(output);
 
         Assert.Single(commits);
         Assert.Equal("abc", commits[0].Hash);
@@ -87,14 +87,14 @@ public class HotspotAnalyzerTests
     [InlineData("dependabot", "dependabot@users.noreply.github.com", true)]
     public void BotAuthorMatcher_BuiltInPatterns(string name, string email, bool expected)
     {
-        var matcher = BotAuthorMatcher.CreateDefault();
+        var matcher = new BotAuthorMatcher();
         Assert.Equal(expected, matcher.IsBot(name, email));
     }
 
     [Fact]
     public void BotAuthorMatcher_CustomPattern()
     {
-        var matcher = BotAuthorMatcher.CreateDefault();
+        var matcher = new BotAuthorMatcher();
         matcher.AddPattern("^ci-.*");
         Assert.True(matcher.IsBot("ci-runner", "ci@example.com"));
         Assert.False(matcher.IsBot("city-planner", "city@example.com"));
@@ -103,7 +103,7 @@ public class HotspotAnalyzerTests
     [Fact]
     public void BotAuthorMatcher_InvalidRegex_Throws()
     {
-        var matcher = BotAuthorMatcher.CreateDefault();
+        var matcher = new BotAuthorMatcher();
         var ex = Assert.Throws<InvalidOperationException>(() => matcher.AddPattern("["));
         Assert.Contains("Invalid bot pattern", ex.Message);
     }
@@ -118,8 +118,8 @@ public class HotspotAnalyzerTests
             new GitCommitRecord("a", "Alice", "alice@example.com", 1000, ["src/A.cs"]),
             new GitCommitRecord("b", "dependabot[bot]", "dependabot@users.noreply.github.com", 2000, ["src/B.cs"]),
         };
-        var matcher = BotAuthorMatcher.CreateDefault();
-        var (included, excluded) = HotspotAnalyzer.ApplyBotFilter(commits, matcher, botFilterEnabled: true);
+        var matcher = new BotAuthorMatcher();
+        var (included, excluded) = HotspotChurnAggregator.ApplyBotFilter(commits, matcher, botFilterEnabled: true);
 
         Assert.Single(included);
         Assert.Equal("a", included[0].Hash);
@@ -135,7 +135,7 @@ public class HotspotAnalyzerTests
             new GitCommitRecord("new", "Alice", "alice@example.com", 2000, ["src/A.cs"]),
         };
         var halfLife = TimeSpan.FromDays(90);
-        var result = HotspotAnalyzer.AggregateFileChanges(commits, halfLife);
+        var result = HotspotChurnAggregator.AggregateFileChanges(commits, halfLife);
 
         Assert.Single(result);
         Assert.Equal(2, result[0].ChangeCount);
@@ -147,8 +147,8 @@ public class HotspotAnalyzerTests
     public void ComputeDecayWeight_AnchoredAtNewest()
     {
         var anchor = 2000L;
-        var recent = HotspotAnalyzer.ComputeDecayWeight(2000, anchor, TimeSpan.FromDays(90));
-        var older = HotspotAnalyzer.ComputeDecayWeight(1000, anchor, TimeSpan.FromDays(90));
+        var recent = HotspotChurnAggregator.ComputeDecayWeight(2000, anchor, TimeSpan.FromDays(90));
+        var older = HotspotChurnAggregator.ComputeDecayWeight(1000, anchor, TimeSpan.FromDays(90));
 
         Assert.Equal(1.0, recent, 3);
         Assert.True(older < 1.0);

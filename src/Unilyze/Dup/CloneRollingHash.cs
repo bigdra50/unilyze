@@ -12,9 +12,6 @@ internal static class CloneRollingHash
         var buckets = new Dictionary<ulong, List<(string File, int Start)>>();
         foreach (var (filePath, tokens) in files)
         {
-            if (tokens.Count < minTokens)
-                continue;
-
             var (hash, pow) = ComputeInitialHash(tokens, minTokens);
             AddToBucket(buckets, hash, filePath, 0);
 

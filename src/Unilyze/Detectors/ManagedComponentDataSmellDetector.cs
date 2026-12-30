@@ -13,10 +13,8 @@ internal sealed class ManagedComponentDataSmellDetector : ISmellDetector
         var typeName = SmellDetectorHelpers.GetTypeName(typeDecl);
         var smells = new List<DetectedSmell>();
 
-        foreach (var member in typeDecl.Members)
+        foreach (var field in typeDecl.Members.OfType<FieldDeclarationSyntax>())
         {
-            if (member is not FieldDeclarationSyntax field)
-                continue;
             if (!EcsManagedFieldChecker.IsManagedComponentField(field, model))
                 continue;
 

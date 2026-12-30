@@ -13,11 +13,9 @@ internal static class SyntaxCacheFingerprint
     // v2: manifest gained per-assembly global-using hashes and the fingerprint folds in the
     // resolved reference set / TFM / analysis level for semantic-incremental keying.
     // v3: each file entry gained a per-file (non-global) using-directive hash, closing the hole
-    // where a using retarget (e.g. an alias pointing at a different type) was invisible to
-    // HasStructuralChange and fell through to the body-only fast path.
+    // where a using retarget (e.g. an alias pointing at a different type) went unnoticed.
     // v4: each enriched type gained UsedTypes(T) (design doc §4.1/§4.2) — the in-source TypeIds
-    // T's enrichment resolved, recorded via UsageRecorder for RDeps inversion in Phase A2.
-    // Recording only in this schema version; invalidation is unchanged.
+    // T's enrichment resolved, recorded via UsageRecorder and inverted into RDeps.
     public const int SchemaVersion = 4;
 
     public static string ComputeGlobalFingerprint(

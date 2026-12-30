@@ -1,5 +1,4 @@
 using Unilyze.Findings;
-using Unilyze.Discovery;
 using Unilyze.Config;
 using Unilyze.Detectors;
 using Unilyze.Metrics;
@@ -11,45 +10,11 @@ namespace Unilyze.Pipeline;
 
 internal static class AnalysisPipeline
 {
-    // requestedLevel pins the analysis level (issue 17):
+    // RequestedLevel pins the analysis level (issue 17):
     //   - resolved level above the request is capped down deterministically
     //   - resolved level below the request fails (the pipeline does not silently degrade)
-    // When null the level is auto-resolved as before, so existing callers are unaffected.
-    public static AnalysisResult Build(
-        string path, string? prefix, string? assemblyFilter,
-        IReadOnlyList<string>? excludeDirectories = null,
-        AnalysisLevel? requestedLevel = null,
-        bool excludeGeneratedCode = true,
-        bool applyAnyDepthExcludes = true,
-        bool includeApiSurface = false,
-        IAnalysisLogSink? logSink = null,
-        ResolvedAnalysisConfig? analysisConfig = null,
-        int? maxParallelism = null,
-        bool resolveNuget = false,
-        bool includeGenerated = false,
-        string? targetFramework = null,
-        bool incremental = false)
-    {
-        var options = new AnalysisBuildOptions(
-            path, prefix, assemblyFilter, excludeDirectories, requestedLevel,
-            excludeGeneratedCode, applyAnyDepthExcludes, includeApiSurface, logSink, analysisConfig,
-            maxParallelism, resolveNuget, includeGenerated, targetFramework, incremental);
-        return Build(options);
-    }
-
-    static AnalysisResult Build(AnalysisBuildOptions options)
-    {
-        try
-        {
-            return BuildCore(options);
-        }
-        finally
-        {
-            SyntaxIncrementalState.Current = null;
-        }
-    }
-
-    static AnalysisResult BuildCore(AnalysisBuildOptions options)
+    // When null the level is auto-resolved.
+    public static AnalysisResult Build(AnalysisBuildOptions options)
     {
         var config = options.EffectiveAnalysisConfig;
         var log = options.EffectiveLog;
@@ -59,7 +24,10 @@ internal static class AnalysisPipeline
         log.PhaseCompleted("discover", sw.Elapsed);
         sw.Restart();
 
-        var (allTypes, allSyntaxTrees) = AnalysisPipelineDiscovery.CollectTypes(discover, options);
+        var incremental = options.Incremental ? SyntaxIncrementalCollector.Collect(discover, options) : null;
+        var (allTypes, allSyntaxTrees) = incremental is not null
+            ? (incremental.Types, incremental.SyntaxTrees)
+            : AnalysisPipelineDiscovery.CollectTypes(discover, options);
         var referenceOnlyTrees = AnalysisPipelineDiscovery.CollectReferenceOnlyTrees(
             discover, options, allSyntaxTrees);
         log.PhaseCompleted("parse", sw.Elapsed);
@@ -76,10 +44,10 @@ internal static class AnalysisPipeline
         IReadOnlyDictionary<string, CouplingInfo> couplingMap;
         IReadOnlyDictionary<string, IReadOnlyList<string>> usedTypesByTypeId =
             new Dictionary<string, IReadOnlyList<string>>();
-        if (options.UseIncrementalCache && SyntaxIncrementalState.Current is { } collect)
+        if (incremental is not null)
         {
             (resolvedTypes, deps, typeMetrics, couplingMap, usedTypesByTypeId) = SyntaxIncrementalSemanticPhase.Run(
-                allTypes, allSyntaxTrees, compile.CompilationResult, options, collect, discover);
+                allTypes, allSyntaxTrees, compile.CompilationResult, options, incremental, discover);
         }
         else
         {
@@ -93,10 +61,10 @@ internal static class AnalysisPipeline
             discover, resolvedTypes, deps, typeMetrics, couplingMap, config.DisableCycles);
         log.PhaseCompleted("aggregate", sw.Elapsed);
 
-        if (options.UseIncrementalCache && SyntaxIncrementalState.Current is { } incrementalCollect)
+        if (incremental is not null)
         {
             var manifest = SyntaxIncrementalCollector.BuildManifest(
-                discover.ProjectRoot, incrementalCollect, finalMetrics, resolvedTypes, usedTypesByTypeId);
+                discover.ProjectRoot, incremental, finalMetrics, resolvedTypes, usedTypesByTypeId);
             SyntaxCacheStore.Save(discover.ProjectRoot, manifest);
         }
 

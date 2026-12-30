@@ -31,24 +31,6 @@ internal sealed record AnalyzeRunContext(
     string? Prefix,
     string? Assembly);
 
-internal sealed record ProjectAnalysisRequest(
-    AnalyzeRunContext Run,
-    ProjectMatch Match);
-
-internal sealed record BadgeRunContext(
-    MultiProjectCliContext Cli,
-    BadgeSetup Setup);
-
-internal sealed record BadgeProjectRequest(
-    BadgeRunContext Run,
-    ProjectMatch Match);
-
-internal sealed record BadgeLoopStateResult(
-    List<MultiProjectSummaryEntry> Entries,
-    List<(MultiProjectSummaryEntry Entry, string MetricValue)> TableRows,
-    bool AnyFailed,
-    int? ErrorExit = null);
-
 internal readonly record struct BadgeSetup(
     BadgeMetric Metric,
     BadgeFormat Format,
@@ -56,5 +38,4 @@ internal readonly record struct BadgeSetup(
     string? FailUnder,
     string? FailOver,
     string? BaselinePath,
-    bool UseCodeHealthV1,
-    string MetricSlug);
+    bool UseCodeHealthV1);

@@ -10,7 +10,7 @@ internal static class MultiProjectAnalyzeRunner
 {
     public static int Run(AnalyzeRunContext context)
     {
-        var validation = MultiProjectRunnerSupport.ValidateCommon(context.Cli.Opts, context.Cli.ProjectGlobs);
+        var validation = MultiProjectRunnerSupport.ValidateCommon(context.Cli.Opts);
         if (validation is not null)
             return MultiProjectRunnerSupport.Fail(validation, MultiProjectRunnerSupport.ExitUsageError);
 
@@ -28,21 +28,19 @@ internal static class MultiProjectAnalyzeRunner
         {
             return ExecuteMatches(context, matches);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            return MultiProjectRunnerSupport.HandleIoException(ex);
+            return MultiProjectRunnerSupport.Fail(ex.Message, MultiProjectRunnerSupport.ExitUsageError);
         }
     }
 
     static int ExecuteMatches(AnalyzeRunContext context, IReadOnlyList<ProjectMatch> matches)
     {
         var entries = new List<MultiProjectSummaryEntry>();
-        var toolVersion = MultiProjectRunnerSupport.ToolVersion();
 
         foreach (var match in matches)
         {
-            var request = new ProjectAnalysisRequest(context, match);
-            var work = AnalyzeProject(request);
+            var work = AnalyzeProject(context, match);
             if (work is null)
                 return MultiProjectRunnerSupport.ExitUsageError;
 
@@ -50,32 +48,29 @@ internal static class MultiProjectAnalyzeRunner
             WriteOutput(work, context.Format, context.Cli.OutputDir, matches.Count);
         }
 
-        MultiProjectRunnerSupport.WriteSummaryIfNeeded(context.Cli.OutputDir, toolVersion, entries);
+        MultiProjectRunnerSupport.WriteSummaryIfNeeded(context.Cli.OutputDir, entries);
         return 0;
     }
 
-    static ProjectWorkResult? AnalyzeProject(ProjectAnalysisRequest request)
+    static ProjectWorkResult? AnalyzeProject(AnalyzeRunContext context, ProjectMatch match)
     {
-        var context = request.Run;
-        var (name, projectRoot) = request.Match;
+        var (name, projectRoot) = match;
         var config = UnilyzeConfig.LoadMerged(projectRoot, context.CliExcludeDirs, context.CliProfile);
-        var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, context.Cli.Opts);
-        var resolved = config.ResolveAnalysisConfig();
-        var result = AnalysisPipeline.Build(
-            projectRoot, context.Prefix, context.Assembly, config.ExcludeDirs, context.RequestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            analysisConfig: resolved,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework);
+        var references = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, context.Cli.Opts);
+        var options = AnalysisBuildOptions.FromConfig(projectRoot, config, references) with
+        {
+            Prefix = context.Prefix,
+            AssemblyFilter = context.Assembly,
+            RequestedLevel = context.RequestedLevel,
+        };
+        var result = AnalysisPipeline.Build(options);
 
         if (!MultiProjectRunnerSupport.TryApplyPostProcessing(context.Cli.Opts, config, projectRoot, ref result))
             return null;
 
         var baselinePath = ProgramHelpers.ResolveBaselineOption(context.Cli.Opts, config);
         var summary = StatuslineFormatter.ComputeSummary(result, baselinePath is not null);
-        return new ProjectWorkResult(name, projectRoot, result, summary, resolved);
+        return new ProjectWorkResult(name, projectRoot, result, summary, options.EffectiveAnalysisConfig);
     }
 
     static void WriteOutput(ProjectWorkResult work, OutputFormat format, string? outputDir, int matchCount)

@@ -29,17 +29,11 @@ internal sealed record CalibrateMetricsBlock(
     CalibrateMetricThresholds CyclomaticComplexity,
     CalibrateMetricThresholds CognitiveComplexity,
     CalibrateMetricThresholds MaxNestingDepth,
-    CalibrateParameterThresholds ParameterCount,
+    CalibrateMetricThresholds ParameterCount,
     CalibrateMetricThresholds MethodsPerType,
     CalibrateMetricThresholds TypeLines);
 
 internal sealed record CalibrateMetricThresholds(
-    string Unit,
-    IReadOnlyList<double> Percentiles,
-    IReadOnlyList<int> PercentileLevels,
-    CalibrateRiskBands RiskBands);
-
-internal sealed record CalibrateParameterThresholds(
     string Unit,
     IReadOnlyList<double> Percentiles,
     IReadOnlyList<int> PercentileLevels,

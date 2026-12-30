@@ -342,8 +342,8 @@ public sealed class IncrementalAnalysisTests : TempDirectoryTest
 
         Assert.Equal(2, next.TypeMetrics!.Single(m => m.TypeName == "EditedMidway").MethodCount);
 
-        AnalysisResult Build(IAnalysisLogSink? log) => AnalysisPipeline.Build(
-            _tempDir, null, null, requestedLevel: AnalysisLevel.Syntax, logSink: log, incremental: true);
+        AnalysisResult Build(IAnalysisLogSink? log) => AnalysisPipeline.Build(new(
+            _tempDir, RequestedLevel: AnalysisLevel.Syntax, LogSink: log, Incremental: true));
     }
 
     sealed class EditAfterParsing(Action edit) : IAnalysisLogSink

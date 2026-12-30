@@ -19,8 +19,8 @@ internal static class ProgramHelpers
 
             if (IsBooleanOption(args[i]))
                 opts[args[i]] = "true";
-            else if (TryReadOptionValue(args, i, out var value))
-                opts[args[i++]] = value;
+            else if (i + 1 < args.Length)
+                opts[args[i]] = args[++i];
         }
         return opts;
     }
@@ -32,18 +32,6 @@ internal static class ProgramHelpers
             or "--include-api-surface" or "--include-third-party"
             or "--incremental" or "--resolve-nuget" or "--include-generated"
             or "--codehealth-v1" or "--show-mi";
-
-    static bool TryReadOptionValue(string[] args, int optionIndex, out string value)
-    {
-        if (optionIndex + 1 < args.Length)
-        {
-            value = args[optionIndex + 1];
-            return true;
-        }
-
-        value = string.Empty;
-        return false;
-    }
 
     /// <summary>
     /// True when <paramref name="flag"/> appears in <paramref name="args"/> but
@@ -120,7 +108,6 @@ internal static class ProgramHelpers
             return Path.GetExtension(output).ToLowerInvariant() switch
             {
                 ".html" or ".htm" => OutputFormat.Html,
-                ".json" => OutputFormat.Json,
                 ".sarif" => OutputFormat.Sarif,
                 _ => OutputFormat.Json
             };
@@ -179,11 +166,8 @@ internal static class ProgramHelpers
 
     public static string ResolveAssetsDir(string path)
     {
-        if (Directory.Exists(Path.Combine(path, "Assets")))
-            return Path.Combine(path, "Assets");
-        if (Path.GetFileName(path) == "Assets")
-            return path;
-        return path;
+        var assets = Path.Combine(path, "Assets");
+        return Directory.Exists(assets) ? assets : path;
     }
 
     public static string ResolveProjectRoot(string path)
@@ -233,9 +217,11 @@ internal static class ProgramHelpers
         {
             File.WriteAllText(outputPath, content);
             Console.Error.WriteLine($"Written to {outputPath}");
-            return 0;
         }
-        Console.Write(content);
+        else
+        {
+            Console.Write(content);
+        }
         return 0;
     }
 
@@ -271,17 +257,15 @@ internal static class ProgramHelpers
             return pathOrUrl;
         return "file://" + Path.GetFullPath(pathOrUrl);
     }
+
     public static ReferenceAnalysisSettings LoadReferenceAnalysisSettings(
         string projectRoot,
-        IReadOnlyDictionary<string, string>? opts = null)
+        IReadOnlyDictionary<string, string> opts)
     {
-        opts ??= new Dictionary<string, string>();
         return ReferenceAnalysisSettings.LoadMerged(
             projectRoot,
             opts.ContainsKey("--resolve-nuget"),
             opts.ContainsKey("--include-generated"),
             opts.GetValueOrDefault("--tfm"));
     }
-
-
 }

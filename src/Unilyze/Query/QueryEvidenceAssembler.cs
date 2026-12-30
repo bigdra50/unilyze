@@ -42,10 +42,10 @@ internal static class QueryEvidenceAssembler
             .ToList();
 
         var inbound = GroupDependencies(
-            dependencies.Where(d => MatchesInbound(d, type, typeId)),
+            dependencies.Where(d => Matches(d.ToTypeId, d.ToType, type, typeId)),
             d => d.FromType);
         var outbound = GroupDependencies(
-            dependencies.Where(d => MatchesOutbound(d, type, typeId)),
+            dependencies.Where(d => Matches(d.FromTypeId, d.FromType, type, typeId)),
             d => d.ToType);
 
         var topMethods = type.Methods
@@ -112,21 +112,10 @@ internal static class QueryEvidenceAssembler
                     .ToList()))
             .ToList();
 
-    static bool MatchesInbound(TypeDependency dep, TypeMetrics type, string typeId)
-    {
-        if (!string.IsNullOrEmpty(dep.ToTypeId))
-            return dep.ToTypeId == typeId;
-        return dep.ToType.Equals(type.TypeName, StringComparison.Ordinal)
-            || dep.ToType.Equals(TypeIdentity.GetQualifiedName(type), StringComparison.Ordinal);
-    }
-
-    static bool MatchesOutbound(TypeDependency dep, TypeMetrics type, string typeId)
-    {
-        if (!string.IsNullOrEmpty(dep.FromTypeId))
-            return dep.FromTypeId == typeId;
-        return dep.FromType.Equals(type.TypeName, StringComparison.Ordinal)
-            || dep.FromType.Equals(TypeIdentity.GetQualifiedName(type), StringComparison.Ordinal);
-    }
+    static bool Matches(string? depTypeId, string depTypeName, TypeMetrics type, string typeId) =>
+        string.IsNullOrEmpty(depTypeId)
+            ? depTypeName == type.TypeName || depTypeName == TypeIdentity.GetQualifiedName(type)
+            : depTypeId == typeId;
 
     static string? ResolveSmellAnchor(TypeMetrics type, CodeSmell smell, string? smellFilePath)
     {

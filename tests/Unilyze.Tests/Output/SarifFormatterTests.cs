@@ -407,7 +407,7 @@ public class SarifFormatterTests
                     void Ov(int a, int b, int c, int d, int e, int f, int g, int h) { }
                 }
                 """);
-            var result = AnalysisPipeline.Build(root, null, null, requestedLevel: AnalysisLevel.Syntax);
+            var result = AnalysisPipeline.Build(new(root, RequestedLevel: AnalysisLevel.Syntax));
 
             var smell = Generate(result)["runs"]![0]!["results"]!.AsArray()
                 .Single(r => r!["message"]!["text"]!.GetValue<string>().Contains("8 parameters"))!;

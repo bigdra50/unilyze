@@ -49,8 +49,6 @@ internal static class DIContainerAnalyzer
         }
     }
 
-    // --- Semantic path ---
-
     static DIRegistration? TryResolveSemantic(
         InvocationExpressionSyntax invocation, SemanticModel model, string filePath)
     {
@@ -87,46 +85,25 @@ internal static class DIContainerAnalyzer
         return "";
     }
 
-    // --- Syntactic fallback ---
-
     static DIRegistration? TryResolveSyntactic(InvocationExpressionSyntax invocation, string filePath)
     {
-        var (receiverName, methodName, typeArgs) = DecomposeInvocation(invocation);
-        if (methodName is null) return null;
+        var name = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax memberAccess => memberAccess.Name,
+            SimpleNameSyntax simpleName => simpleName,
+            _ => null
+        };
+        if (name is null) return null;
 
+        var methodName = name.Identifier.Text;
+        IReadOnlyList<string> typeArgs = name is GenericNameSyntax generic
+            ? generic.TypeArgumentList.Arguments.Select(a => a.ToString()).ToList()
+            : [];
         var line = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 
         return VContainerRegistrationResolver.ResolveSyntactic(invocation, methodName, typeArgs, filePath, line)
             ?? ZenjectRegistrationResolver.ResolveSyntactic(invocation, methodName, typeArgs, filePath, line);
     }
-
-    static (string? Receiver, string? MethodName, IReadOnlyList<string> TypeArgs) DecomposeInvocation(
-        InvocationExpressionSyntax invocation)
-    {
-        switch (invocation.Expression)
-        {
-            case MemberAccessExpressionSyntax memberAccess:
-            {
-                var receiver = memberAccess.Expression.ToString();
-                return memberAccess.Name switch
-                {
-                    GenericNameSyntax generic => (receiver, generic.Identifier.Text,
-                        generic.TypeArgumentList.Arguments.Select(a => a.ToString()).ToList()),
-                    IdentifierNameSyntax id => (receiver, id.Identifier.Text, []),
-                    _ => (receiver, memberAccess.Name.ToString(), [])
-                };
-            }
-            case GenericNameSyntax generic:
-                return (null, generic.Identifier.Text,
-                    generic.TypeArgumentList.Arguments.Select(a => a.ToString()).ToList());
-            case IdentifierNameSyntax id:
-                return (null, id.Identifier.Text, []);
-            default:
-                return (null, null, []);
-        }
-    }
-
-    // --- Inject attribute detection ---
 
     static void CollectInjectAttributes(
         SyntaxNode root, SemanticModel? model, string filePath, List<DIRegistration> results)
@@ -148,7 +125,6 @@ internal static class DIContainerAnalyzer
 
     static bool IsInjectAttribute(string attrName, AttributeSyntax attrSyntax, SemanticModel? model)
     {
-        // Quick syntactic check
         if (attrName is not ("Inject" or "InjectAttribute"
             or "VContainer.Inject" or "VContainer.InjectAttribute"
             or "Zenject.Inject" or "Zenject.InjectAttribute"

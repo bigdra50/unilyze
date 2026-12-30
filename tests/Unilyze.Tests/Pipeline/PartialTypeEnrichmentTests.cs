@@ -11,7 +11,7 @@ public sealed class PartialTypeEnrichmentTests : TempDirectoryTest
             """);
     }
 
-    AnalysisResult Analyze() => AnalysisPipeline.Build(_tempDir, null, null);
+    AnalysisResult Analyze() => AnalysisPipeline.Build(new(_tempDir));
 
     [Fact]
     public void BaseClassInLaterDeclaration_IsKept()

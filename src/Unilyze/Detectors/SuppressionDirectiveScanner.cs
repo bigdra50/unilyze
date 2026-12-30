@@ -12,8 +12,6 @@ internal sealed record SuppressionEntry(
 
 internal sealed class SuppressionIndex
 {
-    static readonly SuppressionIndex EmptyInstance = new([], []);
-
     readonly Dictionary<int, SuppressionEntry> _nextLineByTargetLine;
     readonly List<DeclarationScope> _declarationScopes;
 
@@ -31,7 +29,7 @@ internal sealed class SuppressionIndex
         _declarationScopes = declarationScopes;
     }
 
-    public static SuppressionIndex Empty => EmptyInstance;
+    public static SuppressionIndex Empty { get; } = new([], []);
 
     public static SuppressionIndex Build(TypeDeclarationSyntax typeDecl)
     {
@@ -39,23 +37,15 @@ internal sealed class SuppressionIndex
         var scopes = new List<DeclarationScope>();
 
         AddDeclarationScopeDirectives(typeDecl, methodName: null, scopes);
-        foreach (var member in typeDecl.Members)
-        {
-            if (member is MethodDeclarationSyntax method)
-            {
-                AddDeclarationScopeDirectives(method, method.Identifier.Text, scopes);
-            }
-        }
+        foreach (var method in typeDecl.Members.OfType<MethodDeclarationSyntax>())
+            AddDeclarationScopeDirectives(method, method.Identifier.Text, scopes);
 
         foreach (var trivia in typeDecl.DescendantTrivia(descendIntoTrivia: true))
         {
             if (!trivia.IsKind(SyntaxKind.SingleLineCommentTrivia))
                 continue;
 
-            if (!TryParseDirective(trivia.ToString(), out var isNextLine, out var entry))
-                continue;
-
-            if (!isNextLine)
+            if (!TryParseDirective(trivia.ToString(), out var isNextLine, out var entry) || !isNextLine)
                 continue;
 
             var commentLine = trivia.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -71,14 +61,8 @@ internal sealed class SuppressionIndex
         if (TryMatchNextLine(smell.Kind, smell.Line, out justification))
             return true;
 
-        if (smell.Line is > 0)
-        {
-            if (TryMatchDeclarationScope(smell.Kind, smell.Line.Value, smell.MethodName, out justification))
-                return true;
-        }
-
-        justification = null;
-        return false;
+        return smell.Line is > 0
+            && TryMatchDeclarationScope(smell.Kind, smell.Line, smell.MethodName, out justification);
     }
 
     public bool IsMetricSmellSuppressed(CodeSmell smell, out string? justification)
@@ -142,21 +126,8 @@ internal sealed class SuppressionIndex
         justification = null;
         foreach (var scope in _declarationScopes)
         {
-            if (IsTypeScopedMetricKind(kind))
-            {
-                if (scope.MethodName is not null)
-                    continue;
-            }
-            else if (methodName is not null)
-            {
-                if (scope.MethodName is null
-                    || !string.Equals(scope.MethodName, methodName, StringComparison.Ordinal))
-                    continue;
-            }
-            else if (scope.MethodName is not null)
-            {
+            if (!string.Equals(scope.MethodName, methodName, StringComparison.Ordinal))
                 continue;
-            }
 
             if (line is > 0)
             {

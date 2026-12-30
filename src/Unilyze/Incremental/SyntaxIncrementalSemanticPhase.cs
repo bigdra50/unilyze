@@ -1,5 +1,3 @@
-using Unilyze.Config;
-using Unilyze.DI;
 using Unilyze.Metrics;
 using Unilyze.Pipeline;
 using System.Collections.Concurrent;
@@ -26,7 +24,7 @@ internal static class SyntaxIncrementalSemanticPhase
         allTypes = BaseTypeResolver.ResolveTypeRelationships(allTypes, allSyntaxTrees, compilationResult).ToList();
 
         var deps = DependencyBuilder.Build(allTypes).ToList();
-        AppendDiRegistrationDependencies(deps, allSyntaxTrees, compilationResult, allTypes);
+        AnalysisPipelineSemanticPhase.AppendDiRegistrationDependencies(deps, allSyntaxTrees, compilationResult, allTypes);
         // Keep incremental runs metric-identical to full runs: scene/prefab
         // SerializedReference edges (#132) must be appended on this path too.
         AnalysisPipelineSemanticPhase.AppendSerializedReferenceDependencies(deps, discover, allTypes, options);
@@ -97,7 +95,7 @@ internal static class SyntaxIncrementalSemanticPhase
     // UsageRecorder pass (design doc §4.1-4.2): runs only for types being re-enriched anyway
     // (they already pay per-node SemanticModel walks in CBO/RFC/boxing/closure), one dedicated
     // IOperation walk per type. Cache-hit types carry over their manifest UsedTypes above instead
-    // of re-recording. Record-only — nothing downstream reads UsedTypesByTypeId yet.
+    // of re-recording. The next generation inverts the result into RDeps.
     static IReadOnlyDictionary<string, IReadOnlyList<string>> RecordUsedTypes(
         IReadOnlyList<TypeNodeInfo> allTypes,
         IReadOnlyList<SyntaxTree> allSyntaxTrees,
@@ -122,7 +120,7 @@ internal static class SyntaxIncrementalSemanticPhase
         var results = new ConcurrentDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = UnilyzeConfig.ResolveMaxParallelism(options.EffectiveMaxParallelism)
+            MaxDegreeOfParallelism = options.EffectiveMaxParallelism
         };
         Parallel.ForEach(targets, parallelOptions, target =>
         {
@@ -210,11 +208,9 @@ internal static class SyntaxIncrementalSemanticPhase
         SyntaxIncrementalCollectResult collect,
         IAnalysisLogSink log)
     {
-        // A structural change with no precise rule yet (type-set/global-using/file add or
-        // delete, member add/remove, base/interface change) can shift name resolution for
-        // body-callers the declaration dependency graph never captures, so the only
-        // correctness-safe answer is to re-enrich every type. Δsig(B)/Δusing(F) are handled
-        // below via PreciseExtraReEnrichTypeIds instead of setting this flag.
+        // A change with no precise rule (type or file added or deleted, static class members,
+        // global usings) can shift name resolution for body-callers the declaration dependency
+        // graph never captures, so the only correctness-safe answer is to re-enrich every type.
         if (collect.RequiresFullReEnrich)
             return (new HashSet<string>(allTypes.Select(TypeIdentity.GetTypeId), StringComparer.Ordinal), null);
 
@@ -261,22 +257,5 @@ internal static class SyntaxIncrementalSemanticPhase
         }
 
         return (typesToReEnrich, collect.PreciseLogSuffix);
-    }
-
-    static void AppendDiRegistrationDependencies(
-        List<TypeDependency> deps,
-        IReadOnlyList<SyntaxTree> syntaxTrees,
-        CompilationResult compilationResult,
-        IReadOnlyList<TypeNodeInfo> allTypes)
-    {
-        var diRegistrations = DIContainerAnalyzer.Analyze(syntaxTrees, compilationResult.Compilation);
-        var diTypeIndex = DITypeIdIndex.Build(allTypes);
-        foreach (var reg in diRegistrations)
-        {
-            var fromTypeId = diTypeIndex.Resolve(reg.ServiceType, reg.ServiceTypeQualified);
-            var toTypeId = diTypeIndex.Resolve(reg.ImplementationType, reg.ImplementationTypeQualified);
-            deps.Add(new TypeDependency(
-                reg.ServiceType, reg.ImplementationType, DependencyKind.DIRegistration, fromTypeId, toTypeId));
-        }
     }
 }

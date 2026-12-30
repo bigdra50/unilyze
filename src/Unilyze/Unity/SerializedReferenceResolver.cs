@@ -15,10 +15,7 @@ internal static class SerializedReferenceResolver
         if (serializedFields.Count == 0)
             return [];
 
-        var context = new SerializedReferenceScanContext(
-            guidIndex,
-            serializedFields,
-            types.ToDictionary(TypeIdentity.GetTypeId, t => t, StringComparer.Ordinal));
+        var context = new SerializedReferenceScanContext(guidIndex, serializedFields);
         var edges = new HashSet<(string FromTypeId, string ToTypeId)>();
 
         foreach (var assetFile in UnitySerializedAssetEnumerator.Enumerate(
@@ -29,28 +26,14 @@ internal static class SerializedReferenceResolver
             SerializedReferenceEdgeCollector.CollectFromAsset(parsed, context, edges);
         }
 
-        return MaterializeDependencies(edges, context.TypeById);
-    }
-
-    static List<TypeDependency> MaterializeDependencies(
-        HashSet<(string FromTypeId, string ToTypeId)> edges,
-        IReadOnlyDictionary<string, TypeNodeInfo> typeById)
-    {
-        var deps = new List<TypeDependency>(edges.Count);
-        foreach (var (fromTypeId, toTypeId) in edges)
-        {
-            if (!typeById.TryGetValue(fromTypeId, out var fromType)
-                || !typeById.TryGetValue(toTypeId, out var toType))
-                continue;
-
-            deps.Add(new TypeDependency(
-                fromType.Name,
-                toType.Name,
+        var typeById = types.ToDictionary(TypeIdentity.GetTypeId, StringComparer.Ordinal);
+        return edges
+            .Select(edge => new TypeDependency(
+                typeById[edge.FromTypeId].Name,
+                typeById[edge.ToTypeId].Name,
                 DependencyKind.SerializedReference,
-                fromTypeId,
-                toTypeId));
-        }
-
-        return deps;
+                edge.FromTypeId,
+                edge.ToTypeId))
+            .ToList();
     }
 }

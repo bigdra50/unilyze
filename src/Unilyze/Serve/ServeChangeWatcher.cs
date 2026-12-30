@@ -7,7 +7,7 @@ namespace Unilyze.Serve;
 internal sealed class ServeChangeWatcher : IDisposable
 {
     readonly string _projectRoot;
-    readonly Func<long> _onChange;
+    readonly Action _onChange;
     readonly Func<IReadOnlyCollection<string>> _resolveExplicitInputs;
     readonly TimeSpan _reconcileInterval;
     readonly SemaphoreSlim _reconcileGate = new(1, 1);
@@ -16,11 +16,10 @@ internal sealed class ServeChangeWatcher : IDisposable
     FileSystemWatcher? _watcher;
     Timer? _reconcileTimer;
     string _fingerprint = string.Empty;
-    int _disposed;
 
     public ServeChangeWatcher(
         string projectRoot,
-        Func<long> onChange,
+        Action onChange,
         Func<IReadOnlyCollection<string>>? resolveExplicitInputs = null,
         TimeSpan? reconcileInterval = null)
     {
@@ -124,9 +123,6 @@ internal sealed class ServeChangeWatcher : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            return;
-
         _cts.Cancel();
         try { _watcher?.Dispose(); } catch { /* best effort */ }
         try { _reconcileTimer?.Dispose(); } catch { /* best effort */ }

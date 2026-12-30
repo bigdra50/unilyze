@@ -33,25 +33,29 @@ internal static class TypeNameFormat
         if (angleEnd <= angleStart + 1)
             return 0;
 
-        var inner = normalized[(angleStart + 1)..angleEnd];
+        return SplitGenericArgs(normalized[(angleStart + 1)..angleEnd]).Length;
+    }
+
+    public static string[] SplitGenericArgs(string args)
+    {
+        var result = new List<string>();
         var depth = 0;
-        var count = 1;
-        foreach (var ch in inner)
+        var start = 0;
+
+        for (var i = 0; i < args.Length; i++)
         {
-            switch (ch)
+            switch (args[i])
             {
-                case '<':
-                    depth++;
-                    break;
-                case '>':
-                    depth--;
-                    break;
+                case '<': depth++; break;
+                case '>': depth--; break;
                 case ',' when depth == 0:
-                    count++;
+                    result.Add(args[start..i].Trim());
+                    start = i + 1;
                     break;
             }
         }
 
-        return count;
+        result.Add(args[start..].Trim());
+        return result.ToArray();
     }
 }

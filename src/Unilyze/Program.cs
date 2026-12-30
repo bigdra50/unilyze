@@ -1,55 +1,41 @@
 using Unilyze.Findings;
-using Unilyze.Discovery;
 using Unilyze.Output;
 using Unilyze.Config;
-using Unilyze.Detectors;
 using Unilyze.Runners;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
 using System.Text.Json;
 
-if (args.Length >= 1 && !args[0].StartsWith('-'))
+if (args.Length >= 1)
 {
-    var topLevelError = CliArgValidation.ValidateTopLevelCommand(args[0]);
-    if (topLevelError != 0)
+    if (!args[0].StartsWith('-') && CliArgValidation.ValidateTopLevelCommand(args[0]) is not 0 and var topLevelError)
         return topLevelError;
+
+    int? exitCode = args[0] switch
+    {
+        "diff" => DiffRunner.Run(args[1..]),
+        "hotspot" => HotspotRunner.Run(args[1..]),
+        "dup" => DupRunner.Run(args[1..]),
+        "trend" => TrendRunner.Run(args[1..]),
+        "metrics" => MetricsRunner.Run(args[1..]),
+        "schema" => SchemaRunner.Run(args[1..]),
+        "statusline" => StatuslineRunner.Run(args[1..]),
+        "badge" => BadgeRunner.Run(args[1..]),
+        "config" => ConfigRunner.Run(args[1..]),
+        "query" => QueryRunner.Run(args[1..]),
+        "baseline" => BaselineRunner.Run(args[1..]),
+        "calibrate" => CalibrateRunner.Run(args[1..]),
+        "triage" => TriageRunner.Run(args[1..]),
+        "mcp" => McpRunner.Run(args[1..]),
+        "serve" => ServeRunner.Run(args[1..]),
+        "skills" => SkillInstaller.Run(args),
+        _ => null,
+    };
+    if (exitCode is { } code)
+        return code;
 }
 
-if (args.Length >= 1 && args[0] == "diff")
-    return DiffRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "hotspot")
-    return HotspotRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "dup")
-    return DupRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "trend")
-    return TrendRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "metrics")
-    return MetricsRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "schema")
-    return SchemaRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "statusline")
-    return StatuslineRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "badge")
-    return BadgeRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "config")
-    return ConfigRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "query")
-    return QueryRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "baseline")
-    return BaselineRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "calibrate")
-    return CalibrateRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "triage")
-    return TriageRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "mcp")
-    return McpRunner.Run(args[1..]);
-if (args.Length >= 1 && args[0] == "serve")
-    return ServeRunner.Run(args[1..]);
-
 var opts = ProgramHelpers.ParseOptions(args);
-
-if (args.Length >= 1 && args[0] is "skills")
-    return SkillInstaller.Run(args);
 
 if (opts.ContainsKey("-h") || opts.ContainsKey("--help") || (args.Length == 1 && args[0] is "help"))
     return PrintUsage();
@@ -94,18 +80,9 @@ var noOpen = opts.ContainsKey("--no-open");
 var includeApiSurface = opts.ContainsKey("--include-api-surface");
 var cliExcludeDirs = ProgramHelpers.ParseMultiValueOption(args, "--exclude-dir");
 var cliProfile = opts.GetValueOrDefault("--profile");
-var levelStr = opts.GetValueOrDefault("--level");
 
-AnalysisLevel? requestedLevel = null;
-if (levelStr != null)
-{
-    if (!AnalysisLevelOption.TryParse(levelStr, out var lvl))
-    {
-        Console.Error.WriteLine($"Unknown level: '{levelStr}'. Valid levels: syntax, core, full, complete");
-        return 1;
-    }
-    requestedLevel = lvl;
-}
+if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
+    return 1;
 
 OutputFormat format;
 try { format = ProgramHelpers.ResolveFormat(formatStr, output); }
@@ -113,7 +90,7 @@ catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 1; }
 
 if (projectGlobs.Count > 0)
 {
-    return MultiProjectRunner.RunAnalyze(new AnalyzeRunContext(
+    return MultiProjectAnalyzeRunner.Run(new AnalyzeRunContext(
         new MultiProjectCliContext(opts, projectGlobs),
         requestedLevel,
         format,
@@ -127,13 +104,7 @@ try
 {
     string json;
     AnalysisResult result;
-    var resolved = new ResolvedAnalysisConfig(
-        EffectiveSmellThresholds.Default,
-        SmellThresholdProfiles.DefaultProfileName,
-        new HashSet<CodeSmellKind>(),
-        DisableCycles: false,
-        InformationalSmellKinds: new HashSet<CodeSmellKind>(),
-        SmellOverrides: null);
+    var thresholds = EffectiveSmellThresholds.Default;
 
     if (input != null)
     {
@@ -143,21 +114,19 @@ try
     }
     else
     {
-        var projectRoot = ProgramHelpers.ResolveProjectRoot(path!);
+        var projectRoot = ProgramHelpers.ResolveProjectRoot(path);
         var config = UnilyzeConfig.LoadMerged(projectRoot, cliExcludeDirs, cliProfile);
         var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, opts);
-        resolved = config.ResolveAnalysisConfig();
-        result = AnalysisPipeline.Build(
-            path!, prefix, assembly, config.ExcludeDirs, requestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            includeApiSurface: includeApiSurface,
-            analysisConfig: resolved,
-            maxParallelism: config.MaxParallelism,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework,
-            incremental: incremental);
+        var options = AnalysisBuildOptions.FromConfig(path, config, referenceSettings) with
+        {
+            Prefix = prefix,
+            AssemblyFilter = assembly,
+            RequestedLevel = requestedLevel,
+            IncludeApiSurface = includeApiSurface,
+            Incremental = incremental,
+        };
+        thresholds = options.EffectiveAnalysisConfig.Thresholds;
+        result = AnalysisPipeline.Build(options);
 
         var baselinePath = ProgramHelpers.ResolveBaselineOption(opts, config);
         var baselineError = ProgramHelpers.TryApplyBaseline(result, projectRoot, baselinePath, out result);
@@ -195,16 +164,11 @@ try
 
     if (format == OutputFormat.Sarif)
     {
-        var sarif = SarifFormatter.Generate(result, resolved.Thresholds);
+        var sarif = SarifFormatter.Generate(result, thresholds);
         return ProgramHelpers.WriteOutput(sarif, output);
     }
 
     Console.Error.WriteLine($"Unsupported format: '{format.ToString().ToLower()}'");
-    return 1;
-}
-catch (InvalidOperationException ex)
-{
-    Console.Error.WriteLine(ex.Message);
     return 1;
 }
 catch (JsonException ex)
@@ -212,7 +176,7 @@ catch (JsonException ex)
     Console.Error.WriteLine($"Invalid JSON input: {ex.Message}");
     return 1;
 }
-catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine(ex.Message);
     return 1;

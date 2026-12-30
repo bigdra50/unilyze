@@ -16,8 +16,8 @@ internal enum ServePhase
 internal sealed record ServeAnalysisMetrics(
     double AnalysisMillis,
     int JsonSizeBytes,
-    double? SanitizeMillis = null,
-    double? SerializeMillis = null);
+    double SanitizeMillis,
+    double SerializeMillis);
 
 internal sealed record ServeDeltaScore(double Score, int LowRiskCount, int HighRiskCount);
 

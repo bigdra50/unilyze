@@ -52,7 +52,6 @@ internal static class BoxingDetector
         if (SymbolEqualityComparer.Default.Equals(typeInfo.Type, typeInfo.ConvertedType))
             return;
 
-        // Value type -> object/ValueType/Enum
         if (typeInfo.ConvertedType.SpecialType is SpecialType.System_Object
             || IsSystemValueTypeOrEnum(typeInfo.ConvertedType))
         {
@@ -62,7 +61,6 @@ internal static class BoxingDetector
             return;
         }
 
-        // Struct -> interface
         if (typeInfo.ConvertedType.TypeKind == TypeKind.Interface)
         {
             var line = expr.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -106,7 +104,6 @@ internal static class BoxingDetector
         if (receiverTypeInfo.Type is null || !receiverTypeInfo.Type.IsValueType)
             return;
 
-        // Check if the struct overrides this method
         var structType = receiverTypeInfo.Type;
         var members = structType.GetMembers(calledMethodName);
         var hasOverride = members.OfType<IMethodSymbol>()

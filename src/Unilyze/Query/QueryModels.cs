@@ -40,7 +40,7 @@ internal sealed record TypeEvidenceMetrics(
     int? BoxingCount,
     int? ClosureCaptureCount,
     int? ParamsAllocationCount,
-    string? CodeHealthCategory = null,
+    string CodeHealthCategory,
     double? CodeHealthV1 = null);
 
 internal sealed record TypeEvidenceSmell(

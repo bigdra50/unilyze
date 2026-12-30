@@ -54,9 +54,7 @@ internal static class TriageRunner
         try
         {
             var projectRoot = ProgramHelpers.ResolveProjectRoot(path);
-            var outputPath = output ?? TriageFile.DefaultPath(projectRoot);
-            if (!Path.IsPathRooted(outputPath))
-                outputPath = Path.GetFullPath(Path.Combine(projectRoot, outputPath));
+            var outputPath = ResolveTriagePathForCommand(projectRoot, output);
 
             var triage = File.Exists(outputPath) ? TriageFile.Load(outputPath) : TriageFile.CreateEmpty();
             var entry = new TriageEntry(id, verdict, reason, by, DateTimeOffset.UtcNow);
@@ -161,17 +159,9 @@ internal static class TriageRunner
         }
 
         var config = UnilyzeConfig.LoadMerged(projectRoot);
-        var referenceSettings = ReferenceAnalysisSettings.LoadMerged(projectRoot);
-        var resolved = config.ResolveAnalysisConfig();
+        var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
         var result = AnalysisPipeline.Build(
-            projectRoot, null, null, config.ExcludeDirs, requestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            analysisConfig: resolved,
-            maxParallelism: config.MaxParallelism,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework);
+            AnalysisBuildOptions.FromConfig(projectRoot, config, references) with { RequestedLevel = requestedLevel });
         return TriageMatcher.CollectCurrentIds(result);
     }
 
@@ -180,35 +170,23 @@ internal static class TriageRunner
         "-p", "--path", "-o", "--output", "--reason", "--by",
     };
 
-    static readonly HashSet<string> SetBooleanOptions = new(StringComparer.Ordinal)
-    {
-        "-h", "--help",
-    };
-
     static readonly HashSet<string> ListPruneValueOptions = new(StringComparer.Ordinal)
     {
         "-p", "--path", "--triage", "--level",
     };
 
-    static readonly HashSet<string> ListPruneBooleanOptions = new(StringComparer.Ordinal)
+    static readonly HashSet<string> BooleanOptions = new(StringComparer.Ordinal)
     {
         "-h", "--help",
     };
 
     static int ValidateArgs(string[] args)
     {
-        if (CliArgValidationSupport.IsHelpRequest(args) || args.Length == 0)
-            return 0;
-
-        if (!Subcommands.Contains(args[0]))
-            return CliArgValidationSupport.ReportUnknown("subcommand", args[0], Subcommands);
-
-        var valueOptions = args[0] == "set" ? SetValueOptions : ListPruneValueOptions;
-        var booleanOptions = args[0] == "set" ? SetBooleanOptions : ListPruneBooleanOptions;
-        var unknown = CliArgValidationSupport.FindUnknownOption(args[1..], valueOptions, booleanOptions);
-        return unknown is null
-            ? 0
-            : CliArgValidationSupport.ReportUnknown("option", unknown, valueOptions.Concat(booleanOptions));
+        var subcommandError = CliArgValidationSupport.ValidateSubcommand(args[0], Subcommands);
+        return subcommandError != 0
+            ? subcommandError
+            : CliArgValidationSupport.ValidateOptions(
+                args[1..], args[0] == "set" ? SetValueOptions : ListPruneValueOptions, BooleanOptions);
     }
 
     static int PrintUsage()

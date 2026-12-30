@@ -15,8 +15,7 @@
     console.info('[unilyze] browser apply ' + ms.toFixed(1) + 'ms');
   };
 
-  var tokenMeta = document.querySelector('meta[name="unilyze-token"]');
-  var token = tokenMeta ? tokenMeta.getAttribute('content') : '';
+  var token = document.querySelector('meta[name="unilyze-token"]').getAttribute('content');
   var authHeaders = { 'Authorization': 'Bearer ' + token };
 
   var etag = null;
@@ -33,24 +32,16 @@
   }
 
   async function fetchSnapshot() {
-    var headers = Object.assign({}, authHeaders);
-    if (etag) headers['If-None-Match'] = etag;
-    var res = await fetch('/api/snapshot', { headers: headers });
-    if (res.status === 304) throw new Error('snapshot not updated');
-    if (res.status === 503) throw new Error('snapshot not ready');
+    var res = await fetch('/api/snapshot', { headers: authHeaders });
     if (!res.ok) throw new Error('snapshot HTTP ' + res.status);
     var nextEtag = res.headers.get('ETag');
-    if (!nextEtag) throw new Error('snapshot response missing ETag');
     var data = await res.json();
     await Promise.resolve(window.unilyzeApplySnapshot(data));
     etag = nextEtag;
     // The server lists the blocks the user just edited (opaque fileIds). Pan/highlight
     // them so the live update draws the eye to what changed. Empty on the first snapshot.
     var changed = res.headers.get('X-Unilyze-Changed-FileIds');
-    if (changed && typeof window.unilyzeFocusChanged === 'function') {
-      var ids = changed.split(',').filter(function (id) { return id; });
-      if (ids.length) window.unilyzeFocusChanged(ids);
-    }
+    if (changed) window.unilyzeFocusChanged(changed.split(','));
   }
 
   async function applyLatestSnapshot() {
@@ -75,11 +66,11 @@
           headers: authHeaders,
           signal: aborter.signal
         });
-        if (!res.ok) { setConnection(false); await sleep(1000); continue; }
+        if (!res.ok) { setReconnecting(); await sleep(1000); continue; }
         state = await res.json();
       } catch (e) {
         if (e && e.name === 'AbortError') return;
-        setConnection(false);
+        setReconnecting();
         await sleep(1000);
         continue;
       }
@@ -100,7 +91,6 @@
   var staleEl = document.getElementById('staleBanner');
 
   function setStale(show, message) {
-    if (!staleEl) return;
     if (show) {
       staleEl.textContent = message;
       staleEl.classList.remove('hidden');
@@ -109,51 +99,42 @@
     }
   }
 
-  function setConnection(connected) {
-    if (!dotEl) return;
-    if (!connected) {
-      dotEl.className = 'ss-dot ss-reconnect';
-      if (textEl) textEl.textContent = 'reconnecting…';
-    }
+  function setReconnecting() {
+    dotEl.className = 'ss-dot ss-reconnect';
+    textEl.textContent = 'reconnecting…';
   }
 
   function setSnapshotPending() {
-    if (dotEl) dotEl.className = 'ss-dot ss-analyzing';
-    if (textEl) textEl.textContent = 'updating…';
+    dotEl.className = 'ss-dot ss-analyzing';
+    textEl.textContent = 'updating…';
     setStale(true, 'Updating snapshot — showing the last good result');
   }
 
   function setSnapshotFailure(error) {
     var message = error && error.message ? error.message : String(error);
-    if (dotEl) dotEl.className = 'ss-dot ss-failed';
-    if (textEl) textEl.textContent = 'snapshot update failed — showing stale result';
-    if (timeEl) timeEl.textContent = message ? (' · ' + message) : '';
+    dotEl.className = 'ss-dot ss-failed';
+    textEl.textContent = 'snapshot update failed — showing stale result';
+    timeEl.textContent = message ? (' · ' + message) : '';
     setStale(true, 'Snapshot update failed — showing the last good result'
       + (message ? (' · ' + message) : ''));
     console.warn('[unilyze] snapshot update failed; retrying', error);
   }
 
-  function formatTime(iso) {
-    if (!iso) return '';
-    try { return new Date(iso).toLocaleTimeString(); } catch (e) { return ''; }
-  }
-
   function updateStatus(state) {
-    if (!dotEl) return;
-    if (genEl) genEl.textContent = 'gen ' + state.generation;
+    genEl.textContent = 'gen ' + state.generation;
     if (state.phase === 'analyzing') {
       dotEl.className = 'ss-dot ss-analyzing';
-      if (textEl) textEl.textContent = 'analyzing…';
+      textEl.textContent = 'analyzing…';
     } else if (state.phase === 'failed') {
       dotEl.className = 'ss-dot ss-failed';
-      if (textEl) textEl.textContent = 'analysis failed — showing stale result';
-      if (timeEl) timeEl.textContent = state.lastError ? (' · ' + state.lastError) : '';
+      textEl.textContent = 'analysis failed — showing stale result';
+      timeEl.textContent = state.lastError ? (' · ' + state.lastError) : '';
       setStale(true, '⚠ Analysis failed — showing the last good result'
         + (state.lastError ? (' · ' + state.lastError) : ''));
       return;
     } else {
       dotEl.className = 'ss-dot ss-ready';
-      if (textEl) textEl.textContent = 'live';
+      textEl.textContent = 'live';
       setStale(false);
       if (state.metrics) {
         console.info('[unilyze] gen ' + state.generation
@@ -162,11 +143,10 @@
           + (lastApplyMs != null ? (', apply ' + lastApplyMs.toFixed(1) + 'ms') : ''));
       }
     }
-    if (timeEl) {
-      var t = formatTime(state.lastSuccessUtc);
-      var applyNote = lastApplyMs != null ? (' · apply ' + lastApplyMs.toFixed(0) + 'ms') : '';
-      timeEl.textContent = (t ? (' · updated ' + t) : '') + applyNote;
-    }
+    var updatedNote = state.lastSuccessUtc
+      ? (' · updated ' + new Date(state.lastSuccessUtc).toLocaleTimeString()) : '';
+    var applyNote = lastApplyMs != null ? (' · apply ' + lastApplyMs.toFixed(0) + 'ms') : '';
+    timeEl.textContent = updatedNote + applyNote;
   }
 
   // Read the source body for a fileId (opaque) and return {path, text}. Used by the

@@ -8,11 +8,7 @@ internal static class SchemaRunner
         var usageError = CliArgValidation.ValidateSchemaArgs(args);
         if (usageError != 0)
             return usageError;
-        return PrintSchema();
-    }
 
-    static int PrintSchema()
-    {
         Console.Write(EmbeddedCliText.Schema);
         return 0;
     }

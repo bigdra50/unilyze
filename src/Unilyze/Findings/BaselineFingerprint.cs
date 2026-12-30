@@ -26,7 +26,6 @@ internal sealed record BaselineFile(
     static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter<CodeSmellKind>(), new JsonStringEnumConverter<SmellSeverity>() }
     };
@@ -85,18 +84,11 @@ internal sealed record BaselineFile(
 
     public static void Save(string path, BaselineFile baseline)
     {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-
-        var json = JsonSerializer.Serialize(baseline, JsonOptions);
-        File.WriteAllText(path, json + Environment.NewLine);
+        FindingsFile.Write(path, JsonSerializer.Serialize(baseline, JsonOptions));
     }
 
     public static string ResolvePath(string projectRoot, string baselinePath)
     {
-        if (Path.IsPathRooted(baselinePath))
-            return Path.GetFullPath(baselinePath);
         return Path.GetFullPath(Path.Combine(projectRoot, baselinePath));
     }
 
@@ -149,6 +141,17 @@ internal sealed record BaselineFile(
             : SmellSeverity.Warning;
 }
 
+static class FindingsFile
+{
+    public static void Write(string path, string json)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        File.WriteAllText(path, json + Environment.NewLine);
+    }
+}
+
 internal sealed record BaselineApplyStats(
     int SuppressedCount,
     int NewCount,
@@ -176,12 +179,10 @@ internal static class BaselineMatcher
                 .GroupBy(item => BaselineFile.BuildKey(typeId, item.smell.Kind, item.smell.MethodName),
                     StringComparer.Ordinal);
 
-            foreach (var group in grouped)
-                currentKeys.Add(group.Key);
-
             var updatedSmells = new List<CodeSmell>(typeMetrics.CodeSmells.Count);
             foreach (var group in grouped)
             {
+                currentKeys.Add(group.Key);
                 lookup.TryGetValue(group.Key, out var entry);
                 var ordered = group
                     .OrderBy(item => item.smell.Line ?? int.MaxValue)

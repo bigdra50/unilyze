@@ -19,7 +19,7 @@ internal static class SourceTableBuilder
             .Select((path, index) => (path, index))
             .ToDictionary(e => e.path, e => e.index, StringComparer.Ordinal);
 
-        int ResolveRef(string? path) => pathToIndex.GetValueOrDefault(path ?? "", 0);
+        int ResolveRef(string path) => pathToIndex.GetValueOrDefault(path);
 
         return (
             table,
@@ -32,7 +32,7 @@ internal static class SourceTableBuilder
             .Concat((type.Declarations ?? []).Select(d => d.SourceFile))
             .Prepend(type.FilePath);
 
-    static TypeNodeInfo ReplacePaths(TypeNodeInfo type, Func<string?, int> resolveRef) => type with
+    static TypeNodeInfo ReplacePaths(TypeNodeInfo type, Func<string, int> resolveRef) => type with
     {
         Members = type.Members.Select(m => m with
         {
@@ -48,7 +48,7 @@ internal static class SourceTableBuilder
         }).ToList()
     };
 
-    static TypeMetrics ReplacePaths(TypeMetrics metrics, Func<string?, int> resolveRef) => metrics with
+    static TypeMetrics ReplacePaths(TypeMetrics metrics, Func<string, int> resolveRef) => metrics with
     {
         CodeSmells = metrics.CodeSmells?.Select(s => s.SourceFile is null
             ? s

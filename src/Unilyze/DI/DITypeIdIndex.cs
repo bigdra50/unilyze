@@ -55,10 +55,6 @@ internal sealed class DITypeIdIndex
             && byQualified is not null)
             return byQualified;
 
-        if (!string.IsNullOrEmpty(simpleName)
-            && _bySimpleName.TryGetValue(simpleName, out var bySimple))
-            return bySimple;
-
-        return null;
+        return _bySimpleName.GetValueOrDefault(simpleName);
     }
 }

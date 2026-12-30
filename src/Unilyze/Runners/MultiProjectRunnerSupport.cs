@@ -1,6 +1,5 @@
 using Unilyze.Findings;
 using Unilyze.Discovery;
-using Unilyze.Output;
 using Unilyze.Config;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
@@ -11,11 +10,8 @@ internal static class MultiProjectRunnerSupport
     internal const int ExitUsageError = 1;
     internal const int ExitGateFailed = 2;
 
-    internal static string? ValidateCommon(IReadOnlyDictionary<string, string> opts, IReadOnlyList<string> projectGlobs)
+    internal static string? ValidateCommon(IReadOnlyDictionary<string, string> opts)
     {
-        if (projectGlobs.Count == 0)
-            return null;
-
         if (opts.ContainsKey("-p") || opts.ContainsKey("--path"))
             return "--projects cannot be combined with -p/--path.";
 
@@ -133,14 +129,13 @@ internal static class MultiProjectRunnerSupport
 
     internal static void WriteSummaryIfNeeded(
         string? outputDir,
-        string toolVersion,
         IReadOnlyList<MultiProjectSummaryEntry> entries)
     {
         if (outputDir is null)
             return;
 
         var summaryPath = Path.Combine(outputDir, "summary.json");
-        var summaryDoc = new MultiProjectSummaryDocument(toolVersion, entries);
+        var summaryDoc = new MultiProjectSummaryDocument(ToolVersionInfo.Current, entries);
         File.WriteAllText(summaryPath, MultiProjectSummary.Serialize(summaryDoc));
         Console.Error.WriteLine($"Written to {summaryPath}");
     }
@@ -153,29 +148,10 @@ internal static class MultiProjectRunnerSupport
         Console.Error.WriteLine($"Written to {outputFile}");
     }
 
-    internal static int HandleIoException(Exception ex)
-    {
-        Console.Error.WriteLine(ex.Message);
-        return ExitUsageError;
-    }
-
-    internal static string ToolVersion()
-        => typeof(TypeAnalyzer).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
-
     internal static int Fail(string? message, int exitCode)
     {
         if (!string.IsNullOrEmpty(message))
             Console.Error.WriteLine(message);
         return exitCode;
     }
-
-    internal static string MetricSlug(BadgeMetric metric) => metric switch
-    {
-        BadgeMetric.CodeHealth => "codehealth",
-        BadgeMetric.Mi => "mi",
-        BadgeMetric.Smells => "smells",
-        BadgeMetric.Energy => "energy",
-        BadgeMetric.Dup => "dup",
-        _ => "badge",
-    };
 }

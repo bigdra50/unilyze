@@ -29,6 +29,8 @@ internal static class StatuslineFormatter
 
         internal double EffectiveWorstDecileCodeHealth =>
             WorstDecileCodeHealth > 0.0 ? WorstDecileCodeHealth : MinCodeHealth;
+
+        internal double EnergyPressure => HotPathSmellCount / (double)HotPathMethodCount;
     }
 
     internal static Summary ComputeSummary(
@@ -53,9 +55,9 @@ internal static class StatuslineFormatter
         var worstDecile = Math.Round(
             CodeHealthCalculator.ComputeWorstDecileAverage(metrics, SelectHealth), 1);
         var warnings = metrics.Sum(t =>
-            t.CodeSmells?.Count(s => s.Severity == SmellSeverity.Warning && CountForSummary(s, excludeBaselined)) ?? 0);
+            t.CodeSmells?.Count(s => s.Severity == SmellSeverity.Warning && SmellAggregation.CountsForGate(s, excludeBaselined)) ?? 0);
         var criticals = metrics.Sum(t =>
-            t.CodeSmells?.Count(s => s.Severity == SmellSeverity.Critical && CountForSummary(s, excludeBaselined)) ?? 0);
+            t.CodeSmells?.Count(s => s.Severity == SmellSeverity.Critical && SmellAggregation.CountsForGate(s, excludeBaselined)) ?? 0);
         // MI is undefined for method-less types (records, markers) — exclude them
         // from the denominator instead of counting them as 0.
         var miValues = metrics
@@ -84,9 +86,6 @@ internal static class StatuslineFormatter
             energy.HotPathSmellCount,
             energy.HotPathMethodCount);
     }
-
-    static bool CountForSummary(CodeSmell smell, bool excludeBaselined)
-        => SmellAggregation.CountsForGate(smell, excludeBaselined);
 
     internal static string Format(Summary s, bool showMi = false)
     {
@@ -125,16 +124,13 @@ internal static class StatuslineFormatter
             sb.Append($" {miColor}MI:{s.AverageMaintainabilityIndex:F0}{Reset}");
         }
 
-        // Smells
         sb.Append($" {Yellow}{s.WarningCount}smells{Reset}");
         if (s.CriticalCount > 0)
             sb.Append($" {Red}\U0001f534{s.CriticalCount}{Reset}");
 
-        // Boxing
         if (s.BoxingCount > 0)
             sb.Append($" {Cyan}\U0001f4e6{s.BoxingCount}{Reset}");
 
-        // Cyclic dependencies
         if (s.CyclicDependencyCount > 0)
             sb.Append($" {Red}\u267b{s.CyclicDependencyCount}{Reset}");
 

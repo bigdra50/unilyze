@@ -73,17 +73,10 @@ internal static class SnapshotSanitizer
 
     static string ToDisplayPath(string projectRoot, string absolutePath)
     {
-        try
-        {
-            var rel = Path.GetRelativePath(projectRoot, absolutePath);
-            if (rel is ".." || rel.StartsWith("../", StringComparison.Ordinal)
-                || rel.StartsWith(@"..\", StringComparison.Ordinal))
-                return Path.GetFileName(absolutePath);
-            return rel.Replace('\\', '/');
-        }
-        catch (ArgumentException)
-        {
+        var rel = Path.GetRelativePath(projectRoot, absolutePath);
+        if (rel is ".." || rel.StartsWith("../", StringComparison.Ordinal)
+            || rel.StartsWith(@"..\", StringComparison.Ordinal))
             return Path.GetFileName(absolutePath);
-        }
+        return rel.Replace('\\', '/');
     }
 }

@@ -104,31 +104,17 @@ internal sealed class ServeHttpServer : IDisposable
             {
                 context = await listener.GetContextAsync();
             }
-            catch (Exception) when (token.IsCancellationRequested || !listener.IsListening)
-            {
-                break;
-            }
-            catch (HttpListenerException)
-            {
-                break;
-            }
-            catch (ObjectDisposedException)
+            catch (Exception ex) when (token.IsCancellationRequested || !listener.IsListening
+                                       || ex is HttpListenerException or ObjectDisposedException)
             {
                 break;
             }
 
-            var request = DispatchSafelyAsync(handler, context, token);
-            lock (requests)
-            {
-                requests.RemoveWhere(task => task.IsCompleted);
-                requests.Add(request);
-            }
+            requests.RemoveWhere(task => task.IsCompleted);
+            requests.Add(DispatchSafelyAsync(handler, context, token));
         }
 
-        Task[] pending;
-        lock (requests)
-            pending = requests.ToArray();
-        await Task.WhenAll(pending);
+        await Task.WhenAll(requests);
     }
 
     static async Task DispatchSafelyAsync(
@@ -139,10 +125,6 @@ internal sealed class ServeHttpServer : IDisposable
         try
         {
             await handler(context, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            TryAbort(context);
         }
         catch (Exception)
         {

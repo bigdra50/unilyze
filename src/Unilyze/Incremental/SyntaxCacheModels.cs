@@ -18,10 +18,8 @@ internal sealed record SyntaxCacheFileEntry(
     string ContentHash,
     IReadOnlyList<TypeNodeInfo> RawTypes,
     IReadOnlyList<SyntaxCacheEnrichedType> EnrichedTypes,
-    // Hash of the file's normalized, order-insensitive, non-global using-directive set
-    // (regular/static/alias). Lets HasStructuralChange catch a per-file using retarget —
-    // e.g. an alias pointing at a different type — that ClassifyFileTypeDelta cannot see
-    // because it never looks past the type/member declaration shape.
+    // Hash of the file's normalized, order-insensitive, non-global using directives. Catches a
+    // retarget, e.g. an alias pointing at a different type, that ClassifyFileTypeDelta cannot see.
     string UsingsHash = "");
 
 internal sealed record SyntaxCacheEnrichedType(
@@ -30,8 +28,8 @@ internal sealed record SyntaxCacheEnrichedType(
     // UsedTypes(T) (design doc §4.1): TypeIds this type's enrichment actually resolved (base
     // chain, interfaces, member signature types, attribute/constraint types, file using-static/
     // alias targets, and every bound symbol's containing type from one IOperation walk per
-    // member body). Ordinal-sorted for stable manifest diffs. Recording only — Phase A2 inverts
-    // this into RDeps(B) for precise invalidation; nothing consumes it yet.
+    // member body). Ordinal-sorted for stable manifest diffs. Inverted into RDeps(B) for
+    // precise invalidation.
     IReadOnlyList<string> UsedTypes);
 
 internal sealed record SyntaxIncrementalCollectResult(
@@ -41,10 +39,9 @@ internal sealed record SyntaxIncrementalCollectResult(
     IReadOnlyDictionary<string, SyntaxCacheEnrichedType> CachedEnrichmentByTypeId,
     IReadOnlySet<string> ReparsedFiles,
     SyntaxCacheManifest ManifestDraft,
-    // When true, a change that still has no precise (RDeps-based) invalidation rule — a type or
-    // file added/removed, a member added/removed, a base/interface change, or a global using
-    // change — means every type is re-enriched (design doc §4.3). Δsig(B) and Δusing(F) no
-    // longer set this; they resolve through PreciseExtraReEnrichTypeIds instead.
+    // True when a change without a precise (RDeps-based) invalidation rule — a type or file
+    // added/removed, a static class's member set or a global using changed — means every type
+    // is re-enriched (design doc §4.3).
     bool RequiresFullReEnrich = false,
     // Per-file using-directive hash (absolute path keyed), carried over from cache for
     // untouched files and freshly computed for reparsed ones. BuildManifest persists these

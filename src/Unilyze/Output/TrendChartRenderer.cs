@@ -2,6 +2,7 @@ using Unilyze.History;
 using Unilyze.Config;
 using Unilyze.Cli;
 using System.Globalization;
+using System.Net;
 using System.Text;
 
 namespace Unilyze.Output;
@@ -63,9 +64,7 @@ internal static class TrendChartRenderer
             (Values: snapshots.Select(s => (double?)s.WarningSmellCount).ToArray(), Color: "#fbbf24"),
             (Values: snapshots.Select(s => (double?)s.CriticalSmellCount).ToArray(), Color: "#ef4444"),
         };
-        var max = series.SelectMany(s => s.Values).OfType<double>().DefaultIfEmpty(0).Max();
-        var mid = Math.Ceiling(max / 2);
-        return RenderChart("chart-smells", snapshots, series, crossings, fixedMax: null, yTicks: [0, mid, max]);
+        return RenderChart("chart-smells", snapshots, series, crossings, fixedMax: null, yTicks: HalfTicks(series));
     }
 
     static string RenderTypeChart(IReadOnlyList<TrendSnapshot> snapshots, List<int> crossings)
@@ -75,9 +74,13 @@ internal static class TrendChartRenderer
             (Values: snapshots.Select(s => (double?)s.TypeCount).ToArray(), Color: "#34d399"),
             (Values: snapshots.Select(s => (double?)s.HighComplexityTypeCount).ToArray(), Color: "#a78bfa"),
         };
+        return RenderChart("chart-types", snapshots, series, crossings, fixedMax: null, yTicks: HalfTicks(series));
+    }
+
+    static double[] HalfTicks((double?[] Values, string Color)[] series)
+    {
         var max = series.SelectMany(s => s.Values).OfType<double>().DefaultIfEmpty(0).Max();
-        var mid = Math.Ceiling(max / 2);
-        return RenderChart("chart-types", snapshots, series, crossings, fixedMax: null, yTicks: [0, mid, max]);
+        return [0, Math.Ceiling(max / 2), max];
     }
 
     internal static string RenderChart(
@@ -95,7 +98,6 @@ internal static class TrendChartRenderer
         var lo = fixedMax.HasValue ? 0 : Math.Min(0, presentValues.DefaultIfEmpty(0).Min());
         var hi = fixedMax ?? Math.Max(1, presentValues.DefaultIfEmpty(0).Max());
         var range = hi - lo;
-        if (range <= 0) range = 1;
 
         double XAt(int i) => PadLeft + (n <= 1 ? innerW / 2.0 : i / (double)(n - 1) * innerW);
         double YAt(double v) => PadTop + innerH - (v - lo) / range * innerH;
@@ -135,7 +137,7 @@ internal static class TrendChartRenderer
             else
                 label = snapshots[i].AnalyzedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             sb.Append("<text x=\"").Append(Fmt(x)).Append("\" y=\"").Append(PadTop + innerH + 16)
-                .Append("\" text-anchor=\"middle\">").Append(Escape(label)).Append("</text>");
+                .Append("\" text-anchor=\"middle\">").Append(WebUtility.HtmlEncode(label)).Append("</text>");
         }
         sb.Append("</g>");
 
@@ -152,15 +154,15 @@ internal static class TrendChartRenderer
             sb.Append("<line x1=\"").Append(Fmt(x)).Append("\" x2=\"").Append(Fmt(x))
                 .Append("\" y1=\"").Append(PadTop).Append("\" y2=\"").Append(PadTop + innerH)
                 .Append("\" stroke=\"#f87171\" stroke-dasharray=\"4 3\" stroke-width=\"1.5\">");
-            sb.Append("<title>").Append(Escape(string.Join(", ", reasons))).Append("</title></line>");
+            sb.Append("<title>").Append(WebUtility.HtmlEncode(string.Join(", ", reasons))).Append("</title></line>");
         }
 
         TrendChartSeries.AppendPolylines(sb, series, XAt, YAt, Fmt);
         TrendChartSeries.AppendPoints(
             sb, series, snapshots, chartId,
-            i => XAt(i).ToString("0.##", CultureInfo.InvariantCulture),
-            value => YAt(value).ToString("0.##", CultureInfo.InvariantCulture),
-            snapshot => Escape(BuildTooltip(snapshot)));
+            i => Fmt(XAt(i)),
+            value => Fmt(YAt(value)),
+            snapshot => WebUtility.HtmlEncode(BuildTooltip(snapshot)));
 
         sb.Append("</svg>");
         return sb.ToString();
@@ -176,10 +178,4 @@ internal static class TrendChartRenderer
         + $"metricsVersion: {ToolVersionInfo.FormatMetricsVersion(s.MetricsVersion)}, profile: {DefaultProfile(s.Profile)}";
 
     static string Fmt(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
-
-    static string Escape(string text) =>
-        text.Replace("&", "&amp;", StringComparison.Ordinal)
-            .Replace("<", "&lt;", StringComparison.Ordinal)
-            .Replace(">", "&gt;", StringComparison.Ordinal)
-            .Replace("\"", "&quot;", StringComparison.Ordinal);
 }

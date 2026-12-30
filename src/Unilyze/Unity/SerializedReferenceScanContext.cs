@@ -1,23 +1,13 @@
-using Unilyze.Pipeline;
 namespace Unilyze.Unity;
 
-internal sealed class SerializedReferenceScanContext
+internal sealed class SerializedReferenceScanContext(
+    UnityAssetGuidIndex guidIndex,
+    IReadOnlyDictionary<string, HashSet<string>> serializedFields)
 {
     readonly Dictionary<string, UnityAssetParseResult> _parseCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public SerializedReferenceScanContext(
-        UnityAssetGuidIndex guidIndex,
-        IReadOnlyDictionary<string, HashSet<string>> serializedFields,
-        IReadOnlyDictionary<string, TypeNodeInfo> typeById)
-    {
-        GuidIndex = guidIndex;
-        SerializedFields = serializedFields;
-        TypeById = typeById;
-    }
-
-    public UnityAssetGuidIndex GuidIndex { get; }
-    public IReadOnlyDictionary<string, HashSet<string>> SerializedFields { get; }
-    public IReadOnlyDictionary<string, TypeNodeInfo> TypeById { get; }
+    public UnityAssetGuidIndex GuidIndex { get; } = guidIndex;
+    public IReadOnlyDictionary<string, HashSet<string>> SerializedFields { get; } = serializedFields;
 
     public bool TryGetParsedAsset(string assetFile, out UnityAssetParseResult parsed)
     {

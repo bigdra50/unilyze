@@ -30,15 +30,11 @@ internal static class BadgeGate
     }
 
     internal static BadgeGateResult Evaluate(
-        BadgeMetric metric, StatuslineFormatter.Summary summary, string? failUnder, string? failOver)
-        => Evaluate(metric, summary, failUnder, failOver, duplicationPercent: null);
-
-    internal static BadgeGateResult Evaluate(
         BadgeMetric metric,
         StatuslineFormatter.Summary summary,
         string? failUnder,
         string? failOver,
-        double? duplicationPercent)
+        double? duplicationPercent = null)
     {
         var validation = ValidateOptions(metric, failUnder, failOver);
         if (validation.Outcome != GateOutcome.Pass)
@@ -67,7 +63,7 @@ internal static class BadgeGate
     {
         if (failOver is not null)
             return UsageError(
-                $"--fail-over is only valid with --metric smells or dup. Use --fail-under for metric '{MetricName(metric)}'.");
+                $"--fail-over is only valid with --metric smells or dup. Use --fail-under for metric '{metric.ToString().ToLowerInvariant()}'.");
 
         if (!TryParseDouble(failUnder, out _))
             return UsageError($"--fail-under requires a numeric value (got '{failUnder}').");
@@ -143,7 +139,7 @@ internal static class BadgeGate
     static BadgeGateResult EvaluateEnergy(StatuslineFormatter.Summary summary, string? failOver)
     {
         TryParseDouble(failOver, out var threshold);
-        var actual = summary.HotPathSmellCount / (double)summary.HotPathMethodCount;
+        var actual = summary.EnergyPressure;
 
         return actual > threshold
             ? new BadgeGateResult(
@@ -155,16 +151,6 @@ internal static class BadgeGate
     internal static BadgeGateResult Pass() => new(GateOutcome.Pass, null);
 
     internal static BadgeGateResult UsageError(string message) => new(GateOutcome.UsageError, message);
-
-    static string MetricName(BadgeMetric metric) => metric switch
-    {
-        BadgeMetric.CodeHealth => "codehealth",
-        BadgeMetric.Mi => "mi",
-        BadgeMetric.Smells => "smells",
-        BadgeMetric.Energy => "energy",
-        BadgeMetric.Dup => "dup",
-        _ => metric.ToString()
-    };
 
     internal static bool TryParseDouble(string? value, out double result) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);

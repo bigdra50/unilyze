@@ -51,11 +51,7 @@ internal static partial class UnitySceneReferenceParser
     static bool IsTextYaml(FileStream stream)
     {
         Span<byte> header = stackalloc byte[5];
-        var read = stream.Read(header);
-        stream.Position = 0;
-        if (read < 5)
-            return false;
-
+        stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
         return header.SequenceEqual("%YAML"u8);
     }
 
@@ -82,9 +78,6 @@ internal static partial class UnitySceneReferenceParser
     static bool TryParseMonoBehaviourDocument(IReadOnlyList<string> lines, out UnityMonoBehaviourBlock block)
     {
         block = null!;
-        if (lines.Count == 0)
-            return false;
-
         var headerMatch = DocumentHeaderRegex().Match(lines[0]);
         if (!headerMatch.Success
             || !int.TryParse(headerMatch.Groups[1].Value, out var classId)

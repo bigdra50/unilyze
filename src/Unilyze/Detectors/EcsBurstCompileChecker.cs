@@ -13,9 +13,6 @@ internal static class EcsBurstCompileChecker
 
     public static bool IsBurstCovered(TypeNodeInfo type)
     {
-        if (type.Role is not (TypeRole.EcsSystem or TypeRole.EcsJob))
-            return false;
-
         if (HasBurstCompile(type.Attributes))
             return true;
 
@@ -79,7 +76,7 @@ internal static class EcsBurstCompileChecker
         return false;
     }
 
-    static bool HasBurstCompile(INamedTypeSymbol symbol)
+    static bool HasBurstCompile(ISymbol symbol)
     {
         foreach (var attr in symbol.GetAttributes())
         {
@@ -100,7 +97,7 @@ internal static class EcsBurstCompileChecker
                 if (!SystemLifecycleMethods.Contains(member.Name))
                     continue;
                 hasLifecycle = true;
-                if (!MethodHasBurstCompile(member))
+                if (!HasBurstCompile(member))
                     return true;
             }
 
@@ -118,17 +115,6 @@ internal static class EcsBurstCompileChecker
         }
 
         return !foundLifecycle;
-    }
-
-    static bool MethodHasBurstCompile(IMethodSymbol method)
-    {
-        foreach (var attr in method.GetAttributes())
-        {
-            if (attr.AttributeClass?.Name is "BurstCompileAttribute" or "BurstCompile")
-                return true;
-        }
-
-        return false;
     }
 
     static string GetAttributeSimpleName(AttributeSyntax attribute)

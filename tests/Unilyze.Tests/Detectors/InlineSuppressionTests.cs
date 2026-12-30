@@ -16,7 +16,7 @@ public sealed class InlineSuppressionTests : TempDirectoryTest
             }
             """);
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
         Assert.Null(result.SuppressedCount);
         Assert.All(result.TypeMetrics ?? [], type =>
             Assert.All(type.CodeSmells ?? [], smell => Assert.Null(smell.Suppressed)));
@@ -45,7 +45,7 @@ public sealed class InlineSuppressionTests : TempDirectoryTest
             }
             """);
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
         var smells = result.TypeMetrics!.Single().CodeSmells!;
 
         Assert.Equal(1, result.SuppressedCount);
@@ -68,7 +68,7 @@ public sealed class InlineSuppressionTests : TempDirectoryTest
             }
             """);
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
         var smells = result.TypeMetrics!.Single().CodeSmells!
             .Where(s => s.Kind == CodeSmellKind.LongMethod)
             .ToList();
@@ -95,7 +95,7 @@ public sealed class InlineSuppressionTests : TempDirectoryTest
             }
             """);
 
-        var result = AnalysisPipeline.Build(_tempDir, null, null);
+        var result = AnalysisPipeline.Build(new(_tempDir));
         var json = SarifFormatter.Generate(result);
         var doc = JsonNode.Parse(json)!;
         var suppressions = doc["runs"]![0]!["results"]!

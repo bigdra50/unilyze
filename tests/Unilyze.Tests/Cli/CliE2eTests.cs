@@ -248,6 +248,34 @@ public sealed class CliE2eTests : TempDirectoryTest
     }
 
     [Fact]
+    public void Statusline_Default_FreshCache_DoesNotRefreshUntilItsAgeReachesTheInterval()
+    {
+        WriteSimpleProject();
+        var cachePath = ResolveStatuslineCachePath(_tempDir);
+        const string cached = "CH:CACHED/1.0 0smells";
+        File.WriteAllText(cachePath, cached);
+        var lockPath = ResolveStatuslineLockPath(cachePath);
+        // A live lock makes an attempt to refresh visible on stderr without starting one.
+        WriteStatuslineLock(lockPath, Environment.ProcessId, CurrentProcessStartTime(), fileAge: TimeSpan.Zero);
+
+        try
+        {
+            var fresh = Run("statusline", "-p", _tempDir, "--verbose", "--refresh", "3600");
+            var expired = Run("statusline", "-p", _tempDir, "--verbose", "--refresh", "0");
+
+            Assert.Equal(cached, fresh.Item2);
+            Assert.DoesNotContain("refresh already running", fresh.Item3);
+            Assert.Equal(cached, expired.Item2);
+            Assert.Contains("refresh already running", expired.Item3);
+        }
+        finally
+        {
+            TryDeleteStatuslineCache(lockPath);
+            TryDeleteStatuslineCache(cachePath);
+        }
+    }
+
+    [Fact]
     public void Statusline_RefreshNow_AnalyzesSynchronouslyAndWritesCache()
     {
         WriteSimpleProject();

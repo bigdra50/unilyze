@@ -8,7 +8,7 @@ public sealed class ThirdPartyCloneFilterTests
     [Fact]
     public void Apply_SameThirdPartyPair_Suppressed()
     {
-        var roots = ThirdPartyCloneFilter.ResolveRoots("/proj", ["Assets/Plugins"]);
+        var roots = UnilyzeConfig.ResolveExcludePaths(["Assets/Plugins"], "/proj");
         var clone = MakeClass(
             ("/proj/Assets/Plugins/A.cs", 1, 10),
             ("/proj/Assets/Plugins/B.cs", 1, 10));
@@ -22,7 +22,7 @@ public sealed class ThirdPartyCloneFilterTests
     [Fact]
     public void Apply_CrossBoundaryPair_Kept()
     {
-        var roots = ThirdPartyCloneFilter.ResolveRoots("/proj", ["Assets/Plugins"]);
+        var roots = UnilyzeConfig.ResolveExcludePaths(["Assets/Plugins"], "/proj");
         var clone = MakeClass(
             ("/proj/Assets/Plugins/A.cs", 1, 10),
             ("/proj/Assets/Scripts/B.cs", 1, 10));
@@ -36,7 +36,7 @@ public sealed class ThirdPartyCloneFilterTests
     [Fact]
     public void Apply_IncludeThirdParty_RevealsSuppressed()
     {
-        var roots = ThirdPartyCloneFilter.ResolveRoots("/proj", ["Assets/Plugins"]);
+        var roots = UnilyzeConfig.ResolveExcludePaths(["Assets/Plugins"], "/proj");
         var clone = MakeClass(
             ("/proj/Assets/Plugins/A.cs", 1, 10),
             ("/proj/Assets/Plugins/B.cs", 1, 10));

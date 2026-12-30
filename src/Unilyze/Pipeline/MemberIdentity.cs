@@ -35,9 +35,7 @@ internal static class MemberIdentity
 
     public static string CreateConversionOperatorId(string typeId, ConversionOperatorDeclarationSyntax conv)
     {
-        var kind = conv.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword)
-            ? "op_Implicit"
-            : "op_Explicit";
+        var kind = MemberBodyEnumerator.GetConversionOperatorName(conv);
         var checkedPrefix = conv.Modifiers.Any(m => m.IsKind(SyntaxKind.CheckedKeyword)) ? "checked_" : "";
         var targetType = conv.Type.ToString();
         var paramSig = FormatParameterSignature(conv.ParameterList);
@@ -66,21 +64,8 @@ internal static class MemberIdentity
         return $"{prefix}{name}{genericSuffix}({paramSig})";
     }
 
-    static string FormatParameterSignature(ParameterListSyntax parameterList)
-    {
-        if (parameterList.Parameters.Count == 0)
-            return "";
-
-        return string.Join(",", parameterList.Parameters.Select(FormatParameter));
-    }
-
-    static string FormatParameterSignature(BracketedParameterListSyntax parameterList)
-    {
-        if (parameterList.Parameters.Count == 0)
-            return "";
-
-        return string.Join(",", parameterList.Parameters.Select(FormatParameter));
-    }
+    static string FormatParameterSignature(BaseParameterListSyntax parameterList) =>
+        string.Join(",", parameterList.Parameters.Select(FormatParameter));
 
     static string FormatParameter(ParameterSyntax param)
     {

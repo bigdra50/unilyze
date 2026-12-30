@@ -13,11 +13,7 @@ internal static class DotnetRuntimeReferenceResolver
             return new ResolvedDlls(AnalysisLevel.Syntax, []);
 
         // BCL injection is the maximum semantic depth available for non-Unity projects.
-        var level = AnalysisLevel.Complete;
-        if (maxLevel < level)
-            level = maxLevel;
-
-        return new ResolvedDlls(level, paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        return new ResolvedDlls(maxLevel, paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     internal static bool IsFrameworkAssembly(string assemblyPath)

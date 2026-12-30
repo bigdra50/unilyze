@@ -49,31 +49,19 @@ internal static class CognitiveComplexity
 
             case SwitchStatementSyntax:
             case SwitchExpressionSyntax:
-                state.Total += 1 + nesting; // structural + nesting
-                Walk(node, state, nesting + 1);
-                break;
-
             case ForStatementSyntax:
             case CommonForEachStatementSyntax:
             case WhileStatementSyntax:
             case DoStatementSyntax:
-                state.Total += 1 + nesting;
-                Walk(node, state, nesting + 1);
-                break;
-
             case CatchClauseSyntax:
-                state.Total += 1 + nesting;
+            case ConditionalExpressionSyntax:
+                state.Total += 1 + nesting; // structural + nesting
                 Walk(node, state, nesting + 1);
                 break;
 
             case GotoStatementSyntax:
                 state.Total += 1;
                 Walk(node, state, nesting);
-                break;
-
-            case ConditionalExpressionSyntax:
-                state.Total += 1 + nesting;
-                Walk(node, state, nesting + 1);
                 break;
 
             case BinaryExpressionSyntax binary:
@@ -109,10 +97,8 @@ internal static class CognitiveComplexity
         state.Total += 1 + nesting;
 
         // Walk condition and statement (but not Else, we handle it separately)
-        if (ifStmt.Condition != null)
-            Visit(ifStmt.Condition, state, nesting + 1);
-        if (ifStmt.Statement != null)
-            Visit(ifStmt.Statement, state, nesting + 1);
+        Visit(ifStmt.Condition, state, nesting + 1);
+        Visit(ifStmt.Statement, state, nesting + 1);
 
         // Handle else / else if chain
         var elseClause = ifStmt.Else;
@@ -122,17 +108,15 @@ internal static class CognitiveComplexity
             {
                 // else if: +1 structural only (no nesting increment)
                 state.Total += 1;
-                if (elseIf.Condition != null)
-                    Visit(elseIf.Condition, state, nesting + 1);
-                if (elseIf.Statement != null)
-                    Visit(elseIf.Statement, state, nesting + 1);
+                Visit(elseIf.Condition, state, nesting + 1);
+                Visit(elseIf.Statement, state, nesting + 1);
                 elseClause = elseIf.Else;
             }
             else
             {
                 // else: +1 structural only
                 state.Total += 1;
-                Visit(elseClause.Statement!, state, nesting + 1);
+                Visit(elseClause.Statement, state, nesting + 1);
                 elseClause = null;
             }
         }
@@ -164,11 +148,6 @@ internal static class CognitiveComplexity
             // sees a kind change if it contains a different operator
             state.LastBinaryOp = kind;
             WalkLogicalOperand(binary.Right, state, nesting);
-        }
-        else if (binary.IsKind(SyntaxKind.CoalesceExpression))
-        {
-            // ?? is shorthand — no increment per SonarSource spec
-            Walk(binary, state, nesting);
         }
         else
         {
@@ -221,12 +200,10 @@ internal static class CognitiveComplexity
     {
         foreach (var sub in recursive.PositionalPatternClause?.Subpatterns
                             ?? Enumerable.Empty<SubpatternSyntax>())
-            if (sub.Pattern != null)
-                WalkPattern(sub.Pattern, state, nesting);
+            WalkPattern(sub.Pattern, state, nesting);
         foreach (var sub in recursive.PropertyPatternClause?.Subpatterns
                             ?? Enumerable.Empty<SubpatternSyntax>())
-            if (sub.Pattern != null)
-                WalkPattern(sub.Pattern, state, nesting);
+            WalkPattern(sub.Pattern, state, nesting);
     }
 
     static string? GetEnclosingMethodName(SyntaxNode body)
@@ -247,9 +224,8 @@ internal static class CognitiveComplexity
             var name = invocation.Expression switch
             {
                 IdentifierNameSyntax id => id.Identifier.Text,
-                MemberAccessExpressionSyntax { Name: IdentifierNameSyntax id }
-                    when invocation.Expression is MemberAccessExpressionSyntax ma
-                    && ma.Expression is ThisExpressionSyntax => id.Identifier.Text,
+                MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id } =>
+                    id.Identifier.Text,
                 _ => null,
             };
             if (name == methodName) return true;
@@ -271,15 +247,13 @@ internal static class CognitiveComplexity
             state.LastBinaryOp = mappedKind;
         }
 
-        // Walk left
-        WalkPatternOperand(pattern.Left, state, nesting, mappedKind);
+        WalkPatternOperand(pattern.Left, state, nesting);
         // Restore context for right subtree
         state.LastBinaryOp = mappedKind;
-        // Walk right
-        WalkPatternOperand(pattern.Right, state, nesting, mappedKind);
+        WalkPatternOperand(pattern.Right, state, nesting);
     }
 
-    static void WalkPatternOperand(PatternSyntax pattern, State state, int nesting, SyntaxKind parentKind)
+    static void WalkPatternOperand(PatternSyntax pattern, State state, int nesting)
     {
         // Unwrap parenthesized patterns
         while (pattern is ParenthesizedPatternSyntax paren)

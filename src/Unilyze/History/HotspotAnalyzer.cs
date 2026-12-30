@@ -45,26 +45,6 @@ internal sealed record HotspotResult(
 
 internal static class HotspotAnalyzer
 {
-    internal static IReadOnlyList<GitCommitRecord> ParseCommitLog(string gitLogOutput) =>
-        HotspotCommitParser.ParseCommitLog(gitLogOutput);
-
-    internal static (IReadOnlyList<GitCommitRecord> Included, int Excluded) ApplyBotFilter(
-        IReadOnlyList<GitCommitRecord> commits,
-        BotAuthorMatcher matcher,
-        bool botFilterEnabled) =>
-        HotspotChurnAggregator.ApplyBotFilter(commits, matcher, botFilterEnabled);
-
-    internal static double ComputeDecayWeight(
-        long commitTimestamp,
-        long anchorTimestamp,
-        TimeSpan halfLife) =>
-        HotspotChurnAggregator.ComputeDecayWeight(commitTimestamp, anchorTimestamp, halfLife);
-
-    internal static IReadOnlyList<FileChangeFrequency> AggregateFileChanges(
-        IReadOnlyList<GitCommitRecord> commits,
-        TimeSpan? halfLife) =>
-        HotspotChurnAggregator.AggregateFileChanges(commits, halfLife);
-
     internal static HotspotResult Analyze(
         IReadOnlyList<TypeMetrics> typeMetrics,
         IReadOnlyList<FileChangeFrequency> changeFrequencies,
@@ -114,17 +94,6 @@ internal static class HotspotAnalyzer
             context.BotCommitsExcluded,
             context.HalfLife);
     }
-
-    internal static IReadOnlyList<MethodHotspot> AnalyzeMethods(
-        string repoPath,
-        string targetFile,
-        IReadOnlyList<TypeMetrics> typeMetrics,
-        string since,
-        BotAuthorMatcher matcher,
-        bool botFilterEnabled,
-        TimeSpan? halfLife) =>
-        HotspotMethodAnalyzer.Analyze(
-            repoPath, targetFile, typeMetrics, since, matcher, botFilterEnabled, halfLife);
 
     public static string RunGitLog(string repoPath, string since) =>
         GitProcess.Run(

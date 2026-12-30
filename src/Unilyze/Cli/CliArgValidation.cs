@@ -5,8 +5,6 @@ internal static class CliArgValidation
     public static readonly string[] TopLevelCommands =
     [
         "diff", "hotspot", "dup", "query", "trend", "metrics", "schema", "statusline", "badge", "config",
-        "baseline", "calibrate", "triage", "skills", "help", "version",
-        "diff", "hotspot", "query", "trend", "metrics", "schema", "statusline", "badge", "config",
         "baseline", "calibrate", "triage", "mcp", "serve", "skills", "help", "version",
     ];
 
@@ -23,7 +21,7 @@ internal static class CliArgValidation
     };
 
     static readonly HashSet<string> NoValueOptions = new(StringComparer.Ordinal);
-    static readonly HashSet<string> ConfigValueOptions = NoValueOptions;
+    static readonly HashSet<string> HelpOnlyOptions = new(StringComparer.Ordinal) { "-h", "--help" };
 
     static readonly HashSet<string> ConfigBooleanOptions = new(StringComparer.Ordinal)
     {
@@ -97,11 +95,6 @@ internal static class CliArgValidation
         "-o", "--output",
     };
 
-    static readonly HashSet<string> CalibrateBooleanOptions = new(StringComparer.Ordinal)
-    {
-        "-h", "--help",
-    };
-
     static readonly HashSet<string> StatuslineValueOptions = new(StringComparer.Ordinal)
     {
         "-p", "--path", "--refresh", "--level", "--baseline",
@@ -129,21 +122,6 @@ internal static class CliArgValidation
         "--profile",
     };
 
-    static readonly HashSet<string> MetricsBooleanOptions = new(StringComparer.Ordinal)
-    {
-        "-h", "--help",
-    };
-
-    static readonly HashSet<string> SchemaBooleanOptions = new(StringComparer.Ordinal)
-    {
-        "-h", "--help",
-    };
-
-    static readonly HashSet<string> McpBooleanOptions = new(StringComparer.Ordinal)
-    {
-        "-h", "--help",
-    };
-
     static readonly HashSet<string> ServeValueOptions = new(StringComparer.Ordinal)
     {
         "-p", "--path", "--port", "--level", "--profile", "--exclude-dir", "-a", "--assembly",
@@ -160,11 +138,6 @@ internal static class CliArgValidation
         "-p", "--path", "-o", "--output", "--level",
     };
 
-    static readonly HashSet<string> BaselineCreateBooleanOptions = new(StringComparer.Ordinal)
-    {
-        "-h", "--help",
-    };
-
     public static readonly string[] BaselineSubcommands = ["create"];
 
     public static int ValidateAnalyzeOptions(string[] args) =>
@@ -172,20 +145,14 @@ internal static class CliArgValidation
 
     public static int ValidateConfigArgs(string[] args)
     {
-        if (CliArgValidationSupport.IsHelpRequest(args) || args.Length == 0)
-            return 0;
-
         var subcommandError = CliArgValidationSupport.ValidateSubcommand(args[0], ConfigSubcommands);
         return subcommandError != 0
             ? subcommandError
-            : CliArgValidationSupport.ValidateOptions(args[1..], ConfigValueOptions, ConfigBooleanOptions);
+            : CliArgValidationSupport.ValidateOptions(args[1..], NoValueOptions, ConfigBooleanOptions);
     }
 
     public static int ValidateSkillsArgs(string[] args)
     {
-        if (args.Length < 2 || CliArgValidationSupport.IsHelpRequest(args))
-            return 0;
-
         var subcommandError = CliArgValidationSupport.ValidateSubcommand(args[1], SkillsSubcommands);
         return subcommandError != 0
             ? subcommandError
@@ -193,7 +160,7 @@ internal static class CliArgValidation
     }
 
     public static int ValidateDiffArgs(string[] args) =>
-        CliArgValidationSupport.ValidateOptionsUnlessHelp(args, DiffValueOptions, DiffBooleanOptions);
+        CliArgValidationSupport.ValidateOptions(args, DiffValueOptions, DiffBooleanOptions);
 
     public static int ValidateHotspotArgs(string[] args) =>
         CliArgValidationSupport.ValidateOptionsAndPositionals(
@@ -206,10 +173,10 @@ internal static class CliArgValidation
         CliArgValidationSupport.ValidateOptionsAndPositionals(args, QueryValueOptions, QueryBooleanOptions, "query");
 
     public static int ValidateTrendArgs(string[] args) =>
-        CliArgValidationSupport.ValidateOptionsUnlessHelp(args, TrendValueOptions, TrendBooleanOptions);
+        CliArgValidationSupport.ValidateOptions(args, TrendValueOptions, TrendBooleanOptions);
 
     public static int ValidateCalibrateArgs(string[] args) =>
-        CliArgValidationSupport.ValidateOptionsUnlessHelp(args, CalibrateValueOptions, CalibrateBooleanOptions);
+        CliArgValidationSupport.ValidateOptions(args, CalibrateValueOptions, HelpOnlyOptions);
 
     public static int ValidateStatuslineArgs(string[] args) =>
         CliArgValidationSupport.ValidateOptionsAndPositionals(
@@ -220,28 +187,25 @@ internal static class CliArgValidation
 
     public static int ValidateMetricsArgs(string[] args) =>
         CliArgValidationSupport.ValidateOptionsAndPositionals(
-            args, MetricsValueOptions, MetricsBooleanOptions, "metrics");
+            args, MetricsValueOptions, HelpOnlyOptions, "metrics");
 
     public static int ValidateSchemaArgs(string[] args) =>
         CliArgValidationSupport.ValidateOptionsAndPositionals(
-            args, NoValueOptions, SchemaBooleanOptions, "schema");
+            args, NoValueOptions, HelpOnlyOptions, "schema");
 
     public static int ValidateMcpArgs(string[] args) =>
-        CliArgValidationSupport.ValidateOptionsAndPositionals(args, NoValueOptions, McpBooleanOptions, "mcp");
+        CliArgValidationSupport.ValidateOptionsAndPositionals(args, NoValueOptions, HelpOnlyOptions, "mcp");
 
     public static int ValidateServeArgs(string[] args) =>
         CliArgValidationSupport.ValidateOptionsAndPositionals(args, ServeValueOptions, ServeBooleanOptions, "serve");
 
     public static int ValidateBaselineArgs(string[] args)
     {
-        if (CliArgValidationSupport.IsHelpRequest(args) || args.Length == 0)
-            return 0;
-
         var subcommandError = CliArgValidationSupport.ValidateSubcommand(args[0], BaselineSubcommands);
         return subcommandError != 0
             ? subcommandError
             : CliArgValidationSupport.ValidateOptions(
-                args[1..], BaselineCreateValueOptions, BaselineCreateBooleanOptions);
+                args[1..], BaselineCreateValueOptions, HelpOnlyOptions);
     }
 
     public static int ValidateTopLevelCommand(string command) =>

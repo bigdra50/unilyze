@@ -21,17 +21,9 @@ internal static class BadgeStandardRunner
         out int exitCode)
     {
         exitCode = 0;
-        var resolved = config.ResolveAnalysisConfig();
-        var referenceSettings = ProgramHelpers.LoadReferenceAnalysisSettings(fullPath, opts);
+        var references = ProgramHelpers.LoadReferenceAnalysisSettings(fullPath, opts);
         var result = AnalysisPipeline.Build(
-            fullPath, null, null, config.ExcludeDirs, requestedLevel,
-            excludeGeneratedCode: !config.DisableGeneratedCodeExcludes,
-            applyAnyDepthExcludes: !config.DisableDefaultExcludes,
-            analysisConfig: resolved,
-            maxParallelism: config.MaxParallelism,
-            resolveNuget: referenceSettings.ResolveNuget,
-            includeGenerated: referenceSettings.IncludeGenerated,
-            targetFramework: referenceSettings.TargetFramework);
+            AnalysisBuildOptions.FromConfig(fullPath, config, references) with { RequestedLevel = requestedLevel });
 
         var effectiveBaseline = baselinePath ?? config.Baseline;
         var baselineError = ProgramHelpers.TryApplyBaseline(result, fullPath, effectiveBaseline, out result);

@@ -9,17 +9,13 @@ namespace Unilyze.Output;
 
 internal static class TrendHtmlFormatter
 {
-    static readonly string Template = LoadTemplate();
+    static readonly string Template = EmbeddedCliText.LoadEmbedded("Unilyze.Templates.trend.html");
 
-    public static string Generate(string trendJson, string inputDir, string? title = null)
+    public static string Generate(string trendJson, string inputDir)
     {
-        var pageTitle = title;
-        if (string.IsNullOrWhiteSpace(pageTitle))
-        {
-            pageTitle = Path.GetFileName(inputDir.TrimEnd('/', '\\'));
-            if (string.IsNullOrEmpty(pageTitle))
-                pageTitle = "Trend";
-        }
+        var pageTitle = Path.GetFileName(inputDir.TrimEnd('/', '\\'));
+        if (string.IsNullOrEmpty(pageTitle))
+            pageTitle = "Trend";
 
         var trend = JsonSerializer.Deserialize(trendJson, AnalysisJsonContext.Default.TrendResult)
             ?? throw new InvalidOperationException("Failed to parse trend JSON.");
@@ -58,14 +54,5 @@ internal static class TrendHtmlFormatter
         }
 
         return string.Join(" ", msgs);
-    }
-
-    static string LoadTemplate()
-    {
-        using var stream = typeof(TrendHtmlFormatter).Assembly
-            .GetManifestResourceStream("Unilyze.Templates.trend.html")
-            ?? throw new InvalidOperationException("Embedded resource not found: Unilyze.Templates.trend.html");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
     }
 }

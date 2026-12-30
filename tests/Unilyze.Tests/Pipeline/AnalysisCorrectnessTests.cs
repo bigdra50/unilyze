@@ -10,7 +10,7 @@ public sealed class AnalysisCorrectnessTests
             File.WriteAllText(Path.Combine(dir, "App.csproj"),
                 """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>""");
             File.WriteAllText(Path.Combine(dir, "A.cs"), code);
-            return AnalysisPipeline.Build(dir, null, null);
+            return AnalysisPipeline.Build(new(dir));
         }
         finally
         {

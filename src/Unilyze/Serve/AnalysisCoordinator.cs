@@ -32,21 +32,18 @@ internal sealed class AnalysisCoordinator : IDisposable
         _onFailed = onFailed;
     }
 
-    public long RequestAnalysis()
+    public void RequestAnalysis()
     {
-        long generation;
         lock (_generationGate)
-            generation = ++_requestedGeneration;
+            _requestedGeneration++;
         _wake.Set();
-        return generation;
     }
 
-    public void Start(bool requestInitialAnalysis = true)
+    public void Start()
     {
         _worker = new Thread(Loop) { IsBackground = true, Name = "unilyze-serve-analysis" };
         _worker.Start();
-        if (requestInitialAnalysis)
-            RequestAnalysis();
+        RequestAnalysis();
     }
 
     void Loop()

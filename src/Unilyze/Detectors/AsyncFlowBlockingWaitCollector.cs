@@ -85,11 +85,18 @@ internal static class AsyncFlowBlockingWaitCollector
         SemanticModel? model,
         List<BlockingWaitOccurrence> results)
     {
-        if (!TryGetGetAwaiterGetResultChain(invocation, out var receiverBeforeAwaiter))
+        if (invocation.Expression is not MemberAccessExpressionSyntax
+            {
+                Name.Identifier.Text: "GetResult",
+                Expression: InvocationExpressionSyntax
+                {
+                    Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "GetAwaiter" } getAwaiterAccess
+                }
+            })
             return;
 
         TryReportBlockingWait(new BlockingWaitReportContext(
-            receiverBeforeAwaiter,
+            getAwaiterAccess.Expression,
             invocation,
             "GetAwaiter().GetResult()",
             results,
@@ -107,60 +114,8 @@ internal static class AsyncFlowBlockingWaitCollector
         ctx.Results.Add(new BlockingWaitOccurrence(methodName, line, ctx.Pattern));
     }
 
-    static bool ShouldReportBlockingWait(BlockingWaitReportContext ctx)
-    {
-        if (ctx.Model is not null)
-        {
-            var typeInfo = ctx.Model.GetTypeInfo(ctx.Receiver).Type;
-            if (typeInfo is null)
-                return ctx.AllowSyntaxOnly;
-
-            return AsyncFlowTaskLikeTypes.IsTaskLike(typeInfo);
-        }
-
-        return ctx.AllowSyntaxOnly;
-    }
-
-    static bool TryGetGetAwaiterGetResultChain(
-        InvocationExpressionSyntax invocation,
-        out ExpressionSyntax receiverBeforeAwaiter)
-    {
-        receiverBeforeAwaiter = null!;
-
-        if (!TryGetGetResultAccess(invocation, out var getResultAccess))
-            return false;
-
-        if (!TryGetGetAwaiterAccess(getResultAccess, out var getAwaiterAccess))
-            return false;
-
-        receiverBeforeAwaiter = getAwaiterAccess.Expression;
-        return true;
-    }
-
-    static bool TryGetGetResultAccess(
-        InvocationExpressionSyntax invocation,
-        out MemberAccessExpressionSyntax getResultAccess)
-    {
-        getResultAccess = null!;
-        if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.Text: "GetResult" } access)
-            return false;
-
-        getResultAccess = access;
-        return true;
-    }
-
-    static bool TryGetGetAwaiterAccess(
-        MemberAccessExpressionSyntax getResultAccess,
-        out MemberAccessExpressionSyntax getAwaiterAccess)
-    {
-        getAwaiterAccess = null!;
-        if (getResultAccess.Expression is not InvocationExpressionSyntax getAwaiterInvocation)
-            return false;
-
-        if (getAwaiterInvocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.Text: "GetAwaiter" } access)
-            return false;
-
-        getAwaiterAccess = access;
-        return true;
-    }
+    static bool ShouldReportBlockingWait(BlockingWaitReportContext ctx) =>
+        ctx.Model?.GetTypeInfo(ctx.Receiver).Type is { } type
+            ? AsyncFlowTaskLikeTypes.IsTaskLike(type)
+            : ctx.AllowSyntaxOnly;
 }

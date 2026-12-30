@@ -13,14 +13,6 @@ internal static class UnityHotPathScanHelpers
         SemanticModel? Model,
         List<DetectedSmell> Smells);
 
-    sealed record HotPathTypeScan(
-        TypeDeclarationSyntax TypeDecl,
-        IReadOnlySet<string> HotPathMethodNames,
-        string TypeName,
-        SemanticModel? Model,
-        List<DetectedSmell> Smells,
-        Action<HotPathMethodScan> ScanMethod);
-
     internal static IReadOnlyList<DetectedSmell> Scan(
         TypeDeclarationSyntax typeDecl,
         SemanticModel? model,
@@ -32,28 +24,17 @@ internal static class UnityHotPathScanHelpers
 
         var typeName = SmellDetectorHelpers.GetTypeName(typeDecl);
         var smells = new List<DetectedSmell>();
-        ScanHotPathMembers(new HotPathTypeScan(
-            typeDecl, context.HotPathMethodNames, typeName, model, smells, scanMethod));
+        foreach (var method in typeDecl.Members.OfType<MethodDeclarationSyntax>())
+        {
+            var methodName = method.Identifier.Text;
+            if (!context.HotPathMethodNames.Contains(methodName))
+                continue;
+
+            if (((SyntaxNode?)method.Body ?? method.ExpressionBody) is { } scanRoot)
+                scanMethod(new HotPathMethodScan(scanRoot, typeName, methodName, model, smells));
+        }
+
         return smells;
-    }
-
-    static void ScanHotPathMembers(HotPathTypeScan request)
-    {
-        foreach (var member in request.TypeDecl.Members.OfType<MethodDeclarationSyntax>())
-            ScanHotPathMember(request, member);
-    }
-
-    static void ScanHotPathMember(HotPathTypeScan request, MethodDeclarationSyntax member)
-    {
-        if (!request.HotPathMethodNames.Contains(member.Identifier.Text))
-            return;
-
-        var scanRoot = (SyntaxNode?)member.Body ?? member.ExpressionBody;
-        if (scanRoot is null)
-            return;
-
-        request.ScanMethod(new HotPathMethodScan(
-            scanRoot, request.TypeName, member.Identifier.Text, request.Model, request.Smells));
     }
 
     internal static DetectedSmell CreateSmell(
@@ -82,11 +63,8 @@ internal static class UnityHotPathScanHelpers
 
     internal static bool IsUnityEngineNamespace(INamespaceSymbol? ns)
     {
-        if (ns is null)
-            return false;
-
-        var display = ns.ToDisplayString();
-        return display is "UnityEngine" or "global::UnityEngine"
-            || display.StartsWith("UnityEngine.", StringComparison.Ordinal);
+        var display = ns?.ToDisplayString();
+        return display == "UnityEngine"
+            || display?.StartsWith("UnityEngine.", StringComparison.Ordinal) == true;
     }
 }

@@ -39,7 +39,6 @@ internal static class CboCalculator
                 CollectNamedTypes(typeSymbol, coupledTypes);
         }
 
-        // Remove self and excluded types
         coupledTypes.RemoveWhere(t =>
             (containingType is not null && SymbolEqualityComparer.Default.Equals(t, containingType))
             || IsExcludedType(t));
@@ -78,22 +77,18 @@ internal static class CboCalculator
         var typeNames = new HashSet<string>(StringComparer.Ordinal);
         var selfName = typeDecl.Identifier.Text;
 
-        // Base list
         if (typeDecl.BaseList is not null)
         {
             foreach (var baseType in typeDecl.BaseList.Types)
                 CollectTypeNames(baseType.Type, typeNames);
         }
 
-        // Field types
         foreach (var field in typeDecl.Members.OfType<FieldDeclarationSyntax>())
             CollectTypeNames(field.Declaration.Type, typeNames);
 
-        // Property types
         foreach (var prop in typeDecl.Members.OfType<PropertyDeclarationSyntax>())
             CollectTypeNames(prop.Type, typeNames);
 
-        // Method signatures and bodies
         foreach (var method in typeDecl.Members.OfType<MethodDeclarationSyntax>())
         {
             CollectTypeNames(method.ReturnType, typeNames);
@@ -106,7 +101,6 @@ internal static class CboCalculator
             CollectBodyTypeNames(method.ExpressionBody, typeNames);
         }
 
-        // Constructor parameters and bodies
         foreach (var ctor in typeDecl.Members.OfType<ConstructorDeclarationSyntax>())
         {
             foreach (var param in ctor.ParameterList.Parameters)

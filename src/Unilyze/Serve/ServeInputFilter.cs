@@ -36,15 +36,9 @@ internal static class ServeInputFilter
         var segments = rel.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
         // Unity compiles to Library/ScriptAssemblies; everything else under Library is noise.
-        var underLibrary = segments.Length > 0
-            && string.Equals(segments[0], "Library", StringComparison.OrdinalIgnoreCase);
-        if (underLibrary)
-        {
-            var isScriptAssemblies = segments.Length > 1
-                && string.Equals(segments[1], "ScriptAssemblies", StringComparison.OrdinalIgnoreCase);
-            if (!isScriptAssemblies)
-                return false;
-        }
+        if (string.Equals(segments[0], "Library", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(segments.ElementAtOrDefault(1), "ScriptAssemblies", StringComparison.OrdinalIgnoreCase))
+            return false;
 
         // Exclude build/VCS/cache directories anywhere in the path.
         for (var i = 0; i < segments.Length - 1; i++)
@@ -56,7 +50,7 @@ internal static class ServeInputFilter
                 return false;
         }
 
-        var fileName = segments.Length > 0 ? segments[^1] : string.Empty;
+        var fileName = segments[^1];
 
         if (segments.Length > 1
             && string.Equals(segments[0], ".unilyze", StringComparison.OrdinalIgnoreCase))
