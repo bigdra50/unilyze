@@ -140,9 +140,9 @@ internal static class DIContainerAnalyzer
             var containerType = ResolveInjectContainerType(attrSyntax, model);
             var line = attrSyntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 
-            var targetType = GetInjectTargetType(attrSyntax);
-            results.Add(new DIRegistration(
-                targetType, targetType, containerType, null, filePath, line));
+            foreach (var targetType in GetInjectTargetTypes(attrSyntax))
+                results.Add(new DIRegistration(
+                    targetType, targetType, containerType, null, filePath, line));
         }
     }
 
@@ -195,16 +195,18 @@ internal static class DIContainerAnalyzer
         return null;
     }
 
-    static string GetInjectTargetType(AttributeSyntax attrSyntax)
+    static IEnumerable<string> GetInjectTargetTypes(AttributeSyntax attrSyntax)
     {
         var parent = attrSyntax.Parent?.Parent;
         return parent switch
         {
-            FieldDeclarationSyntax field => field.Declaration.Type.ToString(),
-            PropertyDeclarationSyntax prop => prop.Type.ToString(),
-            MethodDeclarationSyntax method => method.Identifier.Text,
-            ParameterSyntax param => param.Type?.ToString() ?? "Unknown",
-            _ => "Unknown"
+            FieldDeclarationSyntax field => [field.Declaration.Type.ToString()],
+            PropertyDeclarationSyntax prop => [prop.Type.ToString()],
+            // Methods and constructors are injected through their parameters
+            BaseMethodDeclarationSyntax method => method.ParameterList.Parameters
+                .Select(p => p.Type?.ToString() ?? "Unknown"),
+            ParameterSyntax param => [param.Type?.ToString() ?? "Unknown"],
+            _ => ["Unknown"]
         };
     }
 }

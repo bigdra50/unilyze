@@ -38,7 +38,8 @@ internal static class ParamsArrayDetector
                 continue;
 
             var lastParam = parameters[^1];
-            if (!lastParam.IsParams)
+            // A params span lives on the stack
+            if (!lastParam.IsParams || lastParam.Type.IsRefLikeType)
                 continue;
 
             var fixedParamCount = parameters.Length - 1;
@@ -51,6 +52,10 @@ internal static class ParamsArrayDetector
                 var lastArg = arguments[fixedParamCount];
                 var argTypeInfo = model.GetTypeInfo(lastArg.Expression);
                 if (argTypeInfo.Type is IArrayTypeSymbol)
+                    continue;
+                // Same for a collection passed to a params collection
+                if (lastParam.Type is not IArrayTypeSymbol
+                    && model.ClassifyConversion(lastArg.Expression, lastParam.Type).IsImplicit)
                     continue;
             }
 

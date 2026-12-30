@@ -74,4 +74,18 @@ public sealed class DirectoryGlobMatcherTests : IDisposable
         var name = DirectoryGlobMatcher.DeriveProjectName(pattern, match);
         Assert.Equal("b", name);
     }
+
+    [Fact]
+    public void Expand_PrefixedWildcard_MatchesByPrefix()
+    {
+        foreach (var name in new[] { "Game", "GameA", "GameB", "Tool" })
+            Directory.CreateDirectory(Path.Combine(_root, "mono", name, "Src"));
+        var pattern = Path.Combine(_root, "mono", "Game*");
+
+        var matches = DirectoryGlobMatcher.Expand([pattern]);
+
+        Assert.Equal(
+            ["Game", "GameA", "GameB"],
+            matches.Select(m => DirectoryGlobMatcher.DeriveProjectName(m.Pattern, m.Path)));
+    }
 }

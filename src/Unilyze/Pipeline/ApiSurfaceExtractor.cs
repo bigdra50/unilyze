@@ -95,7 +95,7 @@ internal static class ApiSurfaceExtractor
                 documentedPublic++;
 
             if (IsPublicOrProtectedMember(member))
-                publicSignatures.Add(RenderMemberSignature(member));
+                publicSignatures.Add(RenderMemberSignature(member).TrimStart());
         }
 
         return new TypeApiSurface(
@@ -281,18 +281,29 @@ internal static class ApiSurfaceExtractor
     static bool IsPublicOrProtected(SyntaxTokenList modifiers) =>
         modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword) || m.IsKind(SyntaxKind.ProtectedKeyword));
 
-    static bool IsPublicOrProtectedMember(MemberDeclarationSyntax member) =>
-        member switch
+    static bool IsPublicOrProtectedMember(MemberDeclarationSyntax member)
+    {
+        if (member is not (MethodDeclarationSyntax or PropertyDeclarationSyntax or FieldDeclarationSyntax
+            or EventDeclarationSyntax or EventFieldDeclarationSyntax or IndexerDeclarationSyntax
+            or ConstructorDeclarationSyntax))
+            return false;
+
+        return IsPublicOrProtected(member.Modifiers)
+            || member.Parent is InterfaceDeclarationSyntax && IsImplicitlyPublicInInterface(member);
+    }
+
+    static bool IsImplicitlyPublicInInterface(MemberDeclarationSyntax member)
+    {
+        if (member.Modifiers.Any(m => m.IsKind(SyntaxKind.PrivateKeyword) || m.IsKind(SyntaxKind.InternalKeyword)))
+            return false;
+
+        return member switch
         {
-            MethodDeclarationSyntax m => IsPublicOrProtected(m.Modifiers),
-            PropertyDeclarationSyntax p => IsPublicOrProtected(p.Modifiers),
-            FieldDeclarationSyntax f => IsPublicOrProtected(f.Modifiers),
-            EventDeclarationSyntax e => IsPublicOrProtected(e.Modifiers),
-            EventFieldDeclarationSyntax ef => IsPublicOrProtected(ef.Modifiers),
-            IndexerDeclarationSyntax i => IsPublicOrProtected(i.Modifiers),
-            ConstructorDeclarationSyntax c => IsPublicOrProtected(c.Modifiers),
-            _ => false
+            MethodDeclarationSyntax m => m.ExplicitInterfaceSpecifier is null,
+            BasePropertyDeclarationSyntax p => p.ExplicitInterfaceSpecifier is null,
+            _ => true
         };
+    }
 
     static string RenderTypeDeclaration(TypeDeclarationSyntax typeDecl)
     {

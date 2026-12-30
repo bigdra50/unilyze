@@ -409,4 +409,26 @@ public class DIContainerAnalyzerTests
         // The .To<T>() chain is syntactic; the fully qualified write surfaces the impl qualified name.
         Assert.Equal("Game.Services.Foo", reg.ImplementationTypeQualified);
     }
+
+    [Fact]
+    public void InjectMethodAndConstructor_ReportParameterTypes()
+    {
+        var regs = AnalyzeSyntactic("""
+            class C {
+                [Inject] void Construct(Settings s, IBar b) { }
+                [Inject] C(IFoo f) { }
+            }
+            """);
+        Assert.Equal(["Settings", "IBar", "IFoo"], regs.Select(r => r.ServiceType));
+    }
+
+    [Theory]
+    [InlineData("new Settings()")]
+    [InlineData("(Settings)x")]
+    public void VContainer_RegisterInstance_TakesTypeFromExpression(string argument)
+    {
+        var reg = Assert.Single(AnalyzeSyntactic(
+            $"class I {{ void Configure(object builder) {{ builder.RegisterInstance({argument}); }} }}"));
+        Assert.Equal("Settings", reg.ServiceType);
+    }
 }

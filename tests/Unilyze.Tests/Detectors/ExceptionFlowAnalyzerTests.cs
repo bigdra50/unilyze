@@ -310,4 +310,22 @@ public class ExceptionFlowAnalyzerTests
         Assert.Single(result.MissingInnerExceptions);
         Assert.Single(result.SystemExceptionThrows);
     }
+
+    [Fact]
+    public void NestedTypeOccurrences_AreNotCountedForOuterType()
+    {
+        const string code = """
+            class Outer {
+                class Inner { void M() { try { } catch { throw new System.Exception(); } } }
+            }
+            """;
+
+        var outer = ExceptionFlowAnalyzer.Analyze(RoslynTestHelper.GetType(code, "Outer"), null);
+        var inner = ExceptionFlowAnalyzer.Analyze(RoslynTestHelper.GetType(code, "Inner"), null);
+
+        Assert.Empty(outer.CatchAllClauses);
+        Assert.Empty(outer.SystemExceptionThrows);
+        Assert.Single(inner.CatchAllClauses);
+        Assert.Single(inner.SystemExceptionThrows);
+    }
 }

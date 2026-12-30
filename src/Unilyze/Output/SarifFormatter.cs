@@ -15,6 +15,8 @@ internal static class SarifFormatter
 
     public const string FingerprintKey = "unilyzeFingerprint/v1";
 
+    public static IEnumerable<string> RuleIds => RuleDefinitions.Select(r => r.RuleId);
+
     static readonly (string RuleId, CodeSmellKind Kind, string ShortDescription)[] RuleDefinitions =
     [
         ("UNI001", CodeSmellKind.GodClass, "God class detected"),

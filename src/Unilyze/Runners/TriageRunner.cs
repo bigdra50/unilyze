@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Unilyze.Findings;
 using Unilyze.Discovery;
 using Unilyze.Config;
@@ -64,7 +65,7 @@ internal static class TriageRunner
             Console.Error.WriteLine($"Written to {outputPath}");
             return 0;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -104,7 +105,7 @@ internal static class TriageRunner
 
             return 0;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -137,7 +138,7 @@ internal static class TriageRunner
             Console.Error.WriteLine($"Pruned {removed} stale verdict(s) from {resolvedPath}");
             return 0;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;

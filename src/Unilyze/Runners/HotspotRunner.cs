@@ -58,7 +58,10 @@ internal static class HotspotRunner
                 var json = File.ReadAllText(input);
                 var result = JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.AnalysisResult)
                              ?? throw new InvalidOperationException($"Failed to parse: {input}");
-                typeMetrics = result.TypeMetrics ?? [];
+                typeMetrics = HotspotSnapshotPaths.Resolve(
+                    result.TypeMetrics ?? [], result.ProjectPath, path, ProgramHelpers.ResolveProjectRoot(path));
+                if (typeMetrics.Count > 0 && !typeMetrics.Any(t => HotspotSnapshotPaths.ExistsUnder(t.FilePath, path)))
+                    Console.Error.WriteLine($"Warning: no file of {input} exists under {path}. Pass its project with -p.");
             }
             else
             {

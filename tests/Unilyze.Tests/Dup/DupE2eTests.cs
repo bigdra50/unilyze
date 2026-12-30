@@ -97,4 +97,28 @@ public sealed class DupE2eTests : IDisposable
         var summary = JsonDocument.Parse(stdout).RootElement.GetProperty("summary");
         Assert.True(summary.GetProperty("suppressedPairCount").GetInt32() >= 1);
     }
+
+    [Fact]
+    public void Dup_FileIncludedByTwoProjects_IsReadOnce()
+    {
+        var root = Path.Combine(_tempDir, "shared");
+        Directory.CreateDirectory(root);
+        File.Copy(Path.Combine(_tempDir, "Assets", "Scripts", "CloneA.cs"), Path.Combine(root, "S.cs"));
+        foreach (var name in new[] { "One", "Two" })
+        {
+            Directory.CreateDirectory(Path.Combine(root, name));
+            File.WriteAllText(Path.Combine(root, name, name + ".csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+                  <ItemGroup><Compile Include="..\S.cs" /></ItemGroup>
+                </Project>
+                """);
+        }
+
+        var (exitCode, stdout, stderr) = IncrementalCliHelper.Run("dup", "-p", root, "-f", "json");
+
+        Assert.True(exitCode == 0, stderr);
+        using var doc = JsonDocument.Parse(stdout);
+        Assert.Equal(1, doc.RootElement.GetProperty("summary").GetProperty("analyzedFiles").GetInt32());
+    }
 }

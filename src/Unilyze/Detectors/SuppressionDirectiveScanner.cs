@@ -248,9 +248,6 @@ internal sealed class SuppressionIndex
 
                 Console.Error.WriteLine($"Warning: Unknown rule id '{token}' in unilyze-disable comment; ignoring.");
             }
-
-            if (kinds.Count == 0)
-                kinds = null;
         }
 
         entry = new SuppressionEntry(kinds, justification);

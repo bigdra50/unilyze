@@ -1,5 +1,6 @@
 namespace Unilyze.Detectors;
 
+using Unilyze.Pipeline;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -26,7 +27,7 @@ internal static class AsyncFlowBlockingWaitCollector
         SemanticModel? model,
         List<BlockingWaitOccurrence> results)
     {
-        foreach (var memberAccess in typeDecl.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
+        foreach (var memberAccess in typeDecl.DescendantsOutsideNestedTypes<MemberAccessExpressionSyntax>())
         {
             if (!IsStandaloneResultAccess(memberAccess))
                 continue;
@@ -53,7 +54,7 @@ internal static class AsyncFlowBlockingWaitCollector
         SemanticModel? model,
         List<BlockingWaitOccurrence> results)
     {
-        foreach (var invocation in typeDecl.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        foreach (var invocation in typeDecl.DescendantsOutsideNestedTypes<InvocationExpressionSyntax>())
         {
             if (TryCollectWaitInvocation(invocation, model, results))
                 continue;

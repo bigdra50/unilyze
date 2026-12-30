@@ -19,13 +19,6 @@ internal static class HotspotPathHelper
                 return freq;
         }
 
-        var fileName = Path.GetFileName(filePath);
-        foreach (var kv in changeByRelPath)
-        {
-            if (Path.GetFileName(kv.Key).Equals(fileName, StringComparison.OrdinalIgnoreCase))
-                return kv.Value;
-        }
-
         return null;
     }
 

@@ -60,7 +60,7 @@ internal static class LcomCalculator
 
         foreach (var field in typeDecl.Members.OfType<FieldDeclarationSyntax>())
         {
-            if (field.Modifiers.Any(SyntaxKind.StaticKeyword)) continue;
+            if (field.Modifiers.Any(SyntaxKind.StaticKeyword) || field.Modifiers.Any(SyntaxKind.ConstKeyword)) continue;
             foreach (var variable in field.Declaration.Variables)
                 fields.Add(variable.Identifier.Text);
         }

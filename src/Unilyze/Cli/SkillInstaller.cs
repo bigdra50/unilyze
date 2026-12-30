@@ -20,7 +20,7 @@ static class SkillInstaller
 
     public static int Run(string[] args)
     {
-        if (args.Length < 2)
+        if (args.Length < 2 || CliArgValidationSupport.IsHelpRequest(args[1..]))
             return PrintUsage();
 
         var usageError = CliArgValidation.ValidateSkillsArgs(args);
