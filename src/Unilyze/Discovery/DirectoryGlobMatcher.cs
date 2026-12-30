@@ -45,7 +45,7 @@ internal static class DirectoryGlobMatcher
         }
 
         var baseDir = ResolveGlobBaseDir(pattern, wildcardIndex);
-        var globPart = pattern[wildcardIndex..];
+        var globPart = pattern[GetFirstWildcardSegmentStart(pattern, wildcardIndex)..];
         var segments = globPart.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
         foreach (var match in MatchSegments(baseDir, segments, 0))
             yield return Path.GetFullPath(match);
@@ -59,12 +59,14 @@ internal static class DirectoryGlobMatcher
 
     static string ResolveGlobBaseDir(string pattern, int wildcardIndex)
     {
-        var dirPart = pattern[..wildcardIndex]
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, '/');
+        var dirPart = pattern[..GetFirstWildcardSegmentStart(pattern, wildcardIndex)];
         return string.IsNullOrEmpty(dirPart)
             ? Directory.GetCurrentDirectory()
-            : Path.GetFullPath(dirPart);
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(dirPart));
     }
+
+    static int GetFirstWildcardSegmentStart(string pattern, int wildcardIndex) =>
+        pattern.LastIndexOfAny(['/', '\\'], wildcardIndex) + 1;
 
     static IEnumerable<string> MatchSegments(string currentDir, string[] segments, int index)
     {

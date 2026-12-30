@@ -289,4 +289,19 @@ public class CsprojParserTests : IDisposable
         Assert.Single(result);
         Assert.Equal(Path.GetFullPath(validPath), result[0]);
     }
+
+    [Fact]
+    public void TryParse_BackslashHintPath_IsResolved()
+    {
+        var path = CreateTempFile("""
+            <Project><ItemGroup>
+              <Reference Include="Foo"><HintPath>libs\Foo.dll</HintPath></Reference>
+            </ItemGroup></Project>
+            """);
+        var dll = Path.Combine(Path.GetDirectoryName(path)!, "libs", "Foo.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+        File.WriteAllText(dll, "");
+
+        Assert.Equal([dll], CsprojParser.TryParse(path)!.ReferencePaths);
+    }
 }

@@ -81,7 +81,7 @@ internal static class CsprojParser
             var hintPath = reference.Element(ns + "HintPath")?.Value;
             if (hintPath is not null)
             {
-                var fullPath = Path.GetFullPath(Path.Combine(csprojDir, hintPath));
+                var fullPath = Path.GetFullPath(Path.Combine(csprojDir, hintPath.Replace('\\', Path.DirectorySeparatorChar)));
                 if (File.Exists(fullPath))
                     paths.Add(fullPath);
             }
