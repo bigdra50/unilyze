@@ -475,7 +475,7 @@ static class DependencyBuilder
 
     static IReadOnlyList<string> ExtractAllTypeNames(string typeName)
     {
-        typeName = typeName.TrimEnd('?');
+        typeName = StripNullableAndArraySuffixes(typeName);
         if (string.IsNullOrEmpty(typeName)) return [];
 
         var result = new List<string>();
@@ -497,6 +497,15 @@ static class DependencyBuilder
         }
 
         return result;
+    }
+
+    // List<Foo>?[,][]? -> List<Foo>
+    static string StripNullableAndArraySuffixes(string typeName)
+    {
+        typeName = typeName.TrimEnd('?', ' ');
+        while (typeName.EndsWith(']') && typeName.LastIndexOf('[') is >= 0 and var rankStart)
+            typeName = typeName[..rankStart].TrimEnd('?', ' ');
+        return typeName;
     }
 
     static string[] SplitGenericArgs(string args)

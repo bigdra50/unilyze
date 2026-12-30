@@ -22,23 +22,41 @@ internal static class CycleDetector
     public static IReadOnlyList<CyclicDependency> DetectTypeCycles(
         IReadOnlyList<TypeDependency> dependencies)
     {
+        // Types are compared by id, because types in different namespaces may share a name
+        var nameById = dependencies
+            .SelectMany(d => new[] { (Id: d.FromTypeId, Name: d.FromType), (Id: d.ToTypeId, Name: d.ToType) })
+            .Where(t => t.Id is not null)
+            .DistinctBy(t => t.Id)
+            .ToDictionary(t => t.Id!, t => t.Name);
+        var idsByName = nameById.ToLookup(p => p.Value, p => p.Key);
+
         var adjacency = new Dictionary<string, List<string>>();
         foreach (var dep in dependencies)
         {
-            if (!adjacency.TryGetValue(dep.FromType, out var list))
+            var from = dep.FromTypeId ?? FindId(dep.FromType);
+            var to = dep.ToTypeId ?? FindId(dep.ToType);
+            if (!adjacency.TryGetValue(from, out var list))
             {
                 list = [];
-                adjacency[dep.FromType] = list;
+                adjacency[from] = list;
             }
-            if (!list.Contains(dep.ToType))
-                list.Add(dep.ToType);
+            if (!list.Contains(to))
+                list.Add(to);
 
-            adjacency.TryAdd(dep.ToType, []);
+            adjacency.TryAdd(to, []);
         }
 
         return new TarjanScc(adjacency).FindCycles()
-            .Select(scc => new CyclicDependency(scc, CycleLevel.Type))
+            .Select(scc => new CyclicDependency(
+                scc.Select(id => nameById.GetValueOrDefault(id, id)).ToList(), CycleLevel.Type))
             .ToList();
+
+        // Some dependencies, such as those from DI registrations, may lack an id
+        string FindId(string name)
+        {
+            var ids = idsByName[name].Take(2).ToList();
+            return ids.Count == 1 ? ids[0] : name;
+        }
     }
 
     public static IReadOnlyList<CyclicDependency> DetectAssemblyCycles(

@@ -112,6 +112,14 @@ internal static class MemberBodyEnumerator
 
     static IEnumerable<ExecutableMember> EnumerateIndexer(IndexerDeclarationSyntax indexer)
     {
+        if (indexer.ExpressionBody is { } exprBody)
+        {
+            const string getterName = "this_get";
+            yield return new(exprBody, getterName);
+            foreach (var local in EnumerateNestedLocalFunctions(exprBody, getterName))
+                yield return local;
+        }
+
         if (indexer.AccessorList is null)
             yield break;
 

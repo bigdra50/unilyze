@@ -157,4 +157,24 @@ public sealed class ApiSurfaceExtractorTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Extract_InterfaceMembers_ArePublicByDefault()
+    {
+        const string code = """
+            public interface ISvc : System.IDisposable
+            {
+                void Run(int x);
+                string Name { get; }
+                private void Helper() { }
+                void System.IDisposable.Dispose() { }
+            }
+            """;
+        var surface = Assert.Single(ApiSurfaceExtractor.Extract([CSharpSyntaxTree.ParseText(code)], []));
+
+        Assert.Equal(
+            ["public interface ISvc : System.IDisposable", "void Run(int x)", "string Name { ... }"],
+            surface.PublicSignatures);
+        Assert.Equal(2, surface.PublicMemberCount);
+    }
 }
