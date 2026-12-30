@@ -54,8 +54,7 @@ static class SarifFormattingHelpers
         CodeSmell smell,
         TypeMetrics typeMetrics,
         string projectPath,
-        string? smellFilePath,
-        int? occurrenceIndex = null)
+        string? smellFilePath)
     {
         var level = smell.Severity == SmellSeverity.Critical ? "error" : "warning";
         var messageText = smell.MethodName is not null
@@ -67,7 +66,7 @@ static class SarifFormattingHelpers
             : GetRelativePath(projectPath, typeMetrics.FilePath);
 
         var fingerprint = smell.Id ?? ComputeFingerprint(
-            ruleId, relativePath, smell.TypeName, smell.MethodName, occurrenceIndex ?? 0);
+            ruleId, relativePath, smell.TypeName, smell.MethodName, 0);
 
         var resultObj = new JsonObject
         {

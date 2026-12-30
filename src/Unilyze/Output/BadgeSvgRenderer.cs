@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Net;
 using System.Text;
 
 namespace Unilyze.Output;
@@ -32,67 +32,25 @@ internal static class BadgeSvgRenderer
         var ltl = (int)Math.Round(labelTextWidth * 10);
         var mtl = (int)Math.Round(messageTextWidth * 10);
 
-        var escapedLabel = EscapeXml(label);
-        var escapedMessage = EscapeXml(message);
+        var escapedLabel = WebUtility.HtmlEncode(label);
+        var escapedMessage = WebUtility.HtmlEncode(message);
         var ariaLabel = $"{escapedLabel}: {escapedMessage}";
-
-        var inv = CultureInfo.InvariantCulture;
-        var sb = new StringBuilder();
-        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"");
-        sb.Append(w.ToString(inv));
-        sb.Append("\" height=\"20\" role=\"img\" aria-label=\"");
-        sb.Append(ariaLabel);
-        sb.Append("\">");
 
         // Embed the analysis level as an XML comment inside the root so degraded badges are
         // traceable, while keeping the output starting with the <svg> element (issue 16).
-        if (!string.IsNullOrEmpty(badge.AnalysisLevel))
-        {
-            sb.Append("<!-- unilyze analysisLevel: ");
-            sb.Append(EscapeXmlComment(badge.AnalysisLevel));
-            sb.Append(" -->");
-        }
+        var levelComment = string.IsNullOrEmpty(badge.AnalysisLevel)
+            ? ""
+            : $"<!-- unilyze analysisLevel: {EscapeXmlComment(badge.AnalysisLevel)} -->";
 
-        sb.Append("<title>");
-        sb.Append(ariaLabel);
-        sb.Append("</title><linearGradient id=\"s\" x2=\"0\" y2=\"100%\"><stop offset=\"0\" stop-color=\"#bbb\" stop-opacity=\".1\"/><stop offset=\"1\" stop-opacity=\".1\"/></linearGradient><clipPath id=\"r\"><rect width=\"");
-        sb.Append(w.ToString(inv));
-        sb.Append("\" height=\"20\" rx=\"3\" fill=\"#fff\"/></clipPath><g clip-path=\"url(#r)\"><rect width=\"");
-        sb.Append(lw.ToString(inv));
-        sb.Append("\" height=\"20\" fill=\"#555\"/><rect x=\"");
-        sb.Append(lw.ToString(inv));
-        sb.Append("\" width=\"");
-        sb.Append(mw.ToString(inv));
-        sb.Append("\" height=\"20\" fill=\"");
-        sb.Append(hex);
-        sb.Append("\"/><rect width=\"");
-        sb.Append(w.ToString(inv));
-        sb.Append("\" height=\"20\" fill=\"url(#s)\"/></g><g fill=\"#fff\" text-anchor=\"middle\" font-family=\"Verdana,Geneva,DejaVu Sans,sans-serif\" text-rendering=\"geometricPrecision\" font-size=\"110\"><text aria-hidden=\"true\" x=\"");
-        sb.Append(lx.ToString(inv));
-        sb.Append("\" y=\"150\" fill=\"#010101\" fill-opacity=\".3\" transform=\"scale(.1)\" textLength=\"");
-        sb.Append(ltl.ToString(inv));
-        sb.Append("\">");
-        sb.Append(escapedLabel);
-        sb.Append("</text><text x=\"");
-        sb.Append(lx.ToString(inv));
-        sb.Append("\" y=\"140\" transform=\"scale(.1)\" textLength=\"");
-        sb.Append(ltl.ToString(inv));
-        sb.Append("\">");
-        sb.Append(escapedLabel);
-        sb.Append("</text><text aria-hidden=\"true\" x=\"");
-        sb.Append(mx.ToString(inv));
-        sb.Append("\" y=\"150\" fill=\"#010101\" fill-opacity=\".3\" transform=\"scale(.1)\" textLength=\"");
-        sb.Append(mtl.ToString(inv));
-        sb.Append("\">");
-        sb.Append(escapedMessage);
-        sb.Append("</text><text x=\"");
-        sb.Append(mx.ToString(inv));
-        sb.Append("\" y=\"140\" transform=\"scale(.1)\" textLength=\"");
-        sb.Append(mtl.ToString(inv));
-        sb.Append("\">");
-        sb.Append(escapedMessage);
-        sb.Append("</text></g></svg>");
-        return sb.ToString();
+        return $"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="20" role="img" aria-label="{ariaLabel}">{levelComment}"""
+            + $"""<title>{ariaLabel}</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>"""
+            + $"""<clipPath id="r"><rect width="{w}" height="20" rx="3" fill="#fff"/></clipPath>"""
+            + $"""<g clip-path="url(#r)"><rect width="{lw}" height="20" fill="#555"/><rect x="{lw}" width="{mw}" height="20" fill="{hex}"/><rect width="{w}" height="20" fill="url(#s)"/></g>"""
+            + """<g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">"""
+            + $"""<text aria-hidden="true" x="{lx}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="{ltl}">{escapedLabel}</text>"""
+            + $"""<text x="{lx}" y="140" transform="scale(.1)" textLength="{ltl}">{escapedLabel}</text>"""
+            + $"""<text aria-hidden="true" x="{mx}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="{mtl}">{escapedMessage}</text>"""
+            + $"""<text x="{mx}" y="140" transform="scale(.1)" textLength="{mtl}">{escapedMessage}</text></g></svg>""";
     }
 
     static double Measure(string text)
@@ -111,14 +69,6 @@ internal static class BadgeSvgRenderer
     // XML comments cannot contain "--"; collapse any occurrence defensively.
     static string EscapeXmlComment(string text) =>
         text.Replace("--", "-");
-
-    static string EscapeXml(string text) =>
-        text
-            .Replace("&", "&amp;")
-            .Replace("<", "&lt;")
-            .Replace(">", "&gt;")
-            .Replace("\"", "&quot;")
-            .Replace("'", "&#39;");
 
     // The colors that BadgeFormatter uses; lightgrey is the default.
     static string ResolveColor(string color) => color switch

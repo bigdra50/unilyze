@@ -44,7 +44,7 @@ public sealed class HtmlFormatterTests
     }
 
     [Fact]
-    public void GenerateWithDiff_EmbedsDiffData()
+    public void Generate_WithDiff_EmbedsDiffData()
     {
         var before = MakeResultWithType(codeHealth: 8.0, maxCogCC: 5);
         var after = MakeResultWithType(codeHealth: 6.0, maxCogCC: 12);
@@ -53,7 +53,7 @@ public sealed class HtmlFormatterTests
         var afterJson = JsonSerializer.Serialize(after, AnalysisJsonContext.Default.AnalysisResult);
         var diffJson = JsonSerializer.Serialize(diff, AnalysisJsonContext.Default.DiffResult);
 
-        var html = HtmlFormatter.GenerateWithDiff(afterJson, diffJson, after.ProjectPath);
+        var html = HtmlFormatter.Generate(afterJson, after.ProjectPath, diffJson);
 
         Assert.DoesNotContain("__DIFF_DATA_PLACEHOLDER__", html);
         Assert.Contains("\"degraded\":", html);

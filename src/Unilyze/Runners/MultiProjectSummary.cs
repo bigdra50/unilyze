@@ -83,7 +83,7 @@ internal static class MultiProjectSummary
                 summary.EffectiveWorstDecileCodeHealth),
             BadgeMetric.Mi => summary.AverageMaintainabilityIndex.ToString("F0", CultureInfo.InvariantCulture),
             BadgeMetric.Smells => summary.WarningCount.ToString(CultureInfo.InvariantCulture),
-            BadgeMetric.Energy => (summary.HotPathSmellCount / (double)summary.HotPathMethodCount)
+            BadgeMetric.Energy => summary.EnergyPressure
                 .ToString("F2", CultureInfo.InvariantCulture),
             _ => "n/a",
         };

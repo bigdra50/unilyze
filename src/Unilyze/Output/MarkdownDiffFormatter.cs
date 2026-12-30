@@ -25,9 +25,20 @@ internal static class MarkdownDiffFormatter
         sb.AppendLine();
         AppendTypeCountTable(sb, diff);
         sb.AppendLine();
-        MarkdownDeltaScoreFormatter.Append(sb, diff);
+        AppendDeltaScore(sb, diff);
         AppendWorstDegraded(sb, diff);
         return sb.ToString().TrimEnd() + Environment.NewLine;
+    }
+
+    static void AppendDeltaScore(StringBuilder sb, DiffResult diff)
+    {
+        sb.AppendLine("### Delta risk");
+        sb.AppendLine();
+        sb.AppendLine("| Metric | Value |");
+        sb.AppendLine("| --- | --- |");
+        sb.AppendLine($"| deltaScore | {Fmt(diff.DeltaScore)} |");
+        sb.AppendLine($"| Low-risk changes | {diff.LowRiskChangeCount} |");
+        sb.AppendLine($"| High-risk changes | {diff.HighRiskChangeCount} |");
     }
 
     static string VerdictLine(DiffResult diff, DiffGateResult? gate, double? deltaThreshold)
@@ -167,5 +178,5 @@ internal static class MarkdownDiffFormatter
     static string FormatIntDelta(int delta) =>
         delta > 0 ? $"+{delta}" : delta.ToString(CultureInfo.InvariantCulture);
 
-    internal static string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    static string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

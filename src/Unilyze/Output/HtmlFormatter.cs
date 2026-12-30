@@ -4,13 +4,7 @@ namespace Unilyze.Output;
 
 internal static class HtmlFormatter
 {
-    public static string Generate(string analysisJson, string projectPath) =>
-        Render(analysisJson, diffJson: "null", projectPath);
-
-    public static string GenerateWithDiff(string analysisJson, string diffJson, string projectPath) =>
-        Render(analysisJson, diffJson, projectPath);
-
-    static string Render(string analysisJson, string diffJson, string projectPath)
+    public static string Generate(string analysisJson, string projectPath, string diffJson = "null")
     {
         var title = Path.GetFileName(projectPath.TrimEnd('/').TrimEnd('\\'));
         if (string.IsNullOrEmpty(title)) title = "Unity Project";

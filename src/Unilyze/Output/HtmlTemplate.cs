@@ -1,12 +1,12 @@
+using Unilyze.Cli;
 using System.Text;
 
 namespace Unilyze.Output;
 
 internal static class HtmlTemplate
 {
-    // The viewer markup lives in Templates/viewer.html (embedded resource) so it can be
-    // edited with HTML tooling instead of inside a 2,400-line C# string literal.
-    internal static string Value { get; } = LoadEmbedded("Unilyze.Templates.viewer.html");
+    // Built from Templates/viewer/ by combine.py.
+    internal static string Value { get; } = EmbeddedCliText.LoadEmbedded("Unilyze.Templates.viewer.html");
 
     internal static string VendorScripts { get; } = BuildVendorScripts();
 
@@ -27,19 +27,11 @@ internal static class HtmlTemplate
 
     static void AppendInlineScript(StringBuilder sb, string resourceName, string attributionComment)
     {
-        var payload = LoadEmbedded(resourceName)
+        var payload = EmbeddedCliText.LoadEmbedded(resourceName)
             .Replace("</script", "<\\/script", StringComparison.Ordinal);
         sb.AppendLine(attributionComment);
         sb.Append("<script>");
         sb.Append(payload);
         sb.AppendLine("</script>");
-    }
-
-    static string LoadEmbedded(string resourceName)
-    {
-        using var stream = typeof(HtmlTemplate).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded resource not found: {resourceName}");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
     }
 }
