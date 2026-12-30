@@ -167,4 +167,19 @@ public class ParamsArrayDetectorTests
             """);
         Assert.Empty(results);
     }
+
+    [Theory]
+    [InlineData("System.Collections.Generic.List<int>")]
+    [InlineData("System.Collections.Generic.IEnumerable<int>")]
+    [InlineData("System.Collections.Generic.IReadOnlyList<int>")]
+    public void ParamsCollection_DetectsOnlyTheImplicitAllocation(string type)
+    {
+        var results = Detect($$"""
+            class C {
+                static void P(params {{type}} a) { }
+                void Foo(System.Collections.Generic.List<int> list) { P(1, 2); P(list); }
+            }
+            """);
+        Assert.Equal(2, Assert.Single(results).ArgCount);
+    }
 }

@@ -153,7 +153,7 @@ internal static class ConfigRunner
     static void PrintEffectiveRules(ResolvedAnalysisConfig resolved)
     {
         Console.WriteLine("  rules:");
-        foreach (var ruleId in SarifFormatter.RuleIds)
+        foreach (var ruleId in SarifFormatter.RuleIds.Order(StringComparer.Ordinal))
             Console.WriteLine($"    {ruleId}: {RuleState(ruleId, resolved)}");
     }
 

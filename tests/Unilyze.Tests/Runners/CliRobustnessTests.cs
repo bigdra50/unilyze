@@ -43,6 +43,9 @@ public sealed class CliRobustnessTests : IDisposable
         return TestProcessRunner.Run(psi);
     }
 
+    static (int ExitCode, string StdOut, string StdErr) RunCliIn(string workingDirectory, params string[] args) =>
+        RunIn(workingDirectory, IncrementalCliHelper.DotnetHostPath, [IncrementalCliHelper.AppDllPath, .. args]);
+
     static void AssertOneLineError((int ExitCode, string StdOut, string StdErr) run)
     {
         Assert.Equal(1, run.ExitCode);
@@ -182,6 +185,51 @@ public sealed class CliRobustnessTests : IDisposable
             Assert.Equal(3, counts["Player"]);
             Assert.Equal(1, counts["Untouched"]);
         }
+    }
+
+    [Fact]
+    public void Hotspot_Snapshot_WorksFromOtherDirectoriesAndCheckouts()
+    {
+        void Git(string dir, params string[] args)
+        {
+            var run = RunIn(dir, "git",
+                ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", .. args]);
+            Assert.True(run.ExitCode == 0, run.StdErr);
+        }
+
+        const string body = "public class {0} {{ public void M(int x) {{ if (x > 0) {{ if (x > 1) {{ }} }} }} }}";
+        var repo = Path.Combine(_tempDir, "repo");
+        Write("repo/game/Game.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"/>");
+        Write("repo/game/A/Program.cs", string.Format(body, "Busy"));
+        Git(repo, "init", "-q");
+        Git(repo, "add", "-A");
+        Git(repo, "commit", "-qm", "one");
+        Git(_tempDir, "clone", "-q", "repo", "clone");
+
+        var game = Path.Combine(repo, "game");
+        var relative = Path.Combine(_tempDir, "relative.json");
+        var absolute = Path.Combine(_tempDir, "absolute.json");
+        Assert.Equal(0, RunCliIn(repo, "-p", "game", "-f", "json", "-o", relative).ExitCode);
+        Assert.Equal(0, RunCliIn(repo, "-p", game, "-f", "json", "-o", absolute).ExitCode);
+
+        foreach (var (dir, path, snapshot) in new[]
+                 {
+                     (game, ".", relative),
+                     (repo, "game", relative),
+                     (Path.Combine(_tempDir, "clone"), "game", absolute),
+                 })
+        {
+            var run = RunCliIn(dir, "hotspot", "-p", path, "-i", snapshot);
+            Assert.True(run.ExitCode == 0, run.StdErr);
+            using var doc = JsonDocument.Parse(run.StdOut);
+            var hotspot = Assert.Single(doc.RootElement.GetProperty("hotspots").EnumerateArray());
+            Assert.Equal(1, hotspot.GetProperty("changeCount").GetInt32());
+        }
+
+        Write("elsewhere/readme.txt", "");
+        Git(Path.Combine(_tempDir, "elsewhere"), "init", "-q");
+        Git(Path.Combine(_tempDir, "elsewhere"), "commit", "-qm", "empty", "--allow-empty");
+        Assert.Contains("Warning", RunCliIn(Path.Combine(_tempDir, "elsewhere"), "hotspot", "-i", absolute).StdErr);
     }
 
     [Fact]
