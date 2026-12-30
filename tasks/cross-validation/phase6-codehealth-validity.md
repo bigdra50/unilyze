@@ -14,13 +14,13 @@ Re-measured with current unilyze (`metricsVersion: 3`, `--level syntax`). Repos 
 | VContainer | hadashiA/VContainer | `d9f6dc6b` | 234 |
 | Unilyze (self) | bigdra50/unilyze | `21f5d31b` | 202 |
 
-Legacy v0.1.x snapshots remain in `data/unilyze-*.json` (no `metricsVersion` field).
+The snapshots are not kept in the working tree. Get the originals, including the legacy v0.1.x ones, from git history with `git restore --source=bafe10aa -- tasks/cross-validation/data`.
 
 ## Scripts
 
 | Script | Purpose |
 |--------|---------|
-| `scripts/phase6_remeasure.sh` | Clone corpus + emit `data/unilyze-*-mv2.json` |
+| `scripts/phase6_remeasure.sh` | Clone corpus at the pinned SHAs + emit `data/unilyze-*-mv2.json` |
 | `scripts/phase6_fetch_history.sh` | Unshallow clones for git-log analysis |
 | `scripts/phase6_collinearity.py` | CogCC × LOC + 6×6 input matrix |
 | `scripts/phase6_bugfix_density.py` | SZZ-lite bug-fix density vs CodeHealth |

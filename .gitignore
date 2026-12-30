@@ -28,3 +28,5 @@ tasks/lessons.md
 __pycache__/
 # Written by tasks/cross-validation/scripts/phase6_*.py; the values are in data/phase6-*.json
 tasks/cross-validation/phase6-*-results.md
+# Analysis output of the corpus; rebuilt by measure_smell_corpus.py and phase6_remeasure.sh
+tasks/cross-validation/data/unilyze-*.json
