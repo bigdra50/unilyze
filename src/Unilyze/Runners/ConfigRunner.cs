@@ -35,7 +35,8 @@ internal static class ConfigRunner
                     "subcommand", subcommand, CliArgValidation.ConfigSubcommands),
             };
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        // JsonObject reports a duplicated key as ArgumentException
+        catch (Exception ex) when (ex is JsonException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"Error: {configPath} was not changed: {ex.Message}");
             return 1;

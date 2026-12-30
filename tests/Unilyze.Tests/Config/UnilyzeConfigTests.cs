@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using Unilyze;
+using Unilyze.Tests.Helpers;
 
 namespace Unilyze.Tests.Config;
 
@@ -423,5 +425,31 @@ public sealed class UnilyzeConfigTests : IDisposable
         Assert.ThrowsAny<JsonException>(() => UnilyzeConfig.AddExcludeDir(path, "foo"));
         Assert.ThrowsAny<JsonException>(() => UnilyzeConfig.RemoveExcludeDir(path, "a"));
         Assert.Equal(broken, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void AddExcludeDir_EmptyFile_StartsNewConfig()
+    {
+        var path = WriteTempFile(".unilyze.json", "");
+
+        Assert.True(UnilyzeConfig.AddExcludeDir(path, "foo"));
+        Assert.Equal(["foo"], UnilyzeConfig.LoadFile(path).ExcludeDirs);
+    }
+
+    [Fact]
+    public void ConfigCommand_DuplicatedKey_ReportsErrorAndLeavesFileAlone()
+    {
+        const string duplicated = """{ "excludeDirs": ["a"], "excludeDirs": ["b"] }""";
+        var path = WriteTempFile("unilyze/config.json", duplicated);
+        var psi = new ProcessStartInfo { FileName = IncrementalCliHelper.DotnetHostPath };
+        foreach (var arg in new[] { IncrementalCliHelper.AppDllPath, "config", "add-exclude-dir", "foo", "--global" })
+            psi.ArgumentList.Add(arg);
+        psi.Environment["XDG_CONFIG_HOME"] = _tempDir;
+
+        var (exitCode, _, stderr) = TestProcessRunner.Run(psi, 120_000);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("was not changed", stderr);
+        Assert.Equal(duplicated, File.ReadAllText(path));
     }
 }

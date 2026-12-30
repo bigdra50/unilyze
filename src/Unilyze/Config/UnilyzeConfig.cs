@@ -340,6 +340,9 @@ internal sealed record UnilyzeConfig(
             return ([], []);
 
         var json = File.ReadAllText(path);
+        if (string.IsNullOrWhiteSpace(json))
+            return ([], []);
+
         var config = JsonSerializer.Deserialize<UnilyzeConfig>(json, JsonOptions);
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
         {
