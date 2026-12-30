@@ -5,6 +5,7 @@ using Unilyze.Config;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -307,7 +308,8 @@ internal static class StatuslineRunner
     // Spawns the refresh child fully detached: its stdio is redirected to pipes we never
     // read and never wait on, so (1) it does not inherit — and thus does not hold open —
     // the consumer's stdout (which would make a status bar block until analysis finishes),
-    // and (2) it outlives this process. Works the same on Windows (no shell tricks).
+    // and (2) it outlives this process. Redirecting is not enough for (1) on Windows; see
+    // StopStdioInheritance.
     static void StartDetachedProcess(string host, IReadOnlyList<string> args)
     {
         var psi = new ProcessStartInfo
@@ -322,6 +324,7 @@ internal static class StatuslineRunner
         foreach (var arg in args)
             psi.ArgumentList.Add(arg);
 
+        StopStdioInheritance();
         var proc = Process.Start(psi);
         if (proc is null)
             return;
@@ -338,6 +341,27 @@ internal static class StatuslineRunner
             // best-effort
         }
     }
+
+    // On Windows, Process.Start passes every inheritable handle to the child, including the
+    // stdio pipes this process got from the consumer. The refresh child would keep them open,
+    // and a consumer that reads to EOF would wait for the whole analysis.
+    static void StopStdioInheritance()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        const uint handleFlagInherit = 1;
+        ReadOnlySpan<int> stdioHandleIds = [-10, -11, -12]; // stdin, stdout, stderr
+        foreach (var id in stdioHandleIds)
+            SetHandleInformation(GetStdHandle(id), handleFlagInherit, 0); // fails harmlessly without a handle
+    }
+
+    [DllImport("kernel32.dll")]
+    static extern nint GetStdHandle(int stdHandleId);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SetHandleInformation(nint handle, uint mask, uint flags);
 
     static (string Host, IReadOnlyList<string> Args) ResolveSelfInvocation(IReadOnlyList<string> args)
     {
