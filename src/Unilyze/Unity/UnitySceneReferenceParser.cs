@@ -111,12 +111,6 @@ internal static partial class UnitySceneReferenceParser
             if (inlineMatch.Success)
             {
                 var fieldName = inlineMatch.Groups[1].Value;
-                if (fieldName.StartsWith("m_", StringComparison.Ordinal))
-                {
-                    pendingArrayField = null;
-                    continue;
-                }
-
                 var reference = ParseReference(inlineMatch.Groups[2].Value, inlineMatch.Groups[3].Value);
                 AddReference(fieldReferences, fieldName, reference);
                 pendingArrayField = null;
@@ -135,8 +129,6 @@ internal static partial class UnitySceneReferenceParser
             if (arrayFieldMatch.Success)
             {
                 pendingArrayField = arrayFieldMatch.Groups[1].Value;
-                if (pendingArrayField.StartsWith("m_", StringComparison.Ordinal))
-                    pendingArrayField = null;
                 continue;
             }
 
