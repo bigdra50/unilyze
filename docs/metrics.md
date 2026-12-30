@@ -30,6 +30,7 @@ Cross-validation results against SonarAnalyzer.CSharp 10.20.0 (70 methods from U
 |------|-------------|---------|------|
 | `or` pattern combinator | +1 | +1 | Supported (treated same-kind as `||`) |
 | `and` pattern combinator | +1 | +1 | Supported (treated same-kind as `&&`) |
+| `or` / `and` pattern right after `\|\|` / `&&` (`a \|\| o is 1 or 2`) | +2 | +1 | Specification difference: one sequence of the same kind |
 | Direct recursion | +1 | +1 | Supported (method-name-based detection) |
 | static local function | Independent calculation | Included in method | Specification difference |
 | `??` (null coalesce) | 0 | 0 | Match (fixed in v0.2.0) |
@@ -593,7 +594,7 @@ Omitting the rule ID suppresses all rules in scope. Unknown IDs and `UNI009` log
 **Known constraints**
 
 1. **Same-name overload indistinguishability (metric smells):** UNI001–UNI008, UNI010 match directives by method/type name, so all overloads with the same method name are suppressed. Detector smells (UNI011–UNI025) can be distinguished by line position.
-2. **partial types:** The suppression index is built from one declaration indexed by `SyntaxLookups.BuildTypeDeclLookup`. Place type-scope directives on the indexed partial declaration (scanning all partials is a follow-up).
+2. **partial types:** Detector smells (UNI011–UNI025) match directives in the declaration that contains them. For metric-based smells, place type-scope directives on the first declaration in the type's `filePath`; directives on the other declarations are not read for them.
 3. **UNI009:** Reported per dependency cycle; inline suppression not supported. `rules` only.
 
 ### Threshold profiles (`profile`)
@@ -874,7 +875,8 @@ Detects Type-2 (identifier/literal substitution) and Type 3-2 equivalent (identi
 
 - Minimum window: 100 tokens (default; override via `--min-tokens` or `.unilyze.json` `dup.minTokens`; CLI takes priority)
 - Rabin-Karp rolling hash buckets candidates; token-sequence exact match on hash collision
-- Extend matching windows bidirectionally; merge overlaps within the same file
+- Extend matching windows to the longest match; group ranges with the same tokens into one clone
+- Clones may overlap: a file that shares one part with B and another with C yields two clones. A clone that lies entirely inside a longer one is not reported separately. Overlapping occurrences of the same clone in one file (repeating text) are shown as one
 
 ### Duplication rate
 
