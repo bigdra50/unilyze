@@ -34,15 +34,6 @@ internal static class EcsContextClassifier
         return null;
     }
 
-    public static bool IsEcsSystem(TypeDeclarationSyntax typeDecl, SemanticModel? model)
-        => EcsInterfaceMatcher.IsEcsSystem(typeDecl, model);
-
-    public static bool IsEcsJob(TypeDeclarationSyntax typeDecl, SemanticModel? model)
-        => EcsInterfaceMatcher.IsEcsJob(typeDecl, model);
-
-    public static bool IsEcsComponentData(TypeDeclarationSyntax typeDecl, SemanticModel? model)
-        => EcsInterfaceMatcher.IsEcsComponentData(typeDecl, model);
-
     public static bool IsBurstEligible(TypeRole role, string kind)
         => kind is "struct" or "record struct"
            && role is TypeRole.EcsSystem or TypeRole.EcsJob;

@@ -10,7 +10,7 @@ public class RuleDocsDriftTests
     {
         var repositoryRoot = ResolveRepositoryRoot();
 
-        foreach (var (ruleId, _) in SarifFormatter.EnumerateRules())
+        foreach (var (ruleId, _, _) in SarifFormatter.EnumerateRuleDefinitions())
         {
             var path = Path.Combine(repositoryRoot, "docs", "rules", $"{ruleId}.md");
             Assert.True(File.Exists(path), $"Missing docs/rules/{ruleId}.md");
@@ -28,7 +28,7 @@ public class RuleDocsDriftTests
         Assert.True(File.Exists(path), "Missing docs/rules/index.md");
 
         var content = Normalize(File.ReadAllText(path));
-        foreach (var (ruleId, _) in SarifFormatter.EnumerateRules())
+        foreach (var (ruleId, _, _) in SarifFormatter.EnumerateRuleDefinitions())
         {
             Assert.Contains($"| {ruleId} |", content, StringComparison.Ordinal);
             Assert.Contains($"({ruleId}.md)", content, StringComparison.Ordinal);

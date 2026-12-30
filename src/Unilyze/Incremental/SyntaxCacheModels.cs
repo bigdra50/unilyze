@@ -16,12 +16,11 @@ internal sealed record SyntaxCacheManifest(
 internal sealed record SyntaxCacheFileEntry(
     string RelativePath,
     string ContentHash,
-    string Assembly,
     IReadOnlyList<TypeNodeInfo> RawTypes,
     IReadOnlyList<SyntaxCacheEnrichedType> EnrichedTypes,
     // Hash of the file's normalized, order-insensitive, non-global using-directive set
     // (regular/static/alias). Lets HasStructuralChange catch a per-file using retarget —
-    // e.g. an alias pointing at a different type — that FileStructureChanged cannot see
+    // e.g. an alias pointing at a different type — that ClassifyFileTypeDelta cannot see
     // because it never looks past the type/member declaration shape.
     string UsingsHash = "");
 
@@ -101,15 +100,4 @@ internal sealed record SyntaxIncrementalCollectResult(
         typeof(JsonStringEnumConverter<SmellSeverity>),
         typeof(JsonStringEnumConverter<TypeRole>)])]
 [JsonSerializable(typeof(SyntaxCacheManifest))]
-[JsonSerializable(typeof(SyntaxCacheFileEntry))]
-[JsonSerializable(typeof(SyntaxCacheEnrichedType))]
-[JsonSerializable(typeof(TypeNodeInfo))]
-[JsonSerializable(typeof(TypeMetrics))]
-[JsonSerializable(typeof(MemberInfo))]
-[JsonSerializable(typeof(ParameterInfo))]
-[JsonSerializable(typeof(AttributeInfo))]
-[JsonSerializable(typeof(GenericConstraintInfo))]
-[JsonSerializable(typeof(MethodMetrics))]
-[JsonSerializable(typeof(CodeSmell))]
-[JsonSerializable(typeof(DetectedSmell))]
 internal partial class SyntaxCacheJsonContext : JsonSerializerContext;

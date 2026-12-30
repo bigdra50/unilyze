@@ -125,17 +125,6 @@ internal static class LcomCalculator
                 accessed.Add(name);
         }
 
-        // this.field access
-        foreach (var memberAccess in body.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
-        {
-            if (memberAccess.Expression is ThisExpressionSyntax)
-            {
-                var name = memberAccess.Name.Identifier.Text;
-                if (fields.Contains(name))
-                    accessed.Add(name);
-            }
-        }
-
         return accessed;
     }
 }

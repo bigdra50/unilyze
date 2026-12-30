@@ -31,12 +31,6 @@ internal static class ReverseDependencyIndex
             kvp => kvp.Key, IReadOnlyList<string> (kvp) => kvp.Value, StringComparer.Ordinal);
     }
 
-    // RDeps(B) for a single B, or empty when nothing recorded a use of B (never referenced, or B
-    // is new — the caller's Δadd/Δdel full fallback covers that case separately).
-    public static IReadOnlyList<string> Resolve(
-        IReadOnlyDictionary<string, IReadOnlyList<string>> rdeps, string typeId) =>
-        rdeps.TryGetValue(typeId, out var dependents) ? dependents : [];
-
     // Union of RDeps(b) over every b in `typeIds` — e.g. RDeps(Δsig types) or RDeps(a file's
     // declared types) for Δusing(F).
     public static IReadOnlySet<string> ResolveMany(

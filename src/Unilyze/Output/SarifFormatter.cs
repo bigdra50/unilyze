@@ -1,6 +1,5 @@
 using Unilyze.Config;
 using Unilyze.Detectors;
-using Unilyze.Metrics;
 using Unilyze.Pipeline;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -110,19 +109,8 @@ internal static class SarifFormatter
         return null;
     }
 
-    public static IEnumerable<(string RuleId, CodeSmellKind Kind)> EnumerateRules()
-        => RuleDefinitions.Select(static r => (r.RuleId, r.Kind));
-
     public static IEnumerable<(string RuleId, CodeSmellKind Kind, string ShortDescription)> EnumerateRuleDefinitions()
         => RuleDefinitions;
-
-    internal static string ComputeFingerprint(
-        string ruleId,
-        string relativePath,
-        string typeName,
-        string? methodName,
-        int occurrenceIndex)
-        => SarifFormattingHelpers.ComputeFingerprint(ruleId, relativePath, typeName, methodName, occurrenceIndex);
 
     static JsonObject BuildRun(
         AnalysisResult result,

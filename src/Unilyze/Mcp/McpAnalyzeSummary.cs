@@ -1,4 +1,3 @@
-using Unilyze.Discovery;
 using Unilyze.Output;
 using Unilyze.Detectors;
 using Unilyze.Metrics;

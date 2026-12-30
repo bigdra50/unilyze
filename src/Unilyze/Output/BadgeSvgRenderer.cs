@@ -1,4 +1,3 @@
-using Unilyze.Discovery;
 using System.Globalization;
 using System.Text;
 
@@ -121,37 +120,12 @@ internal static class BadgeSvgRenderer
             .Replace("\"", "&quot;")
             .Replace("'", "&#39;");
 
-    static string ResolveColor(string color)
+    // The colors that BadgeFormatter uses; lightgrey is the default.
+    static string ResolveColor(string color) => color switch
     {
-        if (IsHexColor(color))
-            return color;
-
-        return color.ToLowerInvariant() switch
-        {
-            "brightgreen" => "#4c1",
-            "green" => "#97ca00",
-            "yellowgreen" => "#a4a61d",
-            "yellow" => "#dfb317",
-            "orange" => "#fe7d37",
-            "red" => "#e05d44",
-            "lightgrey" => "#9f9f9f",
-            "grey" => "#555",
-            "blue" => "#007ec6",
-            _ => "#9f9f9f"
-        };
-    }
-
-    static bool IsHexColor(string color)
-    {
-        if (color.Length is not (4 or 5 or 7 or 9) || color[0] != '#')
-            return false;
-
-        for (var i = 1; i < color.Length; i++)
-        {
-            if (!char.IsAsciiHexDigit(color[i]))
-                return false;
-        }
-
-        return true;
-    }
+        "brightgreen" => "#4c1",
+        "yellow" => "#dfb317",
+        "red" => "#e05d44",
+        _ => "#9f9f9f"
+    };
 }

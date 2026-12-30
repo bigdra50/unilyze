@@ -19,3 +19,12 @@ tests/fixtures/golden/Golden.csproj
 implementation-notes.html
 tests/**/TestResults/
 tasks/lessons.md
+
+# Snapshots; only the shared baseline and triage decisions are committed
+.unilyze/*
+!.unilyze/baseline.json
+!.unilyze/triage.json
+
+__pycache__/
+# Written by tasks/cross-validation/scripts/phase6_*.py; the values are in data/phase6-*.json
+tasks/cross-validation/phase6-*-results.md

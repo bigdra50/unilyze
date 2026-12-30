@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Unilyze.Tests.Helpers;
 
 namespace Unilyze.Tests.Helpers;
 
@@ -30,14 +29,12 @@ internal static class GoldenCorpusTestSupport
 
         var fixtureRoot = Path.GetFullPath(FixtureRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var assetsDir = Path.Combine(fixtureRoot, "Assets")
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         root["projectPath"] = GoldenProjectPath;
         root.Remove("analyzedAt");
         root.Remove("toolVersion");
 
-        NormalizePaths(root, fixtureRoot, assetsDir);
+        NormalizePaths(root, fixtureRoot);
         return Serialize(root);
     }
 
@@ -57,7 +54,7 @@ internal static class GoldenCorpusTestSupport
         return TestProcessRunner.Run(psi, 120_000);
     }
 
-    static void NormalizePaths(JsonNode? node, string fixtureRoot, string assetsDir)
+    static void NormalizePaths(JsonNode? node, string fixtureRoot)
     {
         if (node is null)
             return;
@@ -68,30 +65,27 @@ internal static class GoldenCorpusTestSupport
                 foreach (var (key, value) in obj.ToList())
                 {
                     if (value is JsonValue jsonValue && jsonValue.TryGetValue<string>(out var text))
-                        obj[key] = NormalizePathString(text, fixtureRoot, assetsDir);
+                        obj[key] = NormalizePathString(text, fixtureRoot);
                     else
-                        NormalizePaths(value, fixtureRoot, assetsDir);
+                        NormalizePaths(value, fixtureRoot);
                 }
                 break;
             case JsonArray array:
                 for (var i = 0; i < array.Count; i++)
                 {
                     if (array[i] is JsonValue jsonValue && jsonValue.TryGetValue<string>(out var text))
-                        array[i] = NormalizePathString(text, fixtureRoot, assetsDir);
+                        array[i] = NormalizePathString(text, fixtureRoot);
                     else
-                        NormalizePaths(array[i], fixtureRoot, assetsDir);
+                        NormalizePaths(array[i], fixtureRoot);
                 }
                 break;
         }
     }
 
-    static string NormalizePathString(string value, string fixtureRoot, string assetsDir)
+    static string NormalizePathString(string value, string fixtureRoot)
     {
         if (value.StartsWith(fixtureRoot, StringComparison.OrdinalIgnoreCase))
             return GoldenProjectPath + value[fixtureRoot.Length..].Replace('\\', '/');
-
-        if (value.StartsWith(assetsDir, StringComparison.OrdinalIgnoreCase))
-            return GoldenProjectPath + "/Assets" + value[assetsDir.Length..].Replace('\\', '/');
 
         return value;
     }

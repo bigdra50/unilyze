@@ -4,8 +4,7 @@ Re-measures cyclomatic complexity with the official Roslyn metrics engine
 (`CodeAnalysisMetricData` from `Microsoft.CodeAnalysis.AnalyzerUtilities`, the
 implementation behind `Metrics.exe` and CA1502) and emits per-type / per-member
 data plus per-method counts of the constructs where the two conventions differ
-(switch expression arms, catch, goto, default labels, deconstruction foreach,
-bool `&` / `|`).
+(switch expression arms, catch, goto, default labels, bool `&` / `|`).
 
 This is the reproduction harness for the convention-difference table in
 [docs/metrics.md](../../docs/metrics.md) (issue #4).

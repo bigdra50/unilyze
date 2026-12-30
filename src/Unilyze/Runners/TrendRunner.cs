@@ -1,7 +1,6 @@
 using Unilyze.History;
 using Unilyze.Output;
 using Unilyze.Config;
-using Unilyze.Detectors;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
 using System.Text.Json;

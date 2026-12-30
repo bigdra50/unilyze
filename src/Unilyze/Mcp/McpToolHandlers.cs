@@ -4,7 +4,6 @@ using Unilyze.Diff;
 using Unilyze.History;
 using Unilyze.Output;
 using Unilyze.Config;
-using Unilyze.Metrics;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
 using System.Text;
@@ -64,8 +63,6 @@ internal sealed class McpToolHandlers
         var count = args.TryGetInt("count", out var n) && n > 0 ? n : 5;
         var format = args.GetString("format") ?? "md";
         var selection = QuerySelector.SelectWorst(analysis.TypeMetrics ?? [], count);
-        if (selection.AmbiguityMessage is not null)
-            return selection.AmbiguityMessage;
 
         var queryResult = QueryEvidenceAssembler.Build(analysis, selection.Types);
         return FormatQueryResult(queryResult, format);
@@ -79,9 +76,6 @@ internal sealed class McpToolHandlers
         var selection = QuerySelector.SelectByName(analysis.TypeMetrics ?? [], typeName);
         if (selection.AmbiguityMessage is not null)
             return selection.AmbiguityMessage;
-
-        if (selection.Types.Count == 0)
-            return selection.AmbiguityMessage ?? $"Type not found: '{typeName}'";
 
         var format = args.GetString("format") ?? "md";
         var queryResult = QueryEvidenceAssembler.Build(analysis, selection.Types);

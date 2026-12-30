@@ -129,7 +129,7 @@ public class CycleDetectorTests
     {
         var adjacency = new Dictionary<string, List<string>>();
 
-        var sccs = CycleDetector.TarjanSCC(adjacency);
+        var sccs = new TarjanScc(adjacency).FindCycles();
 
         Assert.Empty(sccs);
     }
@@ -142,7 +142,7 @@ public class CycleDetectorTests
             ["A"] = []
         };
 
-        var sccs = CycleDetector.TarjanSCC(adjacency);
+        var sccs = new TarjanScc(adjacency).FindCycles();
 
         Assert.Empty(sccs);
     }

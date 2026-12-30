@@ -45,7 +45,7 @@ internal static class DupRunner
             var report = DupAnalyzer.Analyze(new DupAnalysisOptions(
                 path,
                 minTokens,
-                DupAnalyzer.ResolveThirdPartyDirs(projectRoot, config, thirdPartyDirs),
+                DupAnalyzer.ResolveThirdPartyDirs(config, thirdPartyDirs),
                 includeThirdParty,
                 ExcludeDirectories: config.ExcludeDirs,
                 ExcludeGeneratedCode: !config.DisableGeneratedCodeExcludes,

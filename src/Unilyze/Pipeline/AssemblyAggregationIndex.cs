@@ -3,16 +3,13 @@ namespace Unilyze.Pipeline;
 internal sealed class AssemblyAggregationIndex
 {
     public IReadOnlyDictionary<string, IReadOnlyList<TypeNodeInfo>> TypesByAssembly { get; }
-    public IReadOnlyDictionary<string, string> TypeIdToAssembly { get; }
     public IReadOnlyDictionary<string, int> InternalRelationCounts { get; }
 
     AssemblyAggregationIndex(
         IReadOnlyDictionary<string, IReadOnlyList<TypeNodeInfo>> typesByAssembly,
-        IReadOnlyDictionary<string, string> typeIdToAssembly,
         IReadOnlyDictionary<string, int> internalRelationCounts)
     {
         TypesByAssembly = typesByAssembly;
-        TypeIdToAssembly = typeIdToAssembly;
         InternalRelationCounts = internalRelationCounts;
     }
 
@@ -27,7 +24,7 @@ internal sealed class AssemblyAggregationIndex
             static kv => kv.Key,
             static kv => (IReadOnlyList<TypeNodeInfo>)kv.Value);
 
-        return new AssemblyAggregationIndex(readonlyTypesByAssembly, typeIdToAssembly, internalRelationCounts);
+        return new AssemblyAggregationIndex(readonlyTypesByAssembly, internalRelationCounts);
     }
 
     static (Dictionary<string, List<TypeNodeInfo>> TypesByAssembly, Dictionary<string, string> TypeIdToAssembly)

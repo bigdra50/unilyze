@@ -1,5 +1,4 @@
 using Unilyze.Detectors;
-using Unilyze.Metrics;
 using System.Text;
 
 namespace Unilyze.Config;
@@ -102,9 +101,6 @@ internal static class SmellThresholds
         return sb.ToString().TrimEnd();
     }
 
-    public static string? GetSarifFullDescription(CodeSmellKind kind)
-        => GetSarifFullDescription(kind, EffectiveSmellThresholds.Default);
-
     public static string? GetSarifFullDescription(CodeSmellKind kind, EffectiveSmellThresholds thresholds) => kind switch
     {
         CodeSmellKind.GodClass =>
@@ -163,9 +159,6 @@ internal static class SmellThresholds
     public static string GetSarifHelpUri(string ruleId)
         => $"https://bigdra50.github.io/unilyze/rules/{ruleId.ToUpperInvariant()}/";
 
-    public static string? GetSarifHelpText(CodeSmellKind kind)
-        => GetSarifHelpText(kind, EffectiveSmellThresholds.Default);
-
     public static string? GetSarifHelpText(CodeSmellKind kind, EffectiveSmellThresholds thresholds) => kind switch
     {
         CodeSmellKind.GodClass =>
@@ -220,9 +213,6 @@ internal static class SmellThresholds
             "Replace reference fields with unmanaged types or convert to class IComponentData.",
         _ => null,
     };
-
-    public static string? GetSarifHelpMarkdown(CodeSmellKind kind)
-        => GetSarifHelpMarkdown(kind, EffectiveSmellThresholds.Default);
 
     public static string? GetSarifHelpMarkdown(CodeSmellKind kind, EffectiveSmellThresholds thresholds) => kind switch
     {

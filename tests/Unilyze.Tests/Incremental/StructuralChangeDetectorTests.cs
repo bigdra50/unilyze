@@ -1,68 +1,23 @@
-using Unilyze.Incremental;
-using Unilyze.Pipeline;
-
 namespace Unilyze.Tests.Incremental;
 
 public sealed class StructuralChangeDetectorTests
 {
-    [Fact]
-    public void BodyOnlyChange_IsNotStructural()
-    {
-        var before = new[] { Type("Delta", members: [Method("Seed", "int", cyclomatic: 1)]) };
-        var after = new[] { Type("Delta", members: [Method("Seed", "int", cyclomatic: 9)]) };
-
-        // Same signature, different body-derived complexity -> not a structural change.
-        Assert.False(StructuralChangeDetector.FileStructureChanged(before, after));
-    }
-
-    [Fact]
-    public void AddedMember_IsStructural()
-    {
-        var before = new[] { Type("Delta", members: [Method("Seed", "int")]) };
-        var after = new[] { Type("Delta", members: [Method("Seed", "int"), Method("Extra", "int")]) };
-
-        Assert.True(StructuralChangeDetector.FileStructureChanged(before, after));
-    }
-
-    [Fact]
-    public void ChangedReturnType_IsStructural()
-    {
-        var before = new[] { Type("Delta", members: [Method("Seed", "int")]) };
-        var after = new[] { Type("Delta", members: [Method("Seed", "long")]) };
-
-        Assert.True(StructuralChangeDetector.FileStructureChanged(before, after));
-    }
-
-    [Fact]
-    public void ChangedBaseType_IsStructural()
-    {
-        var before = new[] { Type("Delta", baseType: null) };
-        var after = new[] { Type("Delta", baseType: "Origin") };
-
-        Assert.True(StructuralChangeDetector.FileStructureChanged(before, after));
-    }
-
     [Fact]
     public void ReorderedMembers_AreNotStructural()
     {
         var before = new[] { Type("Delta", members: [Method("A", "int"), Method("B", "int")]) };
         var after = new[] { Type("Delta", members: [Method("B", "int"), Method("A", "int")]) };
 
-        Assert.False(StructuralChangeDetector.FileStructureChanged(before, after));
+        var result = StructuralChangeDetector.ClassifyFileTypeDelta(before, after);
+
+        Assert.False(result.RequiresFull);
+        Assert.Empty(result.SigChangedTypeIds);
+        Assert.Empty(result.MembersChangedTypeIds);
+        Assert.Empty(result.BaseChangedTypeIds);
     }
 
-    [Fact]
-    public void AddedTypeInFile_IsStructural()
-    {
-        var before = new[] { Type("Delta") };
-        var after = new[] { Type("Delta"), Type("Sidecar") };
-
-        Assert.True(StructuralChangeDetector.FileStructureChanged(before, after));
-    }
-
-    // ---- ClassifyFileTypeDelta (design doc §4.3): per-TypeId delta classification that
-    // refines FileStructureChanged's binary verdict into Δsig (precise, RDeps-resolved) vs
-    // full-fallback (member add/remove, base/interface change, type add/delete). ----
+    // ---- ClassifyFileTypeDelta (design doc §4.3): per-TypeId delta classification into
+    // Δsig (precise, RDeps-resolved) vs full-fallback (member add/remove, base/interface change, type add/delete). ----
 
     [Fact]
     public void SignatureModify_MemberSetAndBaseUnchanged_IsDeltaSig()

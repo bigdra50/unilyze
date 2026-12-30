@@ -169,9 +169,6 @@ internal static class DiffCalculator
         return dict;
     }
 
-    static string TypeKey(string ns, string name) =>
-        string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}";
-
     static TypeDiff ComputeTypeDiff(TypeMetrics before, TypeMetrics after)
     {
         var key = BuildDisplayTypeKey(after);
@@ -340,9 +337,6 @@ internal static class DiffCalculator
         var memberKey = s.MemberId ?? s.MethodName ?? "";
         return $"{s.Kind}:{memberKey}";
     }
-
-    static IReadOnlyList<CodeSmell> FilterActiveSmells(IReadOnlyList<CodeSmell>? smells)
-        => smells?.Where(s => s.Suppressed != true).ToList() ?? [];
 
     static readonly HashSet<string> HigherIsBetter = ["CodeHealth", "AverageMaintainabilityIndex", "MinMaintainabilityIndex"];
 

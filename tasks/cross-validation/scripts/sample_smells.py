@@ -3,7 +3,7 @@
 
 Rare Kinds (corpus-wide count < frequentThreshold) are included exhaustively.
 Frequent Kinds are stratified-random sampled (default 20 per Kind, seed 42)
-with at least minProjects distinct projects when possible.
+with one occurrence per project first, so the sample spans projects when possible.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from smell_kind_rules import rule_id_for_kind
+from smell_kind_rules import KIND_TO_RULE_ID
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 TASK_DIR = SCRIPT_DIR.parent
@@ -51,17 +51,12 @@ class SmellOccurrence:
     line: int | None
     severity: str
     message: str
-    file_path: str | None
-
-    @property
-    def rule_id(self) -> str:
-        return rule_id_for_kind(self.kind)
 
     def row(self) -> list[str]:
         return [
             self.project,
             self.commit,
-            self.rule_id,
+            KIND_TO_RULE_ID[self.kind],
             self.kind,
             self.type_name,
             self.method_name or "",
@@ -112,7 +107,6 @@ def extract_occurrences(project_id: str, snapshot_path: Path, commit: str) -> li
     occurrences: list[SmellOccurrence] = []
     for type_metrics in snapshot.get("typeMetrics") or []:
         type_name = type_metrics.get("typeName", "")
-        file_path = type_metrics.get("filePath")
         for smell in type_metrics.get("codeSmells") or []:
             occurrences.append(
                 SmellOccurrence(
@@ -124,7 +118,6 @@ def extract_occurrences(project_id: str, snapshot_path: Path, commit: str) -> li
                     line=smell.get("line"),
                     severity=smell.get("severity", ""),
                     message=smell.get("message", ""),
-                    file_path=file_path,
                 )
             )
     return occurrences
@@ -134,7 +127,6 @@ def stratified_sample(
     pool: list[SmellOccurrence],
     sample_size: int,
     rng: random.Random,
-    min_projects: int,
 ) -> list[SmellOccurrence]:
     if len(pool) <= sample_size:
         return list(pool)
@@ -156,33 +148,15 @@ def stratified_sample(
             break
         candidates = by_project[project]
         pick = rng.choice(candidates)
-        key = (pick.project, pick.type_name, pick.method_name, pick.line)
-        if key not in used_keys:
-            chosen.append(pick)
-            used_keys.add(key)
+        chosen.append(pick)
+        used_keys.add((pick.project, pick.type_name, pick.method_name, pick.line))
 
     remaining = [o for o in pool if (o.project, o.type_name, o.method_name, o.line) not in used_keys]
     need = sample_size - len(chosen)
     if need > 0 and remaining:
         chosen.extend(rng.sample(remaining, min(need, len(remaining))))
 
-    if len({o.project for o in chosen}) < min(min_projects, len(projects)):
-        # Best-effort second pass: swap singles to increase project spread.
-        chosen_projects = {o.project for o in chosen}
-        for project in projects:
-            if project in chosen_projects or len(chosen) >= sample_size:
-                continue
-            replacement_idx = next(
-                (i for i, o in enumerate(chosen) if list(chosen_projects).count(o.project) > 1),
-                None,
-            )
-            if replacement_idx is None:
-                break
-            candidate = rng.choice(by_project[project])
-            chosen[replacement_idx] = candidate
-            chosen_projects = {o.project for o in chosen}
-
-    return chosen[:sample_size]
+    return chosen
 
 
 def build_sample(
@@ -190,13 +164,11 @@ def build_sample(
     frequent_threshold: int,
     sample_size: int,
     seed: int,
-    min_projects: int,
 ) -> tuple[list[SmellOccurrence], dict[str, dict[str, int]]]:
     by_kind: dict[str, list[SmellOccurrence]] = defaultdict(list)
     for occ in occurrences:
         by_kind[occ.kind].append(occ)
 
-    corpus_counts = {kind: len(items) for kind, items in sorted(by_kind.items())}
     rng = random.Random(seed)
     selected: list[SmellOccurrence] = []
     plan: dict[str, dict[str, int]] = {}
@@ -207,7 +179,7 @@ def build_sample(
             picked = list(pool)
             strategy = "exhaustive"
         else:
-            picked = stratified_sample(pool, sample_size, rng, min_projects)
+            picked = stratified_sample(pool, sample_size, rng)
             strategy = f"sampled({sample_size})"
 
         selected.extend(picked)
@@ -255,12 +227,6 @@ def main() -> int:
         help="Kinds with corpus count below this are labeled exhaustively.",
     )
     parser.add_argument(
-        "--min-projects",
-        type=int,
-        default=2,
-        help="Minimum distinct projects in a frequent-Kind sample when possible.",
-    )
-    parser.add_argument(
         "--include-optional",
         action="store_true",
         help="Include optional supplemental snapshots (Unity-Decommissioned).",
@@ -304,7 +270,6 @@ def main() -> int:
         frequent_threshold=args.frequent_threshold,
         sample_size=args.sample_size,
         seed=args.seed,
-        min_projects=args.min_projects,
     )
     write_csv(selected, args.output)
 

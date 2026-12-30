@@ -264,9 +264,6 @@ internal static class HalsteadCalculator
         if (parent is SimpleNameSyntax name)
             return SyntaxFacts.IsInNamespaceOrTypeContext(name);
 
-        return parent is BaseTypeSyntax
-            or TypeParameterSyntax
-            or ParameterSyntax
-            or TypeParameterConstraintSyntax;
+        return parent is TypeParameterSyntax or ParameterSyntax;
     }
 }

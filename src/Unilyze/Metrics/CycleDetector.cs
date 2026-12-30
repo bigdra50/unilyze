@@ -77,9 +77,6 @@ internal static class CycleDetector
             .Select(scc => new CyclicDependency(scc, CycleLevel.Assembly))
             .ToList();
     }
-
-    internal static IReadOnlyList<IReadOnlyList<string>> TarjanSCC(
-        Dictionary<string, List<string>> adjacency) => new TarjanScc(adjacency).FindCycles();
 }
 
 // Tarjan's strongly-connected-components algorithm (recursive lowlink form).

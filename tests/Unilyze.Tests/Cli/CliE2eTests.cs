@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Xml.Linq;
-using Unilyze.Tests.Helpers;
 
 namespace Unilyze.Tests.Cli;
 

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Unilyze.Output;
 
 internal static class BadgeDupGate

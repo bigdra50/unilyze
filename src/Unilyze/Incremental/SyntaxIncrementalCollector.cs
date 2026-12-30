@@ -67,7 +67,7 @@ internal static class SyntaxIncrementalCollector
         // reparsedFiles so they are never marked for re-enrichment.
         if (options.RequestedLevel != AnalysisLevel.Syntax)
             CompleteSyntaxTreeSet(
-                scannedFiles, syntaxTrees, reparsedFiles, parseOptions, options.EffectiveMaxParallelism);
+                scannedFiles, syntaxTrees, parseOptions, options.EffectiveMaxParallelism);
 
         var mergedRawTypes = rawTypesByFile.Values
             .SelectMany(types => types)
@@ -378,7 +378,6 @@ internal static class SyntaxIncrementalCollector
         var files = new List<SyntaxCacheFileEntry>();
         foreach (var (absolutePath, rawTypes) in collect.RawTypesByFile.OrderBy(kvp => kvp.Key, StringComparer.Ordinal))
         {
-            var assembly = rawTypes.FirstOrDefault()?.Assembly ?? "Assembly-CSharp";
             var relativePath = Path.GetRelativePath(projectRoot, absolutePath).Replace('\\', '/');
             // The hash from before parsing: hashing again here would tag results of the old
             // content with the new one when the file was edited in between.
@@ -388,7 +387,6 @@ internal static class SyntaxIncrementalCollector
             files.Add(new SyntaxCacheFileEntry(
                 relativePath,
                 hash,
-                assembly,
                 rawTypes,
                 enrichedTypes ?? [],
                 usingsHash));
@@ -466,7 +464,6 @@ internal static class SyntaxIncrementalCollector
     static void CompleteSyntaxTreeSet(
         IReadOnlyList<FileScanEntry> scannedFiles,
         List<SyntaxTree> syntaxTrees,
-        IReadOnlySet<string> reparsedFiles,
         CSharpParseOptions parseOptions,
         int maxParallelism)
     {
@@ -474,7 +471,7 @@ internal static class SyntaxIncrementalCollector
             syntaxTrees.Select(t => t.FilePath), StringComparer.Ordinal);
 
         var toParse = scannedFiles
-            .Where(e => !reparsedFiles.Contains(e.AbsolutePath) && !treedPaths.Contains(e.AbsolutePath))
+            .Where(e => !treedPaths.Contains(e.AbsolutePath))
             .ToList();
 
         // Match the full collector's parallel parse: a sequential reparse of the cached files

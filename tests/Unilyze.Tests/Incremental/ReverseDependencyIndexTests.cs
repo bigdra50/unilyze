@@ -1,6 +1,3 @@
-using Unilyze.Incremental;
-using Unilyze.Metrics;
-
 namespace Unilyze.Tests.Incremental;
 
 public sealed class ReverseDependencyIndexTests
@@ -16,17 +13,17 @@ public sealed class ReverseDependencyIndexTests
 
         var rdeps = ReverseDependencyIndex.Build(files);
 
-        Assert.Equal(["T1", "T2"], ReverseDependencyIndex.Resolve(rdeps, "B").Order(StringComparer.Ordinal));
-        Assert.Equal(["T1", "T3"], ReverseDependencyIndex.Resolve(rdeps, "C").Order(StringComparer.Ordinal));
+        Assert.Equal(["T1", "T2"], ReverseDependencyIndex.ResolveMany(rdeps, ["B"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["T1", "T3"], ReverseDependencyIndex.ResolveMany(rdeps, ["C"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void Resolve_ReturnsEmptyForANeverUsedType()
+    public void ResolveMany_ReturnsEmptyForANeverUsedType()
     {
         var files = new[] { FileWith(("T1", ["B"])) };
         var rdeps = ReverseDependencyIndex.Build(files);
 
-        Assert.Empty(ReverseDependencyIndex.Resolve(rdeps, "Unreferenced"));
+        Assert.Empty(ReverseDependencyIndex.ResolveMany(rdeps, ["Unreferenced"]));
     }
 
     [Fact]
@@ -40,16 +37,8 @@ public sealed class ReverseDependencyIndexTests
         Assert.Equal(new HashSet<string> { "T1", "T2", "T3" }, result);
     }
 
-    [Fact]
-    public void Build_EmptyManifest_ProducesEmptyIndex()
-    {
-        var rdeps = ReverseDependencyIndex.Build([]);
-
-        Assert.Empty(ReverseDependencyIndex.Resolve(rdeps, "AnyType"));
-    }
-
     static SyntaxCacheFileEntry FileWith(params (string TypeId, string[] UsedTypes)[] types) =>
-        new("Fixture.cs", "hash", "Asm", [],
+        new("Fixture.cs", "hash", [],
             types.Select(t => new SyntaxCacheEnrichedType(t.TypeId, SampleMetrics(t.TypeId), t.UsedTypes)).ToList());
 
     static TypeMetrics SampleMetrics(string typeId) =>

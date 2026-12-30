@@ -1,6 +1,3 @@
-using Unilyze.Incremental;
-using Unilyze.Pipeline;
-
 namespace Unilyze.Tests.Incremental;
 
 // InhDesc(B) (design doc §4.3-4.4 Phase B): the transitive inheritance/interface-implementation

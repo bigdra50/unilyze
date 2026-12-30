@@ -1,7 +1,5 @@
-using Unilyze.DI;
 using Unilyze.Discovery;
 using Unilyze.Config;
-using Unilyze.Metrics;
 using Unilyze.Incremental;
 using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
@@ -86,9 +84,6 @@ internal sealed record AnalyzeDirectoryResult(
 
 internal static class TypeAnalyzer
 {
-    public static IReadOnlyList<TypeNodeInfo> AnalyzeDirectory(string directory, string assemblyName)
-        => AnalyzeDirectoryWithTrees(directory, assemblyName).Types;
-
     public static AnalyzeDirectoryResult AnalyzeDirectoryWithTrees(
         string directory, string assemblyName, IReadOnlyList<string>? preprocessorSymbols = null,
         IReadOnlyList<string>? excludeDirectories = null, bool excludeGeneratedCode = true,
@@ -171,14 +166,6 @@ internal static class TypeAnalyzer
 
     internal static string ComputeKnownInterfacesHash(IReadOnlyList<TypeNodeInfo> rawTypeList) =>
         SyntaxCacheFingerprint.HashKnownInterfaces(rawTypeList);
-
-    // --- Phase 1: Raw extraction (allocation-reduced: no yield state machines) ---
-
-    static void ExtractTypesInto(ConcurrentBag<TypeNodeInfo> bag, SyntaxNode root, string assemblyName, string filePath)
-    {
-        foreach (var rawType in ExtractRawTypesFromRoot(root, assemblyName, filePath))
-            bag.Add(rawType);
-    }
 
     static void ExtractTypesInto(List<TypeNodeInfo> list, SyntaxNode root, string assemblyName, string filePath)
     {
@@ -533,36 +520,29 @@ static class DependencyBuilder
 
     sealed class KnownTypeIndex
     {
-        readonly Dictionary<string, TypeNodeInfo> _byId;
         readonly Dictionary<string, List<TypeNodeInfo>> _byQualifiedName;
         readonly Dictionary<string, List<TypeNodeInfo>> _bySimpleName;
 
         KnownTypeIndex(
-            Dictionary<string, TypeNodeInfo> byId,
             Dictionary<string, List<TypeNodeInfo>> byQualifiedName,
             Dictionary<string, List<TypeNodeInfo>> bySimpleName)
         {
-            _byId = byId;
             _byQualifiedName = byQualifiedName;
             _bySimpleName = bySimpleName;
         }
 
         public static KnownTypeIndex Create(IReadOnlyList<TypeNodeInfo> types)
         {
-            var byId = new Dictionary<string, TypeNodeInfo>(types.Count);
             var byQualifiedName = new Dictionary<string, List<TypeNodeInfo>>(StringComparer.Ordinal);
             var bySimpleName = new Dictionary<string, List<TypeNodeInfo>>(StringComparer.Ordinal);
 
             foreach (var type in types)
             {
-                var typeId = TypeIdentity.GetTypeId(type);
-                byId.TryAdd(typeId, type);
-
                 AddToLookup(byQualifiedName, TypeIdentity.GetQualifiedName(type), type);
                 AddToLookup(bySimpleName, TypeIdentity.GetSimpleName(type), type);
             }
 
-            return new KnownTypeIndex(byId, byQualifiedName, bySimpleName);
+            return new KnownTypeIndex(byQualifiedName, bySimpleName);
         }
 
         public IReadOnlyList<TypeNodeInfo> Resolve(TypeNodeInfo fromType, string rawTypeName)

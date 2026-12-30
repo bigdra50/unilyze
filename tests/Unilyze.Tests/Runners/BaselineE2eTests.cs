@@ -1,15 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Unilyze.Tests.Helpers;
 
 namespace Unilyze.Tests.Runners;
 
 public sealed class BaselineE2eTests : IDisposable
 {
     readonly string _tempDir;
-    static readonly string CurrentTargetFramework = CliE2eTestsHelper.CurrentTargetFramework;
-    static readonly string DotnetHostPath = CliE2eTestsHelper.DotnetHostPath;
-    static readonly string AppDllPath = CliE2eTestsHelper.AppDllPath;
 
     public BaselineE2eTests()
     {

@@ -7,11 +7,10 @@ internal static class SerializedReferenceResolver
         string assetsDir,
         IReadOnlyList<TypeNodeInfo> types,
         IReadOnlyList<string>? excludeDirectories,
-        bool excludeGeneratedCode,
         bool applyAnyDepthExcludes)
     {
         var guidIndex = UnityAssetGuidIndex.Build(
-            assetsDir, types, excludeDirectories, excludeGeneratedCode, applyAnyDepthExcludes);
+            assetsDir, types, excludeDirectories, applyAnyDepthExcludes);
         var serializedFields = SerializedReferenceFieldIndex.Build(types);
         if (serializedFields.Count == 0)
             return [];

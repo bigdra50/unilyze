@@ -7,8 +7,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Unilyze.Detectors;
 
 internal sealed record ClosureCapture(
-    string MethodName, string LambdaDescription,
-    IReadOnlyList<string> CapturedVariables, int Line);
+    string MethodName, IReadOnlyList<string> CapturedVariables, int Line);
 
 internal static class ClosureDetector
 {
@@ -40,20 +39,10 @@ internal static class ClosureDetector
             if (captured.Count > 0)
             {
                 var line = lambda.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                results.Add(new ClosureCapture(methodName, DescribeLambda(lambda), captured, line));
+                results.Add(new ClosureCapture(methodName, captured, line));
             }
         }
     }
-
-    static string DescribeLambda(SyntaxNode lambda) => lambda switch
-    {
-        SimpleLambdaExpressionSyntax simple =>
-            $"lambda ({simple.Parameter.Identifier.Text}) => ...",
-        ParenthesizedLambdaExpressionSyntax paren =>
-            $"lambda ({string.Join(", ", paren.ParameterList.Parameters.Select(p => p.Identifier.Text))}) => ...",
-        AnonymousMethodExpressionSyntax => "anonymous method",
-        _ => "lambda"
-    };
 
     static HashSet<string> CollectLambdaParameters(SyntaxNode lambda)
     {

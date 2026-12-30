@@ -136,7 +136,7 @@ internal static class CodeHealthCalculator
         var healthV1 = CalculateHealthScoreV1(
             avgCogCc, maxCogCc, type.LineCount, methodCount, maxNesting, excessiveParams);
         var health = CalculateHealthScore(
-            avgCogCc, maxCogCc, type.LineCount, methodCount, maxNesting, excessiveParams);
+            maxCogCc, type.LineCount, methodCount, maxNesting, excessiveParams);
         var roundedHealth = Math.Round(health, 1);
 
         var methodsWithMI = methods.Where(m => m.MaintainabilityIndex.HasValue).ToList();
@@ -172,11 +172,9 @@ internal static class CodeHealthCalculator
     }
 
     internal static double CalculateHealthScore(
-        double avgCc, int maxCc, int lineCount,
+        int maxCc, int lineCount,
         int methodCount, int maxNesting, int excessiveParams)
     {
-        _ = avgCc;
-
         // Complexity cutpoints are the residual P70/P80/P90 values projected at
         // the corpus reference LOC. Runtime scoring stays monotone in every input.
         var cognitivePenalty = PiecewisePenalty(maxCc, 16.0, 19.0, 24.0, 4.0);
@@ -195,12 +193,12 @@ internal static class CodeHealthCalculator
         double avgCc, int maxCc, int lineCount,
         int methodCount, int maxNesting, int excessiveParams)
     {
-        var avgCcScore = Interpolate(avgCc, 5, 10, 15, 25);
-        var maxCcScore = Interpolate(maxCc, 10, 15, 25, 40);
-        var lineScore = Interpolate(lineCount, 200, 300, 500, 800);
-        var methodScore = Interpolate(methodCount, 10, 15, 25, 40);
-        var nestScore = Interpolate(maxNesting, 3, 4, 5, 7);
-        var paramScore = Interpolate(excessiveParams, 0, 1, 2, 4);
+        var avgCcScore = Interpolate(avgCc, 5, 10, 25);
+        var maxCcScore = Interpolate(maxCc, 10, 15, 40);
+        var lineScore = Interpolate(lineCount, 200, 300, 800);
+        var methodScore = Interpolate(methodCount, 10, 15, 40);
+        var nestScore = Interpolate(maxNesting, 3, 4, 7);
+        var paramScore = Interpolate(excessiveParams, 0, 1, 4);
 
         return avgCcScore * 0.25
              + maxCcScore * 0.20
@@ -272,7 +270,7 @@ internal static class CodeHealthCalculator
 
     // Linear interpolation: value <= low10 -> 10, value >= high1 -> 1
     // Between low10..low5 -> 10..5, between low5..high1 -> 5..1
-    internal static double Interpolate(double value, double low10, double low5, double high5, double high1)
+    internal static double Interpolate(double value, double low10, double low5, double high1)
     {
         if (value <= low10) return 10.0;
         if (value >= high1) return 1.0;

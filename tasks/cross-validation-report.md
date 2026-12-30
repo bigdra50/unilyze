@@ -257,8 +257,6 @@ Unity プロジェクトは `UNILYZE_EDITORS_ROOT` と `corpus-projects.json` �
 - `cross-validation/corpus-projects.json` — clone URL / pin commit / 解析レベル
 - `cross-validation/data/unilyze-*.json` — Unilyze 出力 (v0.1.2 比較用・旧)
 - `cross-validation/data/lizard-*.csv` — lizard 出力
-- `cross-validation/data/matched-cyccc-*.csv` — CycCC マッチング結果
-- `cross-validation/data/matched-cogcc-sonar-*.csv` — CogCC マッチング結果
 - `cross-validation/data/sonar-cogcc-*.json` — SonarAnalyzer 出力
 - `cross-validation/data/manual-oop-metrics.csv` — 手計算結果
 - `cross-validation/data/jb-inspect-unilyze.sarif` — jb inspectcode SARIF

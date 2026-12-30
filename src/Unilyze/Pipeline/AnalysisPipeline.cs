@@ -55,25 +55,21 @@ internal static class AnalysisPipeline
         var log = options.EffectiveLog;
         var sw = Stopwatch.StartNew();
 
-        log.PhaseStarted("discover");
         var discover = AnalysisPipelineDiscovery.Discover(options);
         log.PhaseCompleted("discover", sw.Elapsed);
         sw.Restart();
 
-        log.PhaseStarted("parse");
         var (allTypes, allSyntaxTrees) = AnalysisPipelineDiscovery.CollectTypes(discover, options);
         var referenceOnlyTrees = AnalysisPipelineDiscovery.CollectReferenceOnlyTrees(
             discover, options, allSyntaxTrees);
         log.PhaseCompleted("parse", sw.Elapsed);
         sw.Restart();
 
-        log.PhaseStarted("compile");
         var compile = AnalysisPipelineDiscovery.Compile(
             options, discover, allSyntaxTrees, referenceOnlyTrees, log);
         log.PhaseCompleted("compile", sw.Elapsed);
         sw.Restart();
 
-        log.PhaseStarted("semantic");
         List<TypeNodeInfo> resolvedTypes;
         List<TypeDependency> deps;
         List<TypeMetrics> typeMetrics;
@@ -93,7 +89,6 @@ internal static class AnalysisPipeline
         log.PhaseCompleted("semantic", sw.Elapsed);
         sw.Restart();
 
-        log.PhaseStarted("aggregate");
         var (finalMetrics, assemblyInfos, cycles) = AnalysisPipelineAggregation.Run(
             discover, resolvedTypes, deps, typeMetrics, couplingMap, config.DisableCycles);
         log.PhaseCompleted("aggregate", sw.Elapsed);

@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Unilyze.Tests.Incremental;
 
 public sealed class SyntaxCacheStoreTests : IDisposable
@@ -42,7 +40,7 @@ public sealed class SyntaxCacheStoreTests : IDisposable
             "Asm::Sample.Foo", metrics, ["Asm::Sample.Bar", "Asm::Sample.Baz"]);
         var manifest = SampleManifest("used-types") with
         {
-            Files = [new SyntaxCacheFileEntry("Foo.cs", "hash", "Asm", [], [enriched])]
+            Files = [new SyntaxCacheFileEntry("Foo.cs", "hash", [], [enriched])]
         };
 
         SyntaxCacheStore.Save(_projectRoot, manifest);
@@ -98,7 +96,6 @@ public sealed class SyntaxCacheStoreTests : IDisposable
                 new SyntaxCacheFileEntry(
                     "Foo.cs",
                     "hash",
-                    "Asm",
                     [],
                     [])
             ]);

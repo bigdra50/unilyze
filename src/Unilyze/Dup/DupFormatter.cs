@@ -47,7 +47,4 @@ internal static class DupFormatter
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     WriteIndented = true)]
 [JsonSerializable(typeof(CloneReport))]
-[JsonSerializable(typeof(CloneSummary))]
-[JsonSerializable(typeof(CloneClass))]
-[JsonSerializable(typeof(CloneOccurrence))]
 internal partial class DupJsonContext : JsonSerializerContext;

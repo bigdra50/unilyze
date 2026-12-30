@@ -2,9 +2,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using Unilyze;
-using Unilyze.Tests.Helpers;
-
 namespace Unilyze.Tests.Config;
 
 public sealed class UnilyzeConfigTests : IDisposable

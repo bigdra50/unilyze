@@ -47,7 +47,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "MyAssembly");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "MyAssembly").Types;
 
         var type = Assert.Single(result);
         Assert.Equal("Foo", type.Name);
@@ -89,7 +89,7 @@ public class TypeAnalyzerTests : IDisposable
             public class Bar { }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var type = Assert.Single(result);
         Assert.Equal("My.Deep.Namespace", type.Namespace);
@@ -109,7 +109,7 @@ public class TypeAnalyzerTests : IDisposable
             public class MyEntity : BaseEntity, IService { }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var myEntity = result.Single(t => t.Name == "MyEntity");
 
@@ -127,7 +127,7 @@ public class TypeAnalyzerTests : IDisposable
             public class MyBuilder : IBuilder { }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var myBuilder = result.Single(t => t.Name == "MyBuilder");
         Assert.Equal("IBuilder", myBuilder.BaseType);
@@ -155,7 +155,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var widgets = result.Where(t => t.Name == "Widget").ToList();
         Assert.Single(widgets);
@@ -184,7 +184,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var innerTypes = result.Where(t => t.Name == "Inner").OrderBy(t => t.QualifiedName).ToList();
         Assert.Equal(2, innerTypes.Count);
@@ -228,7 +228,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var innerTypes = result.Where(t => t.Name == "Inner").OrderBy(t => t.QualifiedName).ToList();
         Assert.Equal(2, innerTypes.Count);
@@ -255,7 +255,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var color = result.Single(t => t.Name == "Color");
         Assert.Equal("enum", color.Kind);
@@ -279,7 +279,7 @@ public class TypeAnalyzerTests : IDisposable
             public delegate void EventHandler(object sender, int args);
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var handler = result.Single(t => t.Name == "EventHandler");
         Assert.Equal("delegate", handler.Kind);
@@ -351,7 +351,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
 
         var metrics = result.Single(t => t.Name == "Metrics");
         var compute = metrics.Members.Single(m => m.Name == "Compute");
@@ -389,7 +389,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
         var type = Assert.Single(result);
         foreach (var member in type.Members)
         {
@@ -429,7 +429,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
         var type = Assert.Single(result);
         Assert.NotNull(type.Declarations);
         Assert.Equal(2, type.Declarations!.Count);
@@ -446,7 +446,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "Asm");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "Asm").Types;
         var type = Assert.Single(result);
         Assert.NotNull(type.Declarations);
         var decl = Assert.Single(type.Declarations!);
@@ -473,7 +473,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "App");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
         var type = Assert.Single(result);
         foreach (var member in type.Members)
         {
@@ -495,7 +495,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "App");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
         var type = Assert.Single(result);
         var methodIds = type.Members
             .Where(m => m.MemberKind == "Method")
@@ -517,7 +517,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "App");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
         var type = Assert.Single(result);
         var methodIds = type.Members
             .Where(m => m.MemberKind == "Method")
@@ -540,7 +540,7 @@ public class TypeAnalyzerTests : IDisposable
             }
             """);
 
-        var result = TypeAnalyzer.AnalyzeDirectory(_tempDir, "App");
+        var result = TypeAnalyzer.AnalyzeDirectoryWithTrees(_tempDir, "App").Types;
         var impl = result.Single(t => t.Name == "ExplicitImpl");
         var methodIds = impl.Members
             .Where(m => m.MemberKind == "Method")

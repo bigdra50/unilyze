@@ -19,7 +19,6 @@ internal sealed class UnityAssetGuidIndex
         string assetsDir,
         IReadOnlyList<TypeNodeInfo> types,
         IReadOnlyList<string>? excludeDirectories,
-        bool excludeGeneratedCode,
         bool applyAnyDepthExcludes)
     {
         var guidToAssetPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

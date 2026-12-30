@@ -1,5 +1,3 @@
-using Unilyze;
-
 namespace Unilyze.Tests.Discovery;
 
 public sealed class DefaultExcludesTests : IDisposable

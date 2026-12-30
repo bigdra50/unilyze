@@ -2,8 +2,8 @@
 
 > Status: DESIGN (no implementation). Baseline: `main` @ fb1cbb8 + PR #222 (`feat/216-semantic-incremental`,
 > unmerged, MERGEABLE). Authored 2026-07-02 from a design-only session; adversarially reviewed in a
-> 3-round LLM debate (see §9 decision log). Supersedes the retracted `ReverseDependentClosure` plan in
-> `tasks/216-implementation-plan.md` §2-3 (that closure ran over the declaration-based dep graph, which
+> 3-round LLM debate (see §9 decision log). Supersedes the retracted `ReverseDependentClosure` plan
+> for #216 (that closure ran over the declaration-based dep graph, which
 > misses body-symbol use; #222 as shipped replaced it with a binary body-only/full classifier).
 
 ## 1. Problem

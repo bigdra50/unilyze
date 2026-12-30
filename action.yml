@@ -90,7 +90,6 @@ runs:
         dotnet-version: ${{ inputs.dotnet-version }}
 
     - name: Install Unilyze
-      id: install
       shell: bash
       env:
         UNILYZE_VERSION: ${{ inputs.unilyze-version }}
@@ -109,7 +108,6 @@ runs:
         echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
     - name: Analyze
-      id: analyze
       shell: bash
       env:
         PROJECT_PATH: ${{ inputs.project-path }}
@@ -185,7 +183,6 @@ runs:
 
     - name: Diff regression gate
       if: inputs.base-ref != ''
-      id: diff-gate
       shell: bash
       env:
         BASE_REF: ${{ inputs.base-ref }}

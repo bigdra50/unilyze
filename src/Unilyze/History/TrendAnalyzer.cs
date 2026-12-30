@@ -1,7 +1,6 @@
 using Unilyze.Detectors;
 using Unilyze.Metrics;
 using Unilyze.Pipeline;
-using System.Text.Json;
 
 namespace Unilyze.History;
 
@@ -33,9 +32,6 @@ internal sealed record TrendResult(
 
 internal static class TrendAnalyzer
 {
-    public static TrendSnapshot ToSnapshot(AnalysisResult result) =>
-        ToSnapshot(result, sourceFile: null);
-
     public static TrendSnapshot ToSnapshot(AnalysisResult result, string? sourceFile)
     {
         var typeMetrics = result.TypeMetrics ?? [];
@@ -72,9 +68,6 @@ internal static class TrendAnalyzer
             energy.HotPathSmellCount,
             energy.HotPathMethodCount);
     }
-
-    public static TrendResult Analyze(IReadOnlyList<AnalysisResult> results) =>
-        AnalyzeSnapshots(results.Select(r => ((string?)null, r)).ToList());
 
     public static TrendResult AnalyzeSnapshots(IReadOnlyList<(string? SourceFile, AnalysisResult Result)> entries)
     {

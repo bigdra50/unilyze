@@ -23,45 +23,35 @@ CORPUS_PROJECTS = [
     {
         "key": "bossroom",
         "label": "BossRoom",
-        "repo_url": "https://github.com/Unity-Technologies/com.unity.multiplayer.samples.coop",
         "clone_dir": TMP_REPO_ROOT / "bossroom",
-        "project_path": TMP_REPO_ROOT / "bossroom",
         "legacy_json": "unilyze-bossroom.json",
         "mv2_json": "unilyze-bossroom-mv2.json",
     },
     {
         "key": "hmf",
         "label": "HelloMarioFramework",
-        "repo_url": "https://github.com/HelloFangaming/HelloMarioFramework",
         "clone_dir": TMP_REPO_ROOT / "HelloMarioFramework",
-        "project_path": TMP_REPO_ROOT / "HelloMarioFramework",
         "legacy_json": "unilyze-hmf.json",
         "mv2_json": "unilyze-hmf-mv2.json",
     },
     {
         "key": "unitask",
         "label": "UniTask",
-        "repo_url": "https://github.com/Cysharp/UniTask",
         "clone_dir": TMP_REPO_ROOT / "UniTask",
-        "project_path": TMP_REPO_ROOT / "UniTask" / "src" / "UniTask",
         "legacy_json": "unilyze-unitask.json",
         "mv2_json": "unilyze-unitask-mv2.json",
     },
     {
         "key": "vcontainer",
         "label": "VContainer",
-        "repo_url": "https://github.com/hadashiA/VContainer",
         "clone_dir": TMP_REPO_ROOT / "VContainer",
-        "project_path": TMP_REPO_ROOT / "VContainer" / "VContainer",
         "legacy_json": "unilyze-vcontainer.json",
         "mv2_json": "unilyze-vcontainer-mv2.json",
     },
     {
         "key": "self",
         "label": "Unilyze (self)",
-        "repo_url": None,
         "clone_dir": None,
-        "project_path": REPO_ROOT / "src" / "Unilyze",
         "legacy_json": "unilyze-self.json",
         "mv2_json": "unilyze-self-mv2.json",
     },
@@ -89,11 +79,8 @@ def iter_type_metrics(data: dict) -> Iterable[dict]:
 
 def iter_method_rows(data: dict) -> Iterable[dict]:
     for tm in data.get("typeMetrics", []):
-        type_name = tm.get("typeName", "")
         for method in tm.get("methods", []):
             yield {
-                "typeName": type_name,
-                "methodName": method.get("methodName", ""),
                 "lineCount": method.get("lineCount", 0),
                 "cognitiveComplexity": method.get("cognitiveComplexity", 0),
             }

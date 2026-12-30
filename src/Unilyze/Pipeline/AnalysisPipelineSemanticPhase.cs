@@ -74,7 +74,6 @@ internal static class AnalysisPipelineSemanticPhase
             assetsDir,
             allTypes,
             excludeDirectories,
-            options.ExcludeGeneratedCode,
             options.ApplyAnyDepthExcludes);
         deps.AddRange(serializedDeps);
     }

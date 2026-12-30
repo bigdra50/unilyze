@@ -251,6 +251,4 @@ static class SarifFormattingHelpers
         var relative = Path.GetRelativePath(projectPath, filePath);
         return relative.Replace('\\', '/');
     }
-
-    internal readonly record struct OccurrenceKey(string File, string TypeName, string? MethodName, string RuleId);
 }

@@ -60,7 +60,7 @@ internal sealed class SuppressionIndex
 
             var commentLine = trivia.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
             var targetLine = commentLine + 1;
-            nextLine[targetLine] = MergeEntries(nextLine.GetValueOrDefault(targetLine), entry);
+            nextLine[targetLine] = entry;
         }
 
         return new SuppressionIndex(nextLine, scopes);
@@ -177,21 +177,6 @@ internal sealed class SuppressionIndex
 
     static bool EntryMatchesKind(SuppressionEntry entry, CodeSmellKind kind)
         => entry.Kinds is null || entry.Kinds.Contains(kind);
-
-    static SuppressionEntry MergeEntries(SuppressionEntry? existing, SuppressionEntry incoming)
-    {
-        if (existing is null)
-            return incoming;
-
-        if (existing.Kinds is null || incoming.Kinds is null)
-            return incoming with { Kinds = null };
-
-        existing.Kinds.UnionWith(incoming.Kinds);
-        return existing with
-        {
-            Justification = incoming.Justification ?? existing.Justification
-        };
-    }
 
     static bool IsTypeScopedMetricKind(CodeSmellKind kind)
         => kind is CodeSmellKind.GodClass

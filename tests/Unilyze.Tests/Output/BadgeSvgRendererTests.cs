@@ -59,15 +59,6 @@ public sealed class BadgeSvgRendererTests
     }
 
     [Fact]
-    public void Render_HexColor_PassesThrough()
-    {
-        var badge = new ShieldsBadge(1, "x", "y", "#abc123");
-        var svg = BadgeSvgRenderer.Render(badge);
-
-        Assert.Contains("#abc123", svg);
-    }
-
-    [Fact]
     public void Render_UnknownColor_FallsBackToLightgrey()
     {
         var badge = new ShieldsBadge(1, "x", "y", "mystery");

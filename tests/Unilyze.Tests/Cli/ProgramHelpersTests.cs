@@ -1,5 +1,3 @@
-using Unilyze;
-
 namespace Unilyze.Tests.Cli;
 
 public sealed class ProgramHelpersTests

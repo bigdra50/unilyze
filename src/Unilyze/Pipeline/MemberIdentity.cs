@@ -44,46 +44,6 @@ internal static class MemberIdentity
         return $"{typeId}|ConvOp:{checkedPrefix}{kind}->{targetType}({paramSig})";
     }
 
-    public static string CreatePropertyAccessorId(string typeId, string propertyName, AccessorDeclarationSyntax accessor)
-    {
-        var prefix = GetAccessorKindName(accessor);
-        return $"{typeId}|Accessor:{prefix}_{propertyName}";
-    }
-
-    public static string CreateIndexerAccessorId(
-        string typeId, IndexerDeclarationSyntax indexer, AccessorDeclarationSyntax accessor)
-    {
-        var prefix = GetAccessorKindName(accessor);
-        var paramSig = FormatParameterSignature(indexer.ParameterList);
-        return $"{typeId}|Accessor:{prefix}_Item({paramSig})";
-    }
-
-    public static string CreateEventAccessorId(string typeId, string eventName, AccessorDeclarationSyntax accessor)
-    {
-        var kind = accessor.Kind() switch
-        {
-            SyntaxKind.AddAccessorDeclaration => "add",
-            SyntaxKind.RemoveAccessorDeclaration => "remove",
-            _ => "accessor"
-        };
-        return $"{typeId}|EventAccessor:{kind}_{eventName}";
-    }
-
-    public static string CreateFieldInitializerId(string typeId, string fieldName)
-        => $"{typeId}|FieldInit:{fieldName}.init";
-
-    public static string CreatePropertyInitializerId(string typeId, string propertyName)
-        => $"{typeId}|PropInit:{propertyName}.init";
-
-    public static string CreateLocalFunctionId(string parentMemberId, LocalFunctionStatementSyntax localFunc)
-    {
-        var name = localFunc.Identifier.Text;
-        var arity = localFunc.TypeParameterList?.Parameters.Count ?? 0;
-        var paramSig = FormatParameterSignature(localFunc.ParameterList);
-        var sig = arity > 0 ? $"{name}`{arity}({paramSig})" : $"{name}({paramSig})";
-        return $"{parentMemberId}>{sig}";
-    }
-
     public static string CreateFieldId(string typeId, string fieldName)
         => $"{typeId}|Field:{fieldName}";
 
@@ -98,9 +58,6 @@ internal static class MemberIdentity
         var paramSig = FormatParameterSignature(indexer.ParameterList);
         return $"{typeId}|Indexer:this[{paramSig}]";
     }
-
-    public static string CreateEnumMemberId(string typeId, string memberName)
-        => $"{typeId}|EnumMember:{memberName}";
 
     static string FormatMethodSignature(string? explicitInterface, string name, int arity, string paramSig)
     {
@@ -148,12 +105,4 @@ internal static class MemberIdentity
 
         return "";
     }
-
-    static string GetAccessorKindName(AccessorDeclarationSyntax accessor) => accessor.Kind() switch
-    {
-        SyntaxKind.GetAccessorDeclaration => "get",
-        SyntaxKind.SetAccessorDeclaration => "set",
-        SyntaxKind.InitAccessorDeclaration => "init",
-        _ => "accessor"
-    };
 }

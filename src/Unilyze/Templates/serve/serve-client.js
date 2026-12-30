@@ -51,7 +51,6 @@
       var ids = changed.split(',').filter(function (id) { return id; });
       if (ids.length) window.unilyzeFocusChanged(ids);
     }
-    return true;
   }
 
   async function applyLatestSnapshot() {

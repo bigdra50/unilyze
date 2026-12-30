@@ -1,6 +1,3 @@
-using Unilyze.Incremental;
-using Unilyze.Tests.Helpers;
-
 namespace Unilyze.Tests.Incremental;
 
 // Fast, in-process coverage for SyntaxIncrementalCollector.ComputeFileUsingsHash: the

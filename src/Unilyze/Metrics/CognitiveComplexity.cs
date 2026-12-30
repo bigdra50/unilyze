@@ -86,18 +86,9 @@ internal static class CognitiveComplexity
                 break;
 
             case LocalFunctionStatementSyntax localFunc:
-                if (localFunc.Modifiers.Any(SyntaxKind.StaticKeyword))
-                {
-                    // static local functions are calculated independently
-                    // They don't contribute to the parent method's complexity
-                    // (their own complexity is tracked separately)
-                    var independentState = new State();
-                    Walk(localFunc.Body ?? (SyntaxNode?)localFunc.ExpressionBody ?? node, independentState, nesting: 0);
-                }
-                else
-                {
+                // A static local function does not contribute to the complexity of the method around it.
+                if (!localFunc.Modifiers.Any(SyntaxKind.StaticKeyword))
                     Walk(node, state, nesting);
-                }
                 break;
 
             // Nesting increasers without structural increment

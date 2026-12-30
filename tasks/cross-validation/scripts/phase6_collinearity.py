@@ -81,15 +81,10 @@ def analyze_dataset(label: str, json_path: Path) -> dict:
     }
 
 
-def format_corr(corr) -> str:
-    if isinstance(corr, dict):
-        return (
-            f"n={corr['n']}, Pearson r={corr['pearson_r']:.3f} (p={corr['pearson_p']:.2e}), "
-            f"Spearman rho={corr['spearman_rho']:.3f} (p={corr['spearman_p']:.2e})"
-        )
+def format_corr(corr: dict) -> str:
     return (
-        f"n={corr.n}, Pearson r={corr.pearson_r:.3f} (p={corr.pearson_p:.2e}), "
-        f"Spearman rho={corr.spearman_rho:.3f} (p={corr.spearman_p:.2e})"
+        f"n={corr['n']}, Pearson r={corr['pearson_r']:.3f} (p={corr['pearson_p']:.2e}), "
+        f"Spearman rho={corr['spearman_rho']:.3f} (p={corr['spearman_p']:.2e})"
     )
 
 

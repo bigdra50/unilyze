@@ -14,15 +14,8 @@ internal static class CompilationFactory
         ResolvedDlls resolved,
         IReadOnlyList<SyntaxTree> syntaxTrees,
         CsprojInfo? csprojInfo = null,
-        AnalysisLevel maxLevel = AnalysisLevel.Complete)
-        => Create(resolved, syntaxTrees, csprojInfo, maxLevel, logSink: null);
-
-    internal static CompilationResult Create(
-        ResolvedDlls resolved,
-        IReadOnlyList<SyntaxTree> syntaxTrees,
-        CsprojInfo? csprojInfo,
-        AnalysisLevel maxLevel,
-        IAnalysisLogSink? logSink)
+        AnalysisLevel maxLevel = AnalysisLevel.Complete,
+        IAnalysisLogSink? logSink = null)
     {
         var log = logSink ?? new ConsoleAnalysisLogSink(quiet: false);
 
