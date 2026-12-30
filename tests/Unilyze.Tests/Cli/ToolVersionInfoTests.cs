@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Unilyze;
 
 namespace Unilyze.Tests.Cli;
 

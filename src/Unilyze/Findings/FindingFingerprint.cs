@@ -1,6 +1,5 @@
 using Unilyze.Output;
 using Unilyze.Detectors;
-using Unilyze.Metrics;
 using Unilyze.Pipeline;
 namespace Unilyze.Findings;
 

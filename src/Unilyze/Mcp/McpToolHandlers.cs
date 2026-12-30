@@ -4,7 +4,6 @@ using Unilyze.Diff;
 using Unilyze.History;
 using Unilyze.Output;
 using Unilyze.Config;
-using Unilyze.Metrics;
 using Unilyze.Cli;
 using Unilyze.Pipeline;
 using System.Text;

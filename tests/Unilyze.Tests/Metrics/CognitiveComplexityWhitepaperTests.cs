@@ -1,5 +1,3 @@
-using Unilyze.Tests.Helpers;
-
 namespace Unilyze.Tests.Metrics;
 
 public class CognitiveComplexityWhitepaperTests

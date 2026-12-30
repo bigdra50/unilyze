@@ -1,6 +1,3 @@
-using Unilyze.Incremental;
-using Unilyze.Pipeline;
-
 namespace Unilyze.Tests.Incremental;
 
 // DetermineTypesToReEnrich's collapse-to-full behavior (design doc §4.3): once SEED ∪ precise

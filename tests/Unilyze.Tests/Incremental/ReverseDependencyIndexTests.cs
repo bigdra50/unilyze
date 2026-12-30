@@ -1,6 +1,3 @@
-using Unilyze.Incremental;
-using Unilyze.Metrics;
-
 namespace Unilyze.Tests.Incremental;
 
 public sealed class ReverseDependencyIndexTests

@@ -1,7 +1,6 @@
 using Unilyze.Detectors;
 using Unilyze.Metrics;
 using Unilyze.Pipeline;
-using System.Text.Json;
 
 namespace Unilyze.History;
 

@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Unilyze.History;
 
 internal sealed class GitWorktreeException(string message) : Exception(message);

@@ -1,5 +1,4 @@
 using Unilyze.Detectors;
-using Unilyze.Metrics;
 using System.Text;
 
 namespace Unilyze.Config;

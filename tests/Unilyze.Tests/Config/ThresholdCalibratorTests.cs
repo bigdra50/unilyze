@@ -1,5 +1,3 @@
-using Unilyze;
-
 namespace Unilyze.Tests.Config;
 
 public sealed class ThresholdCalibratorTests

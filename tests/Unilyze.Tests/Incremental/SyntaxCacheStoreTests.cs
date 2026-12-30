@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Unilyze.Tests.Incremental;
 
 public sealed class SyntaxCacheStoreTests : IDisposable

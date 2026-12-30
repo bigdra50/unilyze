@@ -1,4 +1,3 @@
-using Unilyze.Metrics;
 using System.Text.Json.Serialization;
 
 namespace Unilyze.Config;
