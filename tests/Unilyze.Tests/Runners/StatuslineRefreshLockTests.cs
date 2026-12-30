@@ -10,7 +10,6 @@ public sealed class StatuslineRefreshLockTests : TempDirectoryTest
     // multiples of 4 well below this.
     const int NeverRunningPid = int.MaxValue;
 
-
     string LockPath => Path.Combine(_tempDir, "unilyze-sl-test.lock");
 
     static ProcessLiveness Running(DateTimeOffset? startedAt) => new(IsRunning: true, StartTime: startedAt);
