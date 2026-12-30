@@ -20,22 +20,12 @@ internal static class CliArgValidationSupport
         IReadOnlySet<string> valueOptions,
         IReadOnlySet<string> booleanOptions)
     {
-        var knownOptions = new HashSet<string>(valueOptions, StringComparer.Ordinal);
-        knownOptions.UnionWith(booleanOptions);
-        return ScanUnknownOption(args, valueOptions, knownOptions);
-    }
-
-    static string? ScanUnknownOption(
-        string[] args,
-        IReadOnlySet<string> valueOptions,
-        IReadOnlySet<string> knownOptions)
-    {
         for (var i = 0; i < args.Length; i++)
         {
             var option = args[i];
             if (!option.StartsWith('-'))
                 continue;
-            if (!knownOptions.Contains(option))
+            if (!valueOptions.Contains(option) && !booleanOptions.Contains(option))
                 return option;
             if (valueOptions.Contains(option))
                 i++;
@@ -50,34 +40,19 @@ internal static class CliArgValidationSupport
     {
         var positionals = new List<string>();
         for (var i = 0; i < args.Length; i++)
-            i += AppendPositionalArg(args[i], valueOptions, positionals);
-        return positionals;
-    }
-
-    static int AppendPositionalArg(
-        string arg,
-        IReadOnlySet<string> valueOptions,
-        ICollection<string> positionals)
-    {
-        if (!arg.StartsWith('-'))
         {
-            positionals.Add(arg);
-            return 0;
+            if (!args[i].StartsWith('-'))
+                positionals.Add(args[i]);
+            else if (valueOptions.Contains(args[i]))
+                i++;
         }
-
-        return valueOptions.Contains(arg) ? 1 : 0;
+        return positionals;
     }
 
     public static int ValidateSubcommand(string subcommand, IEnumerable<string> candidates) =>
         candidates.Contains(subcommand)
             ? 0
             : ReportUnknown("subcommand", subcommand, candidates);
-
-    public static int ValidateOptionsUnlessHelp(
-        string[] args,
-        IReadOnlySet<string> valueOptions,
-        IReadOnlySet<string> booleanOptions) =>
-        IsHelpRequest(args) ? 0 : ValidateOptions(args, valueOptions, booleanOptions);
 
     public static int ValidateOptionsAndPositionals(
         string[] args,
@@ -92,7 +67,7 @@ internal static class CliArgValidationSupport
         if (optionError != 0)
             return optionError;
 
-        var extra = FindUnexpectedPositional(args, valueOptions);
+        var extra = ExtractPositionalArgs(args, valueOptions).FirstOrDefault();
         return extra is null ? 0 : ReportUnknown("subcommand", extra, [command]);
     }
 
@@ -105,22 +80,6 @@ internal static class CliArgValidationSupport
         return unknown is null
             ? 0
             : ReportUnknown("option", unknown, valueOptions.Concat(booleanOptions));
-    }
-
-    static string? FindUnexpectedPositional(
-        string[] args,
-        IReadOnlySet<string> valueOptions)
-    {
-        for (var i = 0; i < args.Length; i++)
-        {
-            var option = args[i];
-            if (!option.StartsWith('-'))
-                return option;
-            if (valueOptions.Contains(option))
-                i++;
-        }
-
-        return null;
     }
 
     static string? FindClosestMatch(string token, IEnumerable<string> candidates, int maxDistance = 2)
@@ -142,45 +101,23 @@ internal static class CliArgValidationSupport
 
     static int LevenshteinDistance(string source, string target)
     {
-        if (source.Length == 0)
-            return target.Length;
-        if (target.Length == 0)
-            return source.Length;
-
         var previous = Enumerable.Range(0, target.Length + 1).ToArray();
         var current = new int[target.Length + 1];
 
         for (var i = 1; i <= source.Length; i++)
         {
-            CalculateDistanceRow(source[i - 1], target, i, previous, current);
+            current[0] = i;
+            for (var j = 1; j <= target.Length; j++)
+            {
+                var substitutionCost = source[i - 1] == target[j - 1] ? 0 : 1;
+                current[j] = Math.Min(
+                    Math.Min(current[j - 1] + 1, previous[j] + 1),
+                    previous[j - 1] + substitutionCost);
+            }
+
             (previous, current) = (current, previous);
         }
 
         return previous[target.Length];
-    }
-
-    static void CalculateDistanceRow(
-        char source,
-        string target,
-        int sourceIndex,
-        IReadOnlyList<int> previous,
-        IList<int> current)
-    {
-        current[0] = sourceIndex;
-        for (var j = 1; j <= target.Length; j++)
-            current[j] = CalculateDistance(source, target[j - 1], j, previous, current);
-    }
-
-    static int CalculateDistance(
-        char source,
-        char target,
-        int targetIndex,
-        IReadOnlyList<int> previous,
-        IList<int> current)
-    {
-        var substitutionCost = source == target ? 0 : 1;
-        return Math.Min(
-            Math.Min(current[targetIndex - 1] + 1, previous[targetIndex] + 1),
-            previous[targetIndex - 1] + substitutionCost);
     }
 }

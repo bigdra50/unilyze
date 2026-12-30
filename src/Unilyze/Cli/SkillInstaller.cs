@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Unilyze.Cli;
 
-sealed record TargetConfig(string Id, string DisplayName, string ProjectDir, string SkillFileName = "SKILL.md");
+sealed record TargetConfig(string Id, string DisplayName, string ProjectDir);
 
 static class SkillInstaller
 {
@@ -28,22 +28,21 @@ static class SkillInstaller
             return usageError;
 
         var subcommand = args[1];
-        var targetIds = ParseTargetFlags(args);
+        var targets = Targets.Where(t => args.Contains($"--{t.Id}")).ToList();
         var global = args.Any(a => a is "-g" or "--global");
 
         return subcommand switch
         {
-            "install" => Install(targetIds, global),
-            "uninstall" => Uninstall(targetIds, global),
-            "list" => List(targetIds, global),
+            "install" => Install(targets, global),
+            "uninstall" => Uninstall(targets, global),
+            "list" => List(targets, global),
             _ => CliArgValidationSupport.ReportUnknown(
                 "subcommand", subcommand, CliArgValidation.SkillsSubcommands),
         };
     }
 
-    static int Install(List<string> targetIds, bool global)
+    static int Install(List<TargetConfig> targets, bool global)
     {
-        var targets = ResolveTargets(targetIds);
         if (targets.Count == 0)
         {
             PrintTargetGuidance("install");
@@ -61,16 +60,16 @@ static class SkillInstaller
             foreach (var (name, files) in skills)
             {
                 var skillDir = Path.Combine(baseDir, name);
-                var skillPath = Path.Combine(skillDir, target.SkillFileName);
+                var skillPath = Path.Combine(skillDir, SkillFileName);
 
                 if (!File.Exists(skillPath))
                 {
-                    WriteSkillFiles(skillDir, target.SkillFileName, files);
+                    WriteSkillFiles(skillDir, files);
                     installed++;
                 }
-                else if (IsOutdated(skillDir, target.SkillFileName, files))
+                else if (IsOutdated(skillDir, files))
                 {
-                    WriteSkillFiles(skillDir, target.SkillFileName, files);
+                    WriteSkillFiles(skillDir, files);
                     updated++;
                 }
                 else
@@ -89,9 +88,8 @@ static class SkillInstaller
         return 0;
     }
 
-    static int Uninstall(List<string> targetIds, bool global)
+    static int Uninstall(List<TargetConfig> targets, bool global)
     {
-        var targets = ResolveTargets(targetIds);
         if (targets.Count == 0)
         {
             PrintTargetGuidance("uninstall");
@@ -129,9 +127,8 @@ static class SkillInstaller
         return 0;
     }
 
-    static int List(List<string> targetIds, bool global)
+    static int List(List<TargetConfig> targets, bool global)
     {
-        var targets = ResolveTargets(targetIds);
         if (targets.Count == 0)
             targets = Targets.ToList();
 
@@ -148,7 +145,7 @@ static class SkillInstaller
             foreach (var (name, files) in skills)
             {
                 var skillDir = Path.Combine(baseDir, name);
-                var skillPath = Path.Combine(skillDir, target.SkillFileName);
+                var skillPath = Path.Combine(skillDir, SkillFileName);
 
                 string icon, status;
                 if (!File.Exists(skillPath))
@@ -156,7 +153,7 @@ static class SkillInstaller
                     icon = "\u001b[31m✗\u001b[0m";
                     status = "not installed";
                 }
-                else if (IsOutdated(skillDir, target.SkillFileName, files))
+                else if (IsOutdated(skillDir, files))
                 {
                     icon = "\u001b[33m↑\u001b[0m";
                     status = "outdated";
@@ -198,9 +195,7 @@ static class SkillInstaller
             var skillName = relative[..slashIndex];
             var filePath = relative[(slashIndex + 1)..];
 
-            using var stream = assembly.GetManifestResourceStream(resourceName);
-            if (stream is null) continue;
-
+            using var stream = assembly.GetManifestResourceStream(resourceName)!;
             using var ms = new MemoryStream();
             stream.CopyTo(ms);
 
@@ -213,26 +208,21 @@ static class SkillInstaller
         return skills;
     }
 
-    static void WriteSkillFiles(string skillDir, string skillFileName, Dictionary<string, byte[]> files)
+    static void WriteSkillFiles(string skillDir, Dictionary<string, byte[]> files)
     {
-        Directory.CreateDirectory(skillDir);
         foreach (var (filePath, content) in files)
         {
-            var targetPath = filePath == SkillFileName ? skillFileName : filePath;
-            var fullPath = Path.Combine(skillDir, targetPath);
-            var dir = Path.GetDirectoryName(fullPath);
-            if (dir is not null)
-                Directory.CreateDirectory(dir);
+            var fullPath = Path.Combine(skillDir, filePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
             File.WriteAllBytes(fullPath, content);
         }
     }
 
-    static bool IsOutdated(string skillDir, string skillFileName, Dictionary<string, byte[]> files)
+    static bool IsOutdated(string skillDir, Dictionary<string, byte[]> files)
     {
         foreach (var (filePath, expected) in files)
         {
-            var targetPath = filePath == SkillFileName ? skillFileName : filePath;
-            var fullPath = Path.Combine(skillDir, targetPath);
+            var fullPath = Path.Combine(skillDir, filePath);
             if (!File.Exists(fullPath)) return true;
 
             var installed = File.ReadAllBytes(fullPath);
@@ -247,31 +237,6 @@ static class SkillInstaller
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : Directory.GetCurrentDirectory();
         return Path.Combine(root, target.ProjectDir, "skills");
-    }
-
-    static List<TargetConfig> ResolveTargets(List<string> ids)
-    {
-        return Targets.Where(t => ids.Contains(t.Id)).ToList();
-    }
-
-    static List<string> ParseTargetFlags(string[] args)
-    {
-        var ids = new List<string>();
-        foreach (var arg in args)
-        {
-            var id = arg switch
-            {
-                "--claude" => "claude",
-                "--codex" => "codex",
-                "--cursor" => "cursor",
-                "--gemini" => "gemini",
-                "--windsurf" => "windsurf",
-                _ => null,
-            };
-            if (id is not null)
-                ids.Add(id);
-        }
-        return ids;
     }
 
     static int PrintUsage()
@@ -307,11 +272,9 @@ Examples:
     static void PrintTargetGuidance(string command)
     {
         Console.Error.WriteLine($"\nPlease specify at least one target for '{command}':\n");
-        Console.Error.WriteLine("  --claude   Claude Code (.claude/skills/)");
-        Console.Error.WriteLine("  --codex    Codex CLI (.codex/skills/)");
-        Console.Error.WriteLine("  --cursor   Cursor (.cursor/skills/)");
-        Console.Error.WriteLine("  --gemini   Gemini CLI (.gemini/skills/)");
-        Console.Error.WriteLine("  --windsurf Windsurf (.windsurf/skills/)\n");
+        foreach (var target in Targets)
+            Console.Error.WriteLine($"  {"--" + target.Id,-10} {target.DisplayName} ({target.ProjectDir}/skills/)");
+        Console.Error.WriteLine();
         Console.Error.WriteLine("Examples:");
         Console.Error.WriteLine($"  unilyze skills {command} --claude");
         Console.Error.WriteLine($"  unilyze skills {command} --claude --codex");

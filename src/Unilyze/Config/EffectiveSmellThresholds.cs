@@ -120,7 +120,7 @@ internal sealed record EffectiveSmellThresholds(
         ]);
 
         AddSmell(map, "LowCohesion", [
-            ("lcom", (t, v) => t with { LowCohesionLcomWarning = ToDouble(v) }),
+            ("lcom", (t, v) => t with { LowCohesionLcomWarning = v }),
         ]);
 
         AddSmell(map, "HighCoupling", [
@@ -129,7 +129,7 @@ internal sealed record EffectiveSmellThresholds(
         ]);
 
         AddSmell(map, "LowMaintainability", [
-            ("mi", (t, v) => t with { LowMaintainabilityMiWarning = ToDouble(v) }),
+            ("mi", (t, v) => t with { LowMaintainabilityMiWarning = v }),
         ]);
 
         AddSmell(map, "DeepInheritance", [
@@ -167,7 +167,6 @@ internal sealed record EffectiveSmellThresholds(
     }
 
     static int ToInt(double value) => (int)Math.Round(value);
-    static double ToDouble(double value) => value;
 
     delegate EffectiveSmellThresholds ApplyOverride(EffectiveSmellThresholds thresholds, double value);
 

@@ -36,9 +36,6 @@ internal static class SmellThresholds
 
     public const int DeepInheritanceDitWarning = 5;
 
-    public static string FormatMetricsCliHelp()
-        => FormatMetricsCliHelp(EffectiveSmellThresholds.Default);
-
     public static string FormatMetricsCliHelp(EffectiveSmellThresholds thresholds)
     {
         var sb = new StringBuilder();
@@ -305,11 +302,6 @@ internal static class SmellThresholds
 
     public static IReadOnlyList<string> GetSarifTags(CodeSmellKind kind) => kind switch
     {
-        CodeSmellKind.GodClass or CodeSmellKind.LongMethod or CodeSmellKind.ExcessiveParameters
-            or CodeSmellKind.HighComplexity or CodeSmellKind.DeepNesting or CodeSmellKind.LowCohesion
-            or CodeSmellKind.HighCoupling or CodeSmellKind.LowMaintainability or CodeSmellKind.CyclicDependency
-            or CodeSmellKind.DeepInheritance =>
-            ["maintainability"],
         CodeSmellKind.BoxingAllocation or CodeSmellKind.ClosureCapture or CodeSmellKind.ParamsArrayAllocation =>
             ["performance", "gc-pressure"],
         CodeSmellKind.CatchAllException or CodeSmellKind.MissingInnerException

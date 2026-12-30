@@ -121,7 +121,7 @@ internal sealed record UnilyzeConfig(
     internal static UnilyzeConfig Merge(UnilyzeConfig lower, UnilyzeConfig higher)
     {
         return new UnilyzeConfig(
-            MergeExcludeDirs(lower.ExcludeDirs, higher.ExcludeDirs),
+            MergeDirs(lower.ExcludeDirs, higher.ExcludeDirs),
             lower.DisableDefaultExcludes || higher.DisableDefaultExcludes,
             lower.DisableGeneratedCodeExcludes || higher.DisableGeneratedCodeExcludes,
             MergeSmells(lower.Smells, higher.Smells),
@@ -133,7 +133,7 @@ internal sealed record UnilyzeConfig(
             MergeDup(lower.Dup, higher.Dup));
     }
 
-    static IReadOnlyList<string>? MergeExcludeDirs(
+    static IReadOnlyList<string>? MergeDirs(
         IReadOnlyList<string>? lower,
         IReadOnlyList<string>? higher)
     {
@@ -256,22 +256,7 @@ internal sealed record UnilyzeConfig(
 
         return new DupConfigSection(
             higher.MinTokens ?? lower.MinTokens,
-            MergeThirdPartyDirs(lower.ThirdPartyDirs, higher.ThirdPartyDirs));
-    }
-
-    static IReadOnlyList<string>? MergeThirdPartyDirs(
-        IReadOnlyList<string>? lower,
-        IReadOnlyList<string>? higher)
-    {
-        if (lower is not { Count: > 0 })
-            return higher;
-        if (higher is not { Count: > 0 })
-            return lower;
-
-        var merged = new HashSet<string>(lower, StringComparer.OrdinalIgnoreCase);
-        foreach (var dir in higher)
-            merged.Add(dir);
-        return merged.ToList();
+            MergeDirs(lower.ThirdPartyDirs, higher.ThirdPartyDirs));
     }
 
     static IReadOnlyDictionary<string, string>? MergeRules(
@@ -292,15 +277,7 @@ internal sealed record UnilyzeConfig(
     internal static IReadOnlyList<string> ResolveExcludePaths(
         IReadOnlyList<string> excludeDirs, string projectRoot)
     {
-        var resolved = new List<string>(excludeDirs.Count);
-        foreach (var dir in excludeDirs)
-        {
-            var full = Path.IsPathRooted(dir)
-                ? Path.GetFullPath(dir)
-                : Path.GetFullPath(Path.Combine(projectRoot, dir));
-            resolved.Add(full);
-        }
-        return resolved;
+        return excludeDirs.Select(dir => Path.GetFullPath(Path.Combine(projectRoot, dir))).ToList();
     }
 
     static readonly JsonSerializerOptions WriteOptions = new()

@@ -74,12 +74,7 @@ internal static class CalibrateRunner
 
             return ProgramHelpers.WriteOutput(calibratedJson, output);
         }
-        catch (InvalidOperationException ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -112,20 +107,13 @@ internal static class CalibrateRunner
         AppendMetricRow(sb, "CycCC", metrics.CyclomaticComplexity);
         AppendMetricRow(sb, "CogCC", metrics.CognitiveComplexity);
         AppendMetricRow(sb, "MaxNestingDepth", metrics.MaxNestingDepth);
-        AppendParameterRow(sb, "ParameterCount", metrics.ParameterCount);
+        AppendMetricRow(sb, "ParameterCount", metrics.ParameterCount);
         AppendMetricRow(sb, "GodClass (methods)", metrics.MethodsPerType);
         AppendMetricRow(sb, "GodClass (type LOC)", metrics.TypeLines);
         return sb.ToString().TrimEnd();
     }
 
     static void AppendMetricRow(StringBuilder sb, string label, CalibrateMetricThresholds metric)
-    {
-        var bands = metric.RiskBands;
-        sb.AppendLine(
-            $"  {label,-21}  {bands.LowUpper,6}  {bands.ModerateUpper,6}  {bands.HighUpper,6}");
-    }
-
-    static void AppendParameterRow(StringBuilder sb, string label, CalibrateParameterThresholds metric)
     {
         var bands = metric.RiskBands;
         sb.AppendLine(
