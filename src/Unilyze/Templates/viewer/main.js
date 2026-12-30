@@ -232,12 +232,12 @@ function handleEscapeKey(opts){
     }
     const hp=document.getElementById('hp');
     if(hp&&!hp.classList.contains('hidden')){
-      togglePanel('hp','bHot');
+      document.getElementById('bHot').click();
       return true;
     }
     const cycp=document.getElementById('cycp');
     if(cycp&&!cycp.classList.contains('hidden')){
-      togglePanel('cycp','bCyc');
+      document.getElementById('bCyc').click();
       return true;
     }
   }
