@@ -104,10 +104,6 @@ internal sealed class GitWorktreeSession : IDisposable
         {
             return GitProcess.Run(workingDirectory, args).TrimEnd();
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("git executable not found", StringComparison.Ordinal))
-        {
-            throw new GitWorktreeException("git executable not found.");
-        }
         catch (InvalidOperationException ex)
         {
             var detail = ex.Message.StartsWith("git failed: ", StringComparison.Ordinal)

@@ -10,20 +10,8 @@ internal static class HotspotChurnAggregator
         if (!botFilterEnabled)
             return (commits, 0);
 
-        var included = new List<GitCommitRecord>();
-        var excluded = 0;
-        foreach (var commit in commits)
-        {
-            if (matcher.IsBot(commit.AuthorName, commit.AuthorEmail))
-            {
-                excluded++;
-                continue;
-            }
-
-            included.Add(commit);
-        }
-
-        return (included, excluded);
+        var included = commits.Where(c => !matcher.IsBot(c.AuthorName, c.AuthorEmail)).ToList();
+        return (included, commits.Count - included.Count);
     }
 
     internal static double ComputeDecayWeight(
@@ -31,9 +19,6 @@ internal static class HotspotChurnAggregator
         long anchorTimestamp,
         TimeSpan halfLife)
     {
-        if (halfLife <= TimeSpan.Zero)
-            return 1.0;
-
         var ageSeconds = Math.Max(0, anchorTimestamp - commitTimestamp);
         return Math.Pow(2.0, -ageSeconds / halfLife.TotalSeconds);
     }
@@ -53,12 +38,8 @@ internal static class HotspotChurnAggregator
                 ? ComputeDecayWeight(commit.TimestampUnix, anchor, halfLife!.Value)
                 : 1.0;
 
-            foreach (var file in commit.ChangedFiles)
+            foreach (var path in commit.ChangedFiles)
             {
-                var path = file.Trim();
-                if (path.Length == 0)
-                    continue;
-
                 counts[path] = counts.GetValueOrDefault(path) + 1;
                 weighted[path] = weighted.GetValueOrDefault(path) + weight;
             }

@@ -105,10 +105,10 @@ internal sealed class McpToolHandlers
         var typeMetrics = analysis.TypeMetrics ?? [];
 
         var gitLogOutput = HotspotAnalyzer.RunGitLog(path, since);
-        var allCommits = HotspotAnalyzer.ParseCommitLog(gitLogOutput);
-        var (includedCommits, botExcluded) = HotspotAnalyzer.ApplyBotFilter(
-            allCommits, BotAuthorMatcher.CreateDefault(), botFilterEnabled: true);
-        var changeFrequencies = HotspotAnalyzer.AggregateFileChanges(includedCommits, halfLife: null);
+        var allCommits = HotspotCommitParser.ParseCommitLog(gitLogOutput);
+        var (includedCommits, botExcluded) = HotspotChurnAggregator.ApplyBotFilter(
+            allCommits, new BotAuthorMatcher(), botFilterEnabled: true);
+        var changeFrequencies = HotspotChurnAggregator.AggregateFileChanges(includedCommits, halfLife: null);
         var context = new HotspotAnalysisContext(
             path, since, topN, BotFilter: true, BotCommitsExcluded: botExcluded,
             HalfLife: null, HalfLifeSpan: null);

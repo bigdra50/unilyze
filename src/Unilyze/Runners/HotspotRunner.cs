@@ -48,7 +48,7 @@ internal static class HotspotRunner
 
         try
         {
-            var matcher = BotAuthorMatcher.CreateDefault();
+            var matcher = new BotAuthorMatcher();
             foreach (var pattern in botPatterns)
                 matcher.AddPattern(pattern);
 
@@ -82,15 +82,15 @@ internal static class HotspotRunner
             }
 
             var gitLogOutput = HotspotAnalyzer.RunGitLog(path, since);
-            var allCommits = HotspotAnalyzer.ParseCommitLog(gitLogOutput);
-            var (includedCommits, botExcluded) = HotspotAnalyzer.ApplyBotFilter(
+            var allCommits = HotspotCommitParser.ParseCommitLog(gitLogOutput);
+            var (includedCommits, botExcluded) = HotspotChurnAggregator.ApplyBotFilter(
                 allCommits, matcher, !noBotFilter);
-            var changeFrequencies = HotspotAnalyzer.AggregateFileChanges(includedCommits, halfLife);
+            var changeFrequencies = HotspotChurnAggregator.AggregateFileChanges(includedCommits, halfLife);
 
             IReadOnlyList<MethodHotspot>? methodHotspots = null;
             if (methodsFile is not null)
             {
-                methodHotspots = HotspotAnalyzer.AnalyzeMethods(
+                methodHotspots = HotspotMethodAnalyzer.Analyze(
                     path, methodsFile, typeMetrics, since, matcher, !noBotFilter, halfLife);
             }
 

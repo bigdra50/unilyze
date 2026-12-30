@@ -19,8 +19,6 @@ internal sealed class BotAuthorMatcher
 
     readonly List<Regex> _customPatterns = [];
 
-    public static BotAuthorMatcher CreateDefault() => new();
-
     public void AddPattern(string pattern)
     {
         try
@@ -39,10 +37,7 @@ internal sealed class BotAuthorMatcher
             return false;
 
         var name = authorName.Trim();
-        if (MatchesGitHubBotSuffix(name))
-            return true;
-
-        if (MatchesKnownBotName(name))
+        if (name.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase) || IsKnownBotName(name))
             return true;
 
         if (!string.IsNullOrWhiteSpace(authorEmail)
@@ -52,36 +47,13 @@ internal sealed class BotAuthorMatcher
         return MatchesCustomPattern(name, authorEmail);
     }
 
-    static bool MatchesGitHubBotSuffix(string name) =>
-        name.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase);
+    static bool IsKnownBotName(string name) =>
+        KnownBotNames.Contains(name, StringComparer.OrdinalIgnoreCase);
 
-    static bool MatchesKnownBotName(string name)
-    {
-        foreach (var known in KnownBotNames)
-        {
-            if (name.Equals(known, StringComparison.OrdinalIgnoreCase)
-                || name.Equals(known + "[bot]", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    static bool MatchesKnownBotEmail(string localPart)
-    {
-        if (localPart.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase)
-            || localPart.EndsWith("-bot", StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        foreach (var known in KnownBotNames)
-        {
-            if (localPart.Equals(known, StringComparison.OrdinalIgnoreCase)
-                || localPart.Equals(known + "[bot]", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
+    static bool MatchesKnownBotEmail(string localPart) =>
+        localPart.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase)
+        || localPart.EndsWith("-bot", StringComparison.OrdinalIgnoreCase)
+        || IsKnownBotName(localPart);
 
     bool MatchesCustomPattern(string name, string authorEmail)
     {

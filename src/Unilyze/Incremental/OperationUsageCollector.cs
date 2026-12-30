@@ -52,18 +52,9 @@ internal static class OperationUsageCollector
     {
         switch (scanRoot)
         {
-            case MethodDeclarationSyntax m:
+            case BaseMethodDeclarationSyntax m:
+                if (m is ConstructorDeclarationSyntax { Initializer: { } initializer }) yield return initializer;
                 foreach (var r in BodyRoots(m.Body, m.ExpressionBody)) yield return r;
-                break;
-            case ConstructorDeclarationSyntax c:
-                if (c.Initializer is not null) yield return c.Initializer;
-                foreach (var r in BodyRoots(c.Body, c.ExpressionBody)) yield return r;
-                break;
-            case OperatorDeclarationSyntax o:
-                foreach (var r in BodyRoots(o.Body, o.ExpressionBody)) yield return r;
-                break;
-            case ConversionOperatorDeclarationSyntax co:
-                foreach (var r in BodyRoots(co.Body, co.ExpressionBody)) yield return r;
                 break;
             case AccessorDeclarationSyntax a:
                 foreach (var r in BodyRoots(a.Body, a.ExpressionBody)) yield return r;
