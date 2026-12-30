@@ -48,9 +48,6 @@ internal static class HotspotAnalyzer
     internal static IReadOnlyList<GitCommitRecord> ParseCommitLog(string gitLogOutput) =>
         HotspotCommitParser.ParseCommitLog(gitLogOutput);
 
-    internal static IEnumerable<string> SplitLines(string text) =>
-        HotspotCommitParser.SplitLines(text);
-
     internal static (IReadOnlyList<GitCommitRecord> Included, int Excluded) ApplyBotFilter(
         IReadOnlyList<GitCommitRecord> commits,
         BotAuthorMatcher matcher,
@@ -67,9 +64,6 @@ internal static class HotspotAnalyzer
         IReadOnlyList<GitCommitRecord> commits,
         TimeSpan? halfLife) =>
         HotspotChurnAggregator.AggregateFileChanges(commits, halfLife);
-
-    internal static IReadOnlyList<FileChangeFrequency> ParseGitLog(string gitLogOutput) =>
-        HotspotCommitParser.ParseLegacyNameOnlyLog(gitLogOutput);
 
     internal static HotspotResult Analyze(
         IReadOnlyList<TypeMetrics> typeMetrics,

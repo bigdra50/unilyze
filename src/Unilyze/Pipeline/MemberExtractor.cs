@@ -25,9 +25,6 @@ internal static class MemberExtractor
         }
     }
 
-    internal static IEnumerable<MemberInfo> ExtractMembers(TypeDeclarationSyntax typeDecl)
-        => ExtractMembers(typeDecl, null);
-
     internal static IEnumerable<MemberInfo> ExtractMembers(TypeDeclarationSyntax typeDecl, string? typeId)
     {
         foreach (var member in typeDecl.Members)

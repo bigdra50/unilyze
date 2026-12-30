@@ -7,7 +7,7 @@ internal sealed class ManagedComponentDataSmellDetector : ISmellDetector
 {
     public IReadOnlyList<DetectedSmell> Detect(TypeDeclarationSyntax typeDecl, SemanticModel? model)
     {
-        if (!EcsContextClassifier.IsEcsComponentData(typeDecl, model))
+        if (!EcsInterfaceMatcher.IsEcsComponentData(typeDecl, model))
             return [];
 
         var typeName = SmellDetectorHelpers.GetTypeName(typeDecl);

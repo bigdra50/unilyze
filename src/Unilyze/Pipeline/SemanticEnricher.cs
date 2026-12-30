@@ -40,7 +40,6 @@ internal static class SemanticEnricher
             int? maxParallelism = null)
         {
             profile = SmellThresholdProfiles.NormalizeProfile(profile);
-            smellOverrides ??= null;
             informationalSmellKinds ??= new HashSet<CodeSmellKind>();
             disabledRuleKinds ??= NoDisabledRules;
             var treeByPath = SyntaxLookups.BuildTreeLookup(compilationResult, syntaxTrees);

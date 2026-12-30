@@ -28,7 +28,7 @@ internal sealed record AssemblyMetrics(
         int? internalRelationCount = null)
     {
         var abstractness = ComputeAbstractness(types);
-        var instability = ComputeAssemblyInstability(assemblyName, types, couplingMap);
+        var instability = ComputeAssemblyInstability(types, couplingMap);
         var dfms = instability.HasValue ? Math.Abs(abstractness + instability.Value - 1.0) : (double?)null;
         var relCohesion = internalRelationCount.HasValue || dependencies is not null
             ? ComputeRelationalCohesion(types, internalRelationCount, dependencies)
@@ -83,7 +83,6 @@ internal sealed record AssemblyMetrics(
     }
 
     static double? ComputeAssemblyInstability(
-        string assemblyName,
         IReadOnlyList<TypeNodeInfo> types,
         IReadOnlyDictionary<string, CouplingInfo>? couplingMap)
     {

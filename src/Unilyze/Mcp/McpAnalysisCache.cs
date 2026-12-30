@@ -10,16 +10,16 @@ internal sealed class McpAnalysisCache
     string? _cacheKey;
     string? _inputStamp;
 
-    public AnalysisResult Load(McpToolArgs args, bool includeApiSurface = false)
+    public AnalysisResult Load(McpToolArgs args)
     {
-        var key = $"{args.Input ?? Path.GetFullPath(args.PathOrDefault())}|api={includeApiSurface}";
+        var key = args.Input ?? Path.GetFullPath(args.PathOrDefault());
         if (_cached is not null && _cacheKey == key && _inputStamp == ComputeInputStamp(args, _cached.ProjectPath))
             return _cached;
 
         // Stamp sources before reading them: an edit during the analysis must miss the cache next time.
         var stamp = args.Input is null ? ComputeInputStamp(args, snapshotProjectPath: null) : null;
         _cached = null;
-        var result = QueryRunner.LoadAnalysis(args.Input, args.PathOrDefault(), [], includeApiSurface);
+        var result = QueryRunner.LoadAnalysis(args.Input, args.PathOrDefault(), [], includeApiSurface: false);
         _inputStamp = stamp ?? ComputeInputStamp(args, result.ProjectPath);
         _cacheKey = key;
         _cached = result;

@@ -50,7 +50,6 @@ internal static class DupAnalyzer
     }
 
     public static IReadOnlyList<string> ResolveThirdPartyDirs(
-        string projectRoot,
         UnilyzeConfig config,
         IReadOnlyList<string> cliDirs)
     {

@@ -12,7 +12,7 @@ internal static class BadgeDupRunner
         var dupReport = DupAnalyzer.Analyze(new DupAnalysisOptions(
             projectRoot,
             DupAnalyzer.ResolveMinTokens(config, null),
-            DupAnalyzer.ResolveThirdPartyDirs(projectRoot, config, []),
+            DupAnalyzer.ResolveThirdPartyDirs(config, []),
             IncludeThirdParty: false,
             ExcludeDirectories: config.ExcludeDirs,
             ExcludeGeneratedCode: !config.DisableGeneratedCodeExcludes,

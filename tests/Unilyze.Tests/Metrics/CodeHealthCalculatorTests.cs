@@ -6,7 +6,6 @@ public sealed class CodeHealthCalculatorTests
     public void CalculateHealthScore_AllFactorsSafe_Returns10()
     {
         var actual = CodeHealthCalculator.CalculateHealthScore(
-            avgCc: 0,
             maxCc: 0,
             lineCount: 0,
             methodCount: 0,
@@ -20,7 +19,6 @@ public sealed class CodeHealthCalculatorTests
     public void CalculateHealthScore_AllFactorsSaturated_Returns1()
     {
         var actual = CodeHealthCalculator.CalculateHealthScore(
-            avgCc: 100,
             maxCc: 100,
             lineCount: 10000,
             methodCount: 100,
@@ -31,7 +29,6 @@ public sealed class CodeHealthCalculatorTests
     }
 
     [Theory]
-    [InlineData("avgCogCc")]
     [InlineData("maxCogCc")]
     [InlineData("lineCount")]
     [InlineData("methodCount")]
@@ -64,7 +61,6 @@ public sealed class CodeHealthCalculatorTests
         double expected)
     {
         var actual = CodeHealthCalculator.CalculateHealthScore(
-            avgCc: 0,
             maxCc: maxCogCc,
             lineCount: lineCount,
             methodCount: 0,
@@ -140,7 +136,6 @@ public sealed class CodeHealthCalculatorTests
 
     static double CalculateWithFactor(string factor, int value)
         => CodeHealthCalculator.CalculateHealthScore(
-            avgCc: factor == "avgCogCc" ? value : 0,
             maxCc: factor == "maxCogCc" ? value : 0,
             lineCount: factor == "lineCount" ? value : 0,
             methodCount: factor == "methodCount" ? value : 0,

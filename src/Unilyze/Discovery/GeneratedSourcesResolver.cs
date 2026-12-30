@@ -46,23 +46,6 @@ internal static class GeneratedSourcesResolver
             : options;
     }
 
-    static IEnumerable<string> DiscoverTargetFrameworks(string csprojDir)
-    {
-        var objDir = Path.Combine(csprojDir, "obj");
-        if (!Directory.Exists(objDir))
-            yield break;
-
-        foreach (var configDir in Directory.EnumerateDirectories(objDir))
-        {
-            foreach (var tfmDir in Directory.EnumerateDirectories(configDir))
-            {
-                var generated = Path.Combine(tfmDir, "generated");
-                if (Directory.Exists(generated))
-                    yield return Path.GetFileName(tfmDir);
-            }
-        }
-    }
-
     static string? SelectGeneratedDirectory(IReadOnlyList<string> csprojFiles, string targetFramework)
     {
         GeneratedDirectoryCandidate? best = null;

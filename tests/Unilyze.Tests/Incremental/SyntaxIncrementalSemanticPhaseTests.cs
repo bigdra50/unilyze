@@ -236,7 +236,6 @@ public sealed class SyntaxIncrementalSemanticPhaseTests
         public List<string> InfoMessages { get; } = [];
         public void Info(string message) => InfoMessages.Add(message);
         public void Warning(string message) { }
-        public void PhaseStarted(string phase) { }
         public void PhaseCompleted(string phase, TimeSpan elapsed) { }
     }
 }

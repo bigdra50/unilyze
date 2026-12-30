@@ -356,10 +356,9 @@ public sealed class IncrementalAnalysisTests : IDisposable
     {
         public void Info(string message) { }
         public void Warning(string message) { }
-        public void PhaseCompleted(string phase, TimeSpan elapsed) { }
-        public void PhaseStarted(string phase)
+        public void PhaseCompleted(string phase, TimeSpan elapsed)
         {
-            if (phase == "aggregate")
+            if (phase == "semantic")
                 edit();
         }
     }

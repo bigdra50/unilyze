@@ -6,8 +6,6 @@ public class CompilationFactoryTests
 {
     static readonly string ValidDllPath = typeof(object).Assembly.Location;
 
-    static IReadOnlyList<Microsoft.CodeAnalysis.SyntaxTree> EmptyTrees => [];
-
     static IReadOnlyList<Microsoft.CodeAnalysis.SyntaxTree> SingleTree =>
         [CSharpSyntaxTree.ParseText("class C { }")];
 

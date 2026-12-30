@@ -43,24 +43,14 @@ internal static class StructuralChangeDetector
         return $"{member.Name}|{member.MemberKind}|{member.Type}|{modifiers}|{parameters}|{attributes}";
     }
 
-    // True when the set of declaration signatures in a file differs between two parses
-    // (a member/type added, removed, or re-typed), i.e. anything beyond a body edit.
-    public static bool FileStructureChanged(
-        IReadOnlyList<TypeNodeInfo> previous,
-        IReadOnlyList<TypeNodeInfo> current)
-        => !BuildFileSignature(previous).SequenceEqual(BuildFileSignature(current), StringComparer.Ordinal);
-
-    static IReadOnlyList<string> BuildFileSignature(IReadOnlyList<TypeNodeInfo> types)
-        => types.Select(TypeStructureSignature).OrderBy(s => s, StringComparer.Ordinal).ToList();
-
     static void AppendSorted(StringBuilder builder, IEnumerable<string> values)
     {
         builder.AppendJoin('␞', values.OrderBy(v => v, StringComparer.Ordinal));
         builder.Append('␟');
     }
 
-    // Per-TypeId delta classification (design doc §4.3): refines the binary FileStructureChanged
-    // verdict into "which types in this file changed, and how". Type add/delete within the file
+    // Per-TypeId delta classification (design doc §4.3): which types in this file changed beyond
+    // their bodies, and how. Type add/delete within the file
     // (and the defensive multiple-declarations-per-TypeId case) still demand the full-fallback
     // (RequiresFull = true). Everything else on an EXISTING type resolves to one of three precise
     // delta classes, resolved by the caller through RDeps/InhDesc instead of re-enriching

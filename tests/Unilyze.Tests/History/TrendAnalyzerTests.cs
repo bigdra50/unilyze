@@ -51,7 +51,7 @@ public class TrendAnalyzerTests
             new DateTimeOffset(2025, 1, 15, 0, 0, 0, TimeSpan.Zero),
             typeMetrics: types);
 
-        var snapshot = TrendAnalyzer.ToSnapshot(result);
+        var snapshot = TrendAnalyzer.ToSnapshot(result, sourceFile: null);
 
         Assert.Equal(2, snapshot.TypeCount);
         Assert.Equal(7.0, snapshot.AverageCodeHealth);  // (8+6)/2
@@ -74,7 +74,7 @@ public class TrendAnalyzerTests
         };
         var result = MakeResult(DateTimeOffset.UtcNow, typeMetrics: types);
 
-        var snapshot = TrendAnalyzer.ToSnapshot(result);
+        var snapshot = TrendAnalyzer.ToSnapshot(result, sourceFile: null);
 
         Assert.Equal(2, snapshot.CodeSmellCount);
         Assert.Equal(1, snapshot.WarningSmellCount);
@@ -106,7 +106,7 @@ public class TrendAnalyzerTests
             DateTimeOffset.UtcNow,
             typeMetrics: [MakeTypeMetrics(smells: smells, hotPathMethodCount: 2)]);
 
-        var snapshot = TrendAnalyzer.ToSnapshot(result);
+        var snapshot = TrendAnalyzer.ToSnapshot(result, sourceFile: null);
 
         Assert.Equal(1, snapshot.HotPathSmellCount);
         Assert.Equal(2, snapshot.HotPathMethodCount);
@@ -171,7 +171,7 @@ public class TrendAnalyzerTests
     {
         var result = MakeResult(DateTimeOffset.UtcNow, typeMetrics: [MakeTypeMetrics()]);
 
-        var snapshot = TrendAnalyzer.ToSnapshot(result);
+        var snapshot = TrendAnalyzer.ToSnapshot(result, sourceFile: null);
 
         Assert.Null(snapshot.SourceFile);
         Assert.Equal(0, snapshot.MetricsVersion);
@@ -183,7 +183,7 @@ public class TrendAnalyzerTests
     {
         var result = MakeResult(DateTimeOffset.UtcNow, typeMetrics: []);
 
-        var snapshot = TrendAnalyzer.ToSnapshot(result);
+        var snapshot = TrendAnalyzer.ToSnapshot(result, sourceFile: null);
 
         Assert.Equal(0, snapshot.TypeCount);
         Assert.Equal(0.0, snapshot.AverageCodeHealth);
@@ -205,7 +205,7 @@ public class TrendAnalyzerTests
         };
         var result = MakeResult(DateTimeOffset.UtcNow, typeMetrics: types);
 
-        var snapshot = TrendAnalyzer.ToSnapshot(result);
+        var snapshot = TrendAnalyzer.ToSnapshot(result, sourceFile: null);
 
         // CodeHealth < 4.0 => Unhealthy1, Unhealthy2
         Assert.Equal(2, snapshot.HighComplexityTypeCount);
@@ -235,7 +235,7 @@ public class TrendAnalyzerTests
     [Fact]
     public void Analyze_EmptyList_ReturnsZeroDelta()
     {
-        var trend = TrendAnalyzer.Analyze([]);
+        var trend = TrendAnalyzer.AnalyzeSnapshots([]);
 
         Assert.Empty(trend.Snapshots);
         Assert.Equal(0, trend.Summary.SnapshotCount);
@@ -253,7 +253,7 @@ public class TrendAnalyzerTests
                 typeMetrics: [MakeTypeMetrics(codeHealth: 7.0)])
         };
 
-        var trend = TrendAnalyzer.Analyze(results);
+        var trend = TrendAnalyzer.AnalyzeSnapshots(results.Select(r => ((string?)null, r)).ToList());
 
         Assert.Single(trend.Snapshots);
         Assert.Equal(1, trend.Summary.SnapshotCount);
@@ -278,7 +278,7 @@ public class TrendAnalyzerTests
                 typeMetrics: [MakeTypeMetrics(codeHealth: 8.0)]),
         };
 
-        var trend = TrendAnalyzer.Analyze(results);
+        var trend = TrendAnalyzer.AnalyzeSnapshots(results.Select(r => ((string?)null, r)).ToList());
 
         Assert.Equal(2, trend.Summary.SnapshotCount);
         Assert.Equal(3.0, trend.Summary.CodeHealthDelta);  // 8.0 - 5.0
@@ -301,7 +301,7 @@ public class TrendAnalyzerTests
                 typeMetrics: [MakeTypeMetrics()]),
         };
 
-        var trend = TrendAnalyzer.Analyze(results);
+        var trend = TrendAnalyzer.AnalyzeSnapshots(results.Select(r => ((string?)null, r)).ToList());
 
         Assert.Equal(3, trend.Snapshots.Count);
         Assert.True(trend.Snapshots[0].AnalyzedAt < trend.Snapshots[1].AnalyzedAt);
@@ -325,7 +325,7 @@ public class TrendAnalyzerTests
                 typeMetrics: [MakeTypeMetrics(codeHealth: 7.0)]),
         };
 
-        var trend = TrendAnalyzer.Analyze(results);
+        var trend = TrendAnalyzer.AnalyzeSnapshots(results.Select(r => ((string?)null, r)).ToList());
 
         // First (Jan): 6.0, Last (Dec): 9.0 => delta = 3.0
         Assert.Equal(3.0, trend.Summary.CodeHealthDelta);

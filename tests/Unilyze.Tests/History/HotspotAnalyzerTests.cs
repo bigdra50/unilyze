@@ -94,30 +94,6 @@ public class HotspotAnalyzerTests
         Assert.Equal("src/B.cs", commits[0].ChangedFiles[1]);
     }
 
-    [Fact]
-    public void ParseGitLog_BasicOutput()
-    {
-        var output = "Assets/Scripts/Player.cs\nAssets/Scripts/Enemy.cs\nAssets/Scripts/Player.cs\n";
-        var result = HotspotAnalyzer.ParseGitLog(output);
-
-        Assert.Equal(2, result.Count);
-        Assert.Equal("Assets/Scripts/Player.cs", result[0].RelativePath);
-        Assert.Equal(2, result[0].ChangeCount);
-        Assert.Equal("Assets/Scripts/Enemy.cs", result[1].RelativePath);
-        Assert.Equal(1, result[1].ChangeCount);
-    }
-
-    [Fact]
-    public void ParseGitLog_CrlfOutput()
-    {
-        var output = "a.cs\r\na.cs\r\na.cs\r\nb.cs\r\nb.cs\r\n";
-        var result = HotspotAnalyzer.ParseGitLog(output);
-
-        Assert.Equal(2, result.Count);
-        Assert.Equal(3, result.Single(f => f.RelativePath == "a.cs").ChangeCount);
-        Assert.Equal(2, result.Single(f => f.RelativePath == "b.cs").ChangeCount);
-    }
-
     // --- BotAuthorMatcher ---
 
     [Theory]

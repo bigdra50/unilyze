@@ -58,7 +58,6 @@ public sealed class AnalysisLogSinkTests
             {
                 capture.GetStringBuilder().Clear();
                 var sink = new ConsoleAnalysisLogSink(quiet: quiet);
-                sink.PhaseStarted("discover");
                 sink.PhaseCompleted("discover", TimeSpan.FromSeconds(1.2));
 
                 Assert.DoesNotContain(" done ", capture.ToString());
@@ -68,17 +67,5 @@ public sealed class AnalysisLogSinkTests
         {
             Console.SetError(originalError);
         }
-    }
-
-    [Fact]
-    public void NullSink_IsSilent()
-    {
-        var sink = NullAnalysisLogSink.Null;
-        sink.Info("info");
-        sink.Warning("warn");
-        sink.PhaseStarted("discover");
-        sink.PhaseCompleted("discover", TimeSpan.FromSeconds(1));
-
-        Assert.True(true);
     }
 }

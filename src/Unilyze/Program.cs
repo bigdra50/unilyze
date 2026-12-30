@@ -199,12 +199,6 @@ try
         return ProgramHelpers.WriteOutput(sarif, output);
     }
 
-    if (format == OutputFormat.Markdown)
-    {
-        Console.Error.WriteLine("Unsupported format: 'markdown'");
-        return 1;
-    }
-
     Console.Error.WriteLine($"Unsupported format: '{format.ToString().ToLower()}'");
     return 1;
 }

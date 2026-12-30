@@ -307,8 +307,8 @@ public sealed class UsageRecorderTests
         Assert.NotNull(symbolFromA);
         Assert.Equal(2, symbolFromA!.DeclaringSyntaxReferences.Length);
 
-        var typeIdFromA = UsageRecorder.TryResolveTypeId(symbolFromA, assemblyByFilePath);
-        var typeIdFromB = UsageRecorder.TryResolveTypeId(symbolFromB!, assemblyByFilePath);
+        var typeIdFromA = UsedTypeCollection.TryResolveTypeId(symbolFromA, assemblyByFilePath);
+        var typeIdFromB = UsedTypeCollection.TryResolveTypeId(symbolFromB!, assemblyByFilePath);
 
         Assert.NotNull(typeIdFromA);
         Assert.Equal(typeIdFromA, typeIdFromB);

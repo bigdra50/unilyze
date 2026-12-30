@@ -194,7 +194,6 @@ internal static class WeakTemporizationAnalyzer
         return memberAccess.Expression switch
         {
             IdentifierNameSyntax { Identifier.Text: "Time" } => true,
-            QualifiedNameSyntax qual => qual.Right.Identifier.Text == "Time",
             AliasQualifiedNameSyntax alias => alias.Name.Identifier.Text == "Time",
             MemberAccessExpressionSyntax { Name.Identifier.Text: "Time" } => true,
             _ => false

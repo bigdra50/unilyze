@@ -51,10 +51,4 @@ internal static class UsageRecorder
                 used.Add(staticTarget);
         }
     }
-
-    // Stable entry point for callers/tests; the mapping rule itself lives with the sink.
-    internal static string? TryResolveTypeId(
-        INamedTypeSymbol symbol,
-        IReadOnlyDictionary<string, string> assemblyByFilePath) =>
-        UsedTypeCollection.TryResolveTypeId(symbol, assemblyByFilePath);
 }

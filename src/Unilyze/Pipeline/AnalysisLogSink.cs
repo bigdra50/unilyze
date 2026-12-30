@@ -4,7 +4,6 @@ internal interface IAnalysisLogSink
 {
     void Info(string message);
     void Warning(string message);
-    void PhaseStarted(string phase);
     void PhaseCompleted(string phase, TimeSpan elapsed);
 }
 
@@ -30,11 +29,6 @@ internal sealed class ConsoleAnalysisLogSink : IAnalysisLogSink
         Console.Error.WriteLine(message);
     }
 
-    public void PhaseStarted(string phase)
-    {
-        if (!_showProgress || _quiet) return;
-    }
-
     public void PhaseCompleted(string phase, TimeSpan elapsed)
     {
         if (!_showProgress || _quiet) return;
@@ -50,6 +44,5 @@ internal sealed class NullAnalysisLogSink : IAnalysisLogSink
 
     public void Info(string message) { }
     public void Warning(string message) { }
-    public void PhaseStarted(string phase) { }
     public void PhaseCompleted(string phase, TimeSpan elapsed) { }
 }

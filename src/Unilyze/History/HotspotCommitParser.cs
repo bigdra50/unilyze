@@ -81,24 +81,4 @@ internal static class HotspotCommitParser
         if (start < text.Length)
             yield return text[start..];
     }
-
-    internal static IReadOnlyList<FileChangeFrequency> ParseLegacyNameOnlyLog(string gitLogOutput)
-    {
-        if (string.IsNullOrWhiteSpace(gitLogOutput))
-            return [];
-
-        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in SplitLines(gitLogOutput))
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
-                continue;
-            counts[trimmed] = counts.GetValueOrDefault(trimmed) + 1;
-        }
-
-        return counts
-            .Select(kv => new FileChangeFrequency(kv.Key, kv.Value))
-            .OrderByDescending(f => f.ChangeCount)
-            .ToList();
-    }
 }
