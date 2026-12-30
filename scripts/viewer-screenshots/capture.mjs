@@ -97,6 +97,12 @@ public class Foo<T> { public int G(int x) { ${body} return x; } }
     await page.waitForTimeout(1000);
     await page.screenshot({ path: join(outDir, '06-static-diff.png') });
 
+    await page.click('#bHot');
+    const methods = await page.locator('#hpList .hp-name').allTextContents();
+    if (methods.join() !== 'F,G,Q' && methods.join() !== 'G,F,Q') fail('method hotspots list ' + (methods.join() || 'nothing'));
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(outDir, '08-hotspots.png') });
+
     await page.addInitScript(() => Object.defineProperty(window, 'cytoscape', { get: () => undefined, set() {} }));
     await page.reload();
     const rows = await page.locator('#offline-types tbody tr').count();

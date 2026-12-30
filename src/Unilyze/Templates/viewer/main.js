@@ -2351,7 +2351,7 @@ function buildHotspots(){
   (DATA.typeMetrics||[]).forEach(t=>{
     (t.methods||[]).forEach(m=>{
       hotMethods.push({
-        methodName:m.name,typeName:t.typeName,typeId:metricKey(t),
+        methodName:m.methodName,typeName:t.typeName,typeId:metricKey(t),
         cogcc:m.cognitiveComplexity||0,cyccc:m.cyclomaticComplexity||0,
         loc:m.lineCount||0,nest:m.maxNestingDepth||0
       });
