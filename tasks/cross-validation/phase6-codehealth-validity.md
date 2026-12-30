@@ -69,7 +69,7 @@ Implications for v2 weights:
 - **lineCount ↔ methodCount**: ρ = 0.75 — additional size-axis overlap.
 - **maxNesting ↔ CogCC**: ρ ≈ 0.94–0.96 — nesting depth tracks cognitive complexity closely.
 
-Full per-project tables: `phase6-collinearity-results.md`, machine-readable: `data/phase6-collinearity.json`.
+Full per-project values: `data/phase6-collinearity.json`.
 
 ## 2. External validity (bug-fix commit density)
 
@@ -106,7 +106,7 @@ Per-project CodeHealth ρ: BossRoom 0.556, UniTask 0.569, VContainer 0.500 (Hell
 - Positive CodeHealth ↔ density correlation is partly confounded by small, churn-heavy types (high density denominator effect). Treat as structural evidence for v2 redesign, not proof of predictive power.
 - No SonarQube ground truth was used anywhere in this phase.
 
-Full tables: `phase6-bugfix-validity-results.md`, `data/phase6-bugfix-validity.json`.
+Full values: `data/phase6-bugfix-validity.json`.
 
 ## Threats to validity
 
