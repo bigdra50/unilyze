@@ -135,10 +135,15 @@ internal static class HotspotAnalyzer
     public static string RunGitLog(string repoPath, string since) =>
         GitProcess.Run(
             repoPath,
+            // Otherwise git prints non-ASCII paths quoted and escaped
+            "-c",
+            "core.quotePath=false",
             "log",
             "--since=" + since,
             "--format=%x01%H%x1f%an%x1f%ae%x1f%at",
             "--name-only",
+            // Paths relative to repoPath, which may be a subdirectory of the repository
+            "--relative",
             "--",
             "*.cs");
 }
