@@ -108,6 +108,27 @@ public sealed class IncrementalAnalysisTests : IDisposable
         Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(Analyze(fullIncremental: true)));
     }
 
+    // Reading Chain.B.cs again for one type re-enriches its other type too, whose remaining
+    // declaration is in yet another file.
+    [Fact]
+    public void PartialTypesChainedThroughSharedFile_StayEquivalentToFullRun()
+    {
+        const string callsUnknown = "{ void Q() { var t = new Unknown(); System.Console.WriteLine(t); } }";
+        File.WriteAllText(Path.Combine(_projectRoot, "Chain.A.cs"),
+            "public partial class First { public int M(int x) { if (x > 0) { return 1; } return 2; } }");
+        File.WriteAllText(Path.Combine(_projectRoot, "Chain.B.cs"),
+            $"public partial class First {callsUnknown}\npublic partial class Second {{ }}");
+        var edited = Path.Combine(_projectRoot, "Chain.C.cs");
+        File.WriteAllText(edited, "public partial class Second { int f; }");
+        Analyze(fullIncremental: true); // seed cache
+
+        File.WriteAllText(edited, "public partial class Second { int f; int G() { return 1; } }");
+
+        var incremental = Analyze(fullIncremental: true);
+        var full = Analyze(fullIncremental: false);
+        Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(incremental));
+    }
+
     void WriteClosureDeclaration(string file, string method, int captures)
     {
         var lambdas = string.Concat(Enumerable.Range(0, captures)

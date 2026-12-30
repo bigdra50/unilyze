@@ -34,10 +34,19 @@ internal static class PartialTypeInvalidation
             .Select(TypeIdentity.GetTypeId)
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var (file, types) in rawTypesByFile)
+        // A file read again re-enriches all of its types, so their other files are needed as well
+        bool added;
+        do
         {
-            if (types.Any(t => changedTypeIds.Contains(TypeIdentity.GetTypeId(t))))
-                filesToParse.Add(file);
-        }
+            added = false;
+            foreach (var (file, types) in rawTypesByFile)
+            {
+                var typeIds = types.Select(TypeIdentity.GetTypeId).ToList();
+                if (!typeIds.Any(changedTypeIds.Contains) || !filesToParse.Add(file))
+                    continue;
+                changedTypeIds.UnionWith(typeIds);
+                added = true;
+            }
+        } while (added);
     }
 }
