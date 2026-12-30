@@ -1,4 +1,4 @@
-"""Shared Kind ↔ UNI rule-id mapping for smell precision corpus scripts."""
+"""Shared Kind → UNI rule-id mapping for smell precision corpus scripts."""
 
 from __future__ import annotations
 
@@ -29,12 +29,3 @@ KIND_TO_RULE_ID: dict[str, str] = {
     "MissingBurstCompile": "UNI024",
     "ManagedReferenceInComponentData": "UNI025",
 }
-
-RULE_ID_TO_KIND = {rule_id: kind for kind, rule_id in KIND_TO_RULE_ID.items()}
-
-
-def rule_id_for_kind(kind: str) -> str:
-    rule_id = KIND_TO_RULE_ID.get(kind)
-    if rule_id is None:
-        raise KeyError(f"Unknown smell kind: {kind}")
-    return rule_id

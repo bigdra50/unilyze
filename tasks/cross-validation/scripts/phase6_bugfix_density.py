@@ -109,7 +109,7 @@ def run_git_commits(repo_path: Path) -> list[GitCommit]:
 def map_bugfix_counts(
     repo_path: Path,
     json_path: Path,
-) -> tuple[dict[str, int], dict[str, int], dict[str, int], list[GitCommit]]:
+) -> tuple[dict[str, int], dict[str, int], list[GitCommit]]:
     data = load_unilyze_json(json_path)
     project_path = data.get("projectPath") or str(repo_path)
     repo_subdir = find_repo_subdir(project_path, repo_path)
@@ -135,7 +135,7 @@ def map_bugfix_counts(
         bugfix_by_type[type_id] += resolve_change_count(file_path, project_path, repo_subdir, bugfix_by_rel)
         total_by_type[type_id] += resolve_change_count(file_path, project_path, repo_subdir, total_by_rel)
 
-    return dict(bugfix_by_type), dict(total_by_type), dict(bugfix_by_rel), commits
+    return dict(bugfix_by_type), dict(total_by_type), commits
 
 
 def per_type_densities(
@@ -241,7 +241,7 @@ def validate_heuristic(commits: list[GitCommit], sample_size: int = 50, seed: in
 def analyze_project(project: dict, json_path: Path, repo_path: Path) -> dict:
     data = load_unilyze_json(json_path)
     type_metrics = list(iter_type_metrics(data))
-    bugfix_by_type, total_by_type, _, commits = map_bugfix_counts(repo_path, json_path)
+    bugfix_by_type, total_by_type, commits = map_bugfix_counts(repo_path, json_path)
     rows = per_type_densities(type_metrics, bugfix_by_type, total_by_type)
     return {
         "label": project["label"],
@@ -255,14 +255,12 @@ def analyze_project(project: dict, json_path: Path, repo_path: Path) -> dict:
     }
 
 
-def analyze_pooled(results: list[dict], json_paths: list[Path], repo_paths: list[Path]) -> dict:
+def analyze_pooled(json_paths: list[Path], repo_paths: list[Path]) -> dict:
     all_rows: list[dict] = []
-    for project, json_path, repo_path in zip(CORPUS_PROJECTS, json_paths, repo_paths):
-        if not json_path.exists() or not repo_path.exists():
-            continue
+    for json_path, repo_path in zip(json_paths, repo_paths):
         data = load_unilyze_json(json_path)
         type_metrics = list(iter_type_metrics(data))
-        bugfix_by_type, total_by_type, _, _ = map_bugfix_counts(repo_path, json_path)
+        bugfix_by_type, total_by_type, _ = map_bugfix_counts(repo_path, json_path)
         all_rows.extend(per_type_densities(type_metrics, bugfix_by_type, total_by_type))
 
     return {
@@ -301,8 +299,6 @@ def render_markdown(results: list[dict], pooled: dict) -> str:
 
     def append_corr_row(label: str, block: dict) -> None:
         density = block["density_key"]
-        for metric in ("codeHealth", "lineCount", "avgCogCC"):
-            pass
         ch = block["codeHealth"]
         lc = block["lineCount"]
         ac = block["avgCogCC"]
@@ -355,7 +351,7 @@ def main() -> int:
         json_paths.append(json_path)
         repo_paths.append(repo_path)
 
-    pooled = analyze_pooled(results, json_paths, repo_paths)
+    pooled = analyze_pooled(json_paths, repo_paths)
     report = render_markdown(results, pooled)
     report_path = Path(__file__).parent.parent / "phase6-bugfix-validity-results.md"
     report_path.write_text(report, encoding="utf-8")

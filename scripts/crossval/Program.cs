@@ -99,17 +99,8 @@ List<MethodConstructs> CountExtendedConstructs(INamedTypeSymbol type)
         foreach (var method in decl.Members.OfType<MethodDeclarationSyntax>())
         {
             var nodes = method.DescendantNodes(n => n is not TypeDeclarationSyntax).ToList();
-            var shared = nodes.Count(n => n is IfStatementSyntax or ConditionalExpressionSyntax
-                    or ForStatementSyntax or ForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax
-                    or ConditionalAccessExpressionSyntax or CaseSwitchLabelSyntax or CasePatternSwitchLabelSyntax)
-                + nodes.Count(n => n.IsKind(SyntaxKind.LogicalAndExpression)
-                    || n.IsKind(SyntaxKind.LogicalOrExpression)
-                    || n.IsKind(SyntaxKind.CoalesceExpression));
-
             reports.Add(new MethodConstructs(
                 method.Identifier.Text,
-                Shared: shared,
-                DeconstructForeach: nodes.Count(n => n is ForEachVariableStatementSyntax),
                 DefaultLabels: nodes.Count(n => n is DefaultSwitchLabelSyntax),
                 Catches: nodes.Count(n => n is CatchClauseSyntax),
                 SwitchArms: nodes.Count(n => n is SwitchExpressionArmSyntax),
@@ -146,8 +137,6 @@ Console.WriteLine(JsonSerializer.Serialize(report, CrossValJsonContext.Default.L
 
 internal sealed record MethodConstructs(
     string Name,
-    int Shared,
-    int DeconstructForeach,
     int DefaultLabels,
     int Catches,
     int SwitchArms,
