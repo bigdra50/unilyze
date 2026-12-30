@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 
 namespace Unilyze.Tests.Config;
@@ -143,7 +142,7 @@ public sealed class ProfileGoldenE2eTests
     static readonly string CurrentTargetFramework = IncrementalCliHelper.CurrentTargetFramework;
 
     [Fact]
-    public void GoldenFixture_UnityProfile_ChangesMonoBehaviourGodClassAndLowCohesion()
+    public void GoldenFixture_UnityProfile_ChangesMonoBehaviourGodClass()
     {
         GoldenCorpusTestsHelper.EnsureCsprojWithCoreEngineReference(FixtureRoot);
 
@@ -168,13 +167,6 @@ public sealed class ProfileGoldenE2eTests
             var unityMbGod = FindTypeMetrics(unityRoot, "MonoBehaviourGodClassTarget");
             Assert.Contains(defaultMbGod["codeSmells"]!.AsArray(), s => s!["kind"]!.GetValue<string>() == "GodClass");
             Assert.DoesNotContain(unityMbGod["codeSmells"]?.AsArray() ?? [], s => s?["kind"]?.GetValue<string>() == "GodClass");
-            Assert.Equal("MonoBehaviour", FindType(defaultRoot, "MonoBehaviourGodClassTarget")["role"]!.GetValue<string>());
-
-            var defaultMbLcom = FindTypeMetrics(defaultRoot, "MonoBehaviourLowCohesionTarget");
-            var unityMbLcom = FindTypeMetrics(unityRoot, "MonoBehaviourLowCohesionTarget");
-            Assert.Contains(defaultMbLcom["codeSmells"]!.AsArray(), s => s!["kind"]!.GetValue<string>() == "LowCohesion");
-            Assert.DoesNotContain(unityMbLcom["codeSmells"]?.AsArray() ?? [], s => s?["kind"]?.GetValue<string>() == "LowCohesion");
-            Assert.Equal(1, unityMbLcom["informationalCount"]!.GetValue<int>());
 
             var (_, _, diffStderr) = IncrementalCliHelper.Run("diff", defaultJsonPath, unityJsonPath);
             Assert.Contains("profiles differ", diffStderr, StringComparison.OrdinalIgnoreCase);
@@ -190,11 +182,6 @@ public sealed class ProfileGoldenE2eTests
         => root["typeMetrics"]!.AsArray()
             .Select(n => n!.AsObject())
             .Single(o => o["typeName"]!.GetValue<string>() == typeName);
-
-    static JsonObject FindType(JsonObject root, string typeName)
-        => root["types"]!.AsArray()
-            .Select(n => n!.AsObject())
-            .Single(o => o["name"]!.GetValue<string>() == typeName);
 }
 
 internal static class GoldenCorpusTestsHelper

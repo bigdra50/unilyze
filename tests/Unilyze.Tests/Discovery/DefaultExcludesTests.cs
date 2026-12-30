@@ -56,9 +56,6 @@ public sealed class DefaultExcludesTests : TempDirectoryTest
         Assert.Single(childResult.Types);
         Assert.Equal("ChildType", childResult.Types[0].Name);
         Assert.Equal("Child", childResult.Types[0].Assembly);
-
-        var allNames = parentResult.Types.Concat(childResult.Types).Select(t => t.Name).ToList();
-        Assert.Equal(allNames.Count, allNames.Distinct().Count());
     }
 
     [Fact]

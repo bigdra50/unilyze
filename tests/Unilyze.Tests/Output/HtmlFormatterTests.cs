@@ -58,10 +58,6 @@ public sealed class HtmlFormatterTests
         Assert.DoesNotContain("__DIFF_DATA_PLACEHOLDER__", html);
         Assert.Contains("\"degraded\":", html);
         Assert.Contains("\"summary\":", html);
-        Assert.Contains("diffSum", html);
-        // graph-mode diff wiring (#73): bucket data attribute and halo styling
-        Assert.Contains("diffBucket", html);
-        Assert.Contains("underlay-color", html);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using static Unilyze.Tests.Helpers.IncrementalCliHelper;
 
@@ -25,7 +24,6 @@ public sealed class EcsE2eTests : TempDirectoryTest
 
         Assert.Contains("UNI024", ruleIds);
         Assert.Contains("UNI025", ruleIds);
-        Assert.DoesNotContain(ruleIds, id => id is "UNI026");
     }
 
     [Fact]

@@ -42,7 +42,7 @@ internal static class AnalysisPipelineSemanticPhase
         return (allTypes, deps, typeMetrics.ToList(), couplingMap);
     }
 
-    static void AppendDiRegistrationDependencies(
+    internal static void AppendDiRegistrationDependencies(
         List<TypeDependency> deps,
         IReadOnlyList<SyntaxTree> syntaxTrees,
         CompilationResult compilationResult,

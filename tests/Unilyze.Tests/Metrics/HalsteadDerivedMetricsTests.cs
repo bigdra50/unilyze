@@ -38,27 +38,17 @@ public class HalsteadDerivedMetricsTests
     }
 
     [Fact]
-    public void Difficulty_Formula()
+    public void KnownMethod_MatchesHandComputedValues()
     {
-        // Difficulty = (UniqueOperators / 2.0) * (TotalOperands / UniqueOperands)
+        // Operators: = + * return. Operands: r a b c r.
         var result = CalcHalstead("int M() { var r = a + b * c; return r; }");
-        var expected = (result.UniqueOperators / 2.0) * ((double)result.TotalOperands / result.UniqueOperands);
-        Assert.Equal(expected, result.Difficulty);
-    }
 
-    [Fact]
-    public void Effort_IsDifficultyTimesVolume()
-    {
-        var result = CalcHalstead("int M() { var r = a + b * c; return r; }");
-        Assert.Equal(result.Difficulty * result.Volume, result.Effort, 6);
-    }
-
-    [Fact]
-    public void EstimatedBugs_Formula()
-    {
-        var result = CalcHalstead("int M() { var r = a + b * c; return r; }");
-        var expected = Math.Pow(result.Effort, 2.0 / 3.0) / 3000.0;
-        Assert.Equal(expected, result.EstimatedBugs, 6);
+        Assert.Equal((4, 4, 4, 5),
+            (result.UniqueOperators, result.UniqueOperands, result.TotalOperators, result.TotalOperands));
+        Assert.Equal(27, result.Volume, 6); // 9 * log2(8)
+        Assert.Equal(2.5, result.Difficulty, 6); // 4 / 2 * 5 / 4
+        Assert.Equal(67.5, result.Effort, 6); // 2.5 * 27
+        Assert.Equal(0.005526, result.EstimatedBugs, 6); // 67.5^(2/3) / 3000
     }
 
     [Fact]

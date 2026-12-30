@@ -66,10 +66,10 @@ public sealed class ThresholdCalibratorTests
     public void Calibrate_TwoSystems_PoolsWithEqualWeight()
     {
         var a = MakeSnapshot("system-a", [
-            (100, 2, [(10, 2, 3, 1, 1), (30, 6, 8, 2, 2)]),
+            (10, 1, [(10, 20, 20, 1, 1)]),
         ]);
         var b = MakeSnapshot("system-b", [
-            (200, 2, [(20, 4, 5, 1, 2), (80, 12, 14, 3, 3)]),
+            (1000, 1, [(1000, 2, 2, 1, 1)]),
         ]);
 
         var result = ThresholdCalibrator.Calibrate([
@@ -79,10 +79,8 @@ public sealed class ThresholdCalibratorTests
 
         Assert.Equal(2, result.Sources.Count);
         Assert.Equal(AnalysisResult.CurrentMetricsVersion, result.MetricsVersion);
-        Assert.Equal("moderate", result.RiskCategories.Moderate);
-        Assert.True(result.Metrics.MethodLines.RiskBands.ModerateUpper > 0);
-        Assert.True(result.Metrics.CyclomaticComplexity.RiskBands.HighUpper
-            >= result.Metrics.CyclomaticComplexity.RiskBands.ModerateUpper);
+        // Half of the weight belongs to the small system, although it holds 1% of the lines.
+        Assert.Equal([20, 20, 20], result.Metrics.CyclomaticComplexity.Percentiles);
         Assert.Contains("LongMethod", result.UnilyzeConfigFragment.Smells.Keys);
     }
 

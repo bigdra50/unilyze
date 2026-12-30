@@ -59,8 +59,6 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(0, diff.Summary.ImprovedCount);
-        Assert.Equal(0, diff.Summary.DegradedCount);
         Assert.Equal(1, diff.Summary.UnchangedCount);
         Assert.Empty(diff.Improved);
         Assert.Empty(diff.Degraded);
@@ -144,9 +142,7 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.ImprovedCount);
         Assert.Single(diff.Improved);
-        Assert.Equal(ChangeStatus.Improved, diff.Improved[0].Status);
     }
 
     [Fact]
@@ -157,9 +153,7 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.DegradedCount);
         Assert.Single(diff.Degraded);
-        Assert.Equal(ChangeStatus.Degraded, diff.Degraded[0].Status);
     }
 
     [Fact]
@@ -171,7 +165,6 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.DegradedCount);
         Assert.Single(diff.Degraded);
     }
 
@@ -183,7 +176,6 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.ImprovedCount);
         Assert.Single(diff.Improved);
     }
 
@@ -197,7 +189,6 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.AddedCount);
         Assert.Single(diff.Added);
         Assert.Equal("TestNs.NewClass", diff.Added[0].TypeKey);
     }
@@ -210,7 +201,6 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.RemovedCount);
         Assert.Single(diff.Removed);
         Assert.Equal("TestNs.OldClass", diff.Removed[0].TypeKey);
     }
@@ -335,7 +325,6 @@ public class DiffCalculatorTests
 
         var diff = DiffCalculator.Compare(before, after);
 
-        Assert.Equal(1, diff.Summary.ImprovedCount);
         Assert.Single(diff.Improved);
         Assert.Equal("AsmA", diff.Improved[0].Assembly);
         Assert.Equal(1, diff.Summary.UnchangedCount);

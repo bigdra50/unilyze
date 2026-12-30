@@ -91,11 +91,8 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
         var nestedTypes = TypeAnalyzer.AnalyzeDirectoryWithTrees(
             nested.Directory, nested.Name, excludeDirectories: nested.ExcludeDirectories).Types;
 
-        Assert.Single(parentTypes);
-        Assert.Equal("ParentType", parentTypes[0].Name);
-        Assert.Single(nestedTypes);
-        Assert.Equal("NestedType", nestedTypes[0].Name);
-        Assert.Equal(["NestedType", "ParentType"], parentTypes.Concat(nestedTypes).Select(t => t.Name).OrderBy(n => n));
+        Assert.Equal("ParentType", Assert.Single(parentTypes).Name);
+        Assert.Equal("NestedType", Assert.Single(nestedTypes).Name);
     }
 
     [Fact]

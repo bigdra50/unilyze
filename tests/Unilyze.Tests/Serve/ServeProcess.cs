@@ -11,17 +11,15 @@ namespace Unilyze.Tests.Serve;
 internal sealed class ServeProcess : IDisposable
 {
     readonly Process _process;
-    readonly List<string> _stderr;
 
     public string BaseUrl { get; }
 
     public HttpClient Client { get; } = new() { Timeout = TimeSpan.FromSeconds(40) };
 
-    ServeProcess(Process process, string baseUrl, List<string> stderr)
+    ServeProcess(Process process, string baseUrl)
     {
         _process = process;
         BaseUrl = baseUrl;
-        _stderr = stderr;
     }
 
     public static ServeProcess Start(string projectDir, params string[] extraArgs)
@@ -72,12 +70,7 @@ internal sealed class ServeProcess : IDisposable
                 "serve did not print a URL within 30s. stderr:\n" + string.Join('\n', stderr));
         }
 
-        return new ServeProcess(process, url, stderr);
-    }
-
-    public string StdErr()
-    {
-        lock (_stderr) return string.Join('\n', _stderr);
+        return new ServeProcess(process, url);
     }
 
     public void Dispose()

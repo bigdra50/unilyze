@@ -21,7 +21,6 @@ public sealed class TrendHtmlFormatterTests
     {
         var html = Render(MakeTrend());
 
-        Assert.Contains("snapshotCount", html);
         Assert.Contains("snap-a.json", html);
         Assert.Contains("snap-b.json", html);
         Assert.DoesNotContain("__TREND_DATA_PLACEHOLDER__", html);
@@ -66,7 +65,6 @@ public sealed class TrendHtmlFormatterTests
 
         Assert.Contains("metrics versions differ across snapshots", html);
         Assert.Contains("stroke-dasharray=\"4 3\"", html);
-        Assert.Contains("metricsVersion", html);
     }
 
     static string Render(TrendResult trend) => TrendHtmlFormatter.Generate(

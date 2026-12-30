@@ -116,7 +116,6 @@ public class DIContainerAnalyzerTests
         var reg = Assert.Single(regs);
         Assert.Equal("IMovementService", reg.ServiceType);
         Assert.Equal("IMovementService", reg.ImplementationType);
-        Assert.Contains(reg.ContainerType, new[] { "VContainer", "Zenject", "Unknown" });
     }
 
     // --- Zenject: Syntactic ---

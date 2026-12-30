@@ -53,10 +53,11 @@ public sealed class IncrementalAnalysisTests : TempDirectoryTest
     [InlineData("define")]
     public void Mutations_StayEquivalentToFullRun(string mutation)
     {
-        Analyze(fullIncremental: true); // seed cache
+        var seed = Analyze(fullIncremental: true);
         ApplyMutation(mutation);
         var incremental = Analyze(fullIncremental: true);
         var full = Analyze(fullIncremental: false);
+        Assert.NotEqual(IncrementalCliHelper.Normalize(seed), IncrementalCliHelper.Normalize(full));
         Assert.Equal(IncrementalCliHelper.Normalize(full), IncrementalCliHelper.Normalize(incremental));
     }
 
@@ -239,6 +240,9 @@ public sealed class IncrementalAnalysisTests : TempDirectoryTest
             public class Alpha
             {
                 public int Value { get; set; }
+            #if INCREMENTAL_TEST
+                public int Conditional { get; set; }
+            #endif
             }
             """);
         File.WriteAllText(Path.Combine(_tempDir, "Beta.cs"), """
@@ -274,7 +278,7 @@ public sealed class IncrementalAnalysisTests : TempDirectoryTest
         switch (mutation)
         {
             case "edit":
-                File.AppendAllText(Path.Combine(_tempDir, "Alpha.cs"), "\n// touch\n");
+                File.AppendAllText(Path.Combine(_tempDir, "Alpha.cs"), "\npublic class AlphaTwo { }\n");
                 break;
             case "add":
                 File.WriteAllText(Path.Combine(_tempDir, "Added.cs"), """
@@ -286,7 +290,8 @@ public sealed class IncrementalAnalysisTests : TempDirectoryTest
                 File.Delete(Path.Combine(_tempDir, "Gamma.cs"));
                 break;
             case "partial":
-                File.AppendAllText(Path.Combine(_tempDir, "Beta.Part.cs"), "\n// partial touch\n");
+                File.AppendAllText(Path.Combine(_tempDir, "Beta.Part.cs"),
+                    "\npublic partial class Beta { public void PartThree() { } }\n");
                 break;
             case "interface-flip":
                 File.WriteAllText(Path.Combine(_tempDir, "Delta.cs"), """
@@ -296,7 +301,7 @@ public sealed class IncrementalAnalysisTests : TempDirectoryTest
                 break;
             case "threshold":
                 File.WriteAllText(Path.Combine(_tempDir, ".unilyze.json"), """
-                    { "smells": { "godClass": { "linesWarning": 9999 } } }
+                    { "smells": { "GodClass": { "lines": 2 } } }
                     """);
                 break;
             case "define":

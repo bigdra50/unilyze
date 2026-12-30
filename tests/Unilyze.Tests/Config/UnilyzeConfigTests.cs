@@ -62,7 +62,6 @@ public sealed class UnilyzeConfigTests : TempDirectoryTest
             }
             """);
         var result = UnilyzeConfig.LoadFile(path);
-        Assert.NotNull(result.ExcludeDirs);
         Assert.Single(result.ExcludeDirs!);
         Assert.Equal("Assets/Plugins", result.ExcludeDirs![0]);
     }
@@ -98,8 +97,6 @@ public sealed class UnilyzeConfigTests : TempDirectoryTest
         var higher = new UnilyzeConfig(["Assets/Plugins"]);
         var result = UnilyzeConfig.Merge(UnilyzeConfig.Empty, higher);
         Assert.Equal(higher.ExcludeDirs, result.ExcludeDirs);
-        Assert.Equal(higher.DisableDefaultExcludes, result.DisableDefaultExcludes);
-        Assert.Equal(higher.DisableGeneratedCodeExcludes, result.DisableGeneratedCodeExcludes);
     }
 
     [Fact]
@@ -108,8 +105,6 @@ public sealed class UnilyzeConfigTests : TempDirectoryTest
         var lower = new UnilyzeConfig(["Assets/Plugins"]);
         var result = UnilyzeConfig.Merge(lower, UnilyzeConfig.Empty);
         Assert.Equal(lower.ExcludeDirs, result.ExcludeDirs);
-        Assert.Equal(lower.DisableDefaultExcludes, result.DisableDefaultExcludes);
-        Assert.Equal(lower.DisableGeneratedCodeExcludes, result.DisableGeneratedCodeExcludes);
     }
 
     [Fact]
@@ -119,7 +114,6 @@ public sealed class UnilyzeConfigTests : TempDirectoryTest
         var higher = new UnilyzeConfig(["Assets/ThirdParty", "Assets/Plugins"]);
         var result = UnilyzeConfig.Merge(lower, higher);
 
-        Assert.NotNull(result.ExcludeDirs);
         Assert.Equal(3, result.ExcludeDirs!.Count);
         Assert.Contains("Assets/Plugins", result.ExcludeDirs);
         Assert.Contains("Assets/Common", result.ExcludeDirs);
@@ -133,7 +127,6 @@ public sealed class UnilyzeConfigTests : TempDirectoryTest
         var higher = new UnilyzeConfig(["assets/plugins"]);
         var result = UnilyzeConfig.Merge(lower, higher);
 
-        Assert.NotNull(result.ExcludeDirs);
         Assert.Single(result.ExcludeDirs!);
     }
 

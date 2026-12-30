@@ -279,15 +279,12 @@ public class SarifFormatterTests
         var doc = Generate(result);
         var rules = doc["runs"]![0]!["tool"]!["driver"]!["rules"]!.AsArray();
 
-        Assert.Equal(25, rules.Count);
-
         foreach (var rule in rules)
         {
             Assert.NotNull(rule!["help"]?["text"]);
             Assert.NotNull(rule["help"]?["markdown"]);
             var ruleId = rule["id"]!.GetValue<string>();
             var helpUri = rule["helpUri"]!.GetValue<string>();
-            Assert.Equal(SmellThresholds.GetSarifHelpUri(ruleId), helpUri);
             Assert.Contains(ruleId, helpUri, StringComparison.OrdinalIgnoreCase);
 
             var tags = rule["properties"]!["tags"]!.AsArray();

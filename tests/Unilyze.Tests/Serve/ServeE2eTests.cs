@@ -87,11 +87,9 @@ public sealed class ServeE2eTests : IDisposable
         await WaitForPhaseAsync(serve, token, "ready");
 
     [Fact]
-    public async Task Serve_PrintsUrlOnStderr_AndServesIndexWithToken()
+    public async Task Serve_ServesIndexWithToken()
     {
         using var serve = ServeProcess.Start(NewProject());
-        Assert.Contains("listening on", serve.StdErr());
-
         using var resp = await serve.Client.GetAsync(serve.BaseUrl);
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.True(resp.Headers.Contains("Content-Security-Policy"));

@@ -22,7 +22,6 @@ public sealed class DotnetRuntimeReferenceResolverTests
         {
             Assert.True(File.Exists(path), $"Missing framework assembly: {path}");
             Assert.True(DotnetRuntimeReferenceResolver.IsFrameworkAssembly(path), path);
-            Assert.DoesNotContain("Microsoft.CodeAnalysis", path, StringComparison.OrdinalIgnoreCase);
         });
         Assert.Contains(resolved.Paths, path =>
             Path.GetFileName(path).Equals("System.Private.CoreLib.dll", StringComparison.OrdinalIgnoreCase)

@@ -49,8 +49,6 @@ public sealed class AnalysisPipelineTests : TempDirectoryTest
         }
         """;
 
-    // Mirrors AnalysisPipeline.Build: analyze types + DI registrations (semantic),
-    // then resolve registration endpoints to TypeIds via DITypeIdIndex.
     // extraReferences lets a test add a type that is resolvable by the compiler but
     // absent from the analyzed source set (an "external" type).
     (IReadOnlyList<TypeNodeInfo> Types, List<TypeDependency> Deps) AnalyzeWithDiEdges(
@@ -63,17 +61,9 @@ public sealed class AnalysisPipelineTests : TempDirectoryTest
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), .. extraReferences],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var diRegistrations = DIContainerAnalyzer.Analyze(analyzed.SyntaxTrees, compilation);
-        var index = DITypeIdIndex.Build(analyzed.Types);
-
         var deps = new List<TypeDependency>();
-        foreach (var reg in diRegistrations)
-        {
-            var fromTypeId = index.Resolve(reg.ServiceType, reg.ServiceTypeQualified);
-            var toTypeId = index.Resolve(reg.ImplementationType, reg.ImplementationTypeQualified);
-            deps.Add(new TypeDependency(
-                reg.ServiceType, reg.ImplementationType, DependencyKind.DIRegistration, fromTypeId, toTypeId));
-        }
+        AnalysisPipelineSemanticPhase.AppendDiRegistrationDependencies(
+            deps, analyzed.SyntaxTrees, new CompilationResult(compilation, AnalysisLevel.Syntax), analyzed.Types);
 
         return (analyzed.Types, deps);
     }

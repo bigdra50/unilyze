@@ -18,4 +18,3 @@ global using Unilyze.Runners;
 global using Unilyze.Serve;
 global using Unilyze.Unity;
 global using Unilyze.Tests.Helpers;
-global using Unilyze.Tests.Runners;
