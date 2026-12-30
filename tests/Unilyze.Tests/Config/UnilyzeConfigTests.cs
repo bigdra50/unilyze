@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 using Unilyze;
 
 namespace Unilyze.Tests.Config;
@@ -271,33 +274,6 @@ public sealed class UnilyzeConfigTests : IDisposable
         Assert.True(result.DisableGeneratedCodeExcludes);
     }
 
-    // --- SaveFile ---
-
-    [Fact]
-    public void SaveFile_CreatesDirectoryAndWritesJson()
-    {
-        var path = Path.Combine(_tempDir, "sub", "config.json");
-        var config = new UnilyzeConfig(["Assets/Plugins"]);
-
-        UnilyzeConfig.SaveFile(path, config);
-
-        Assert.True(File.Exists(path));
-        var loaded = UnilyzeConfig.LoadFile(path);
-        Assert.NotNull(loaded.ExcludeDirs);
-        Assert.Single(loaded.ExcludeDirs!);
-        Assert.Equal("Assets/Plugins", loaded.ExcludeDirs![0]);
-    }
-
-    [Fact]
-    public void SaveFile_NullExcludeDirs_OmitsKey()
-    {
-        var path = Path.Combine(_tempDir, "empty.json");
-        UnilyzeConfig.SaveFile(path, UnilyzeConfig.Empty);
-
-        var json = File.ReadAllText(path);
-        Assert.DoesNotContain("excludeDirs", json);
-    }
-
     // --- AddExcludeDir ---
 
     [Fact]
@@ -310,6 +286,24 @@ public sealed class UnilyzeConfigTests : IDisposable
         var config = UnilyzeConfig.LoadFile(path);
         Assert.Single(config.ExcludeDirs!);
         Assert.Equal("Assets/Plugins", config.ExcludeDirs![0]);
+    }
+
+    [Fact]
+    public void AddExcludeDir_CreatesMissingDirectory()
+    {
+        var path = Path.Combine(_tempDir, "sub", "config.json");
+
+        Assert.True(UnilyzeConfig.AddExcludeDir(path, "Assets/Plugins"));
+        Assert.Equal(["Assets/Plugins"], UnilyzeConfig.LoadFile(path).ExcludeDirs!);
+    }
+
+    [Fact]
+    public void RemoveExcludeDir_LastEntry_OmitsKey()
+    {
+        var path = WriteTempFile(".unilyze.json", """{ "ExcludeDirs": ["a"] }""");
+
+        Assert.True(UnilyzeConfig.RemoveExcludeDir(path, "A"));
+        Assert.Equal("{}", File.ReadAllText(path).Trim());
     }
 
     [Fact]
@@ -392,5 +386,42 @@ public sealed class UnilyzeConfigTests : IDisposable
     {
         var path = UnilyzeConfig.GetProjectConfigPath("/my/project");
         Assert.Equal(Path.Combine("/my/project", ".unilyze.json"), path);
+    }
+
+    // --- Editing keeps everything else in the file ---
+
+    const string ConfigWithEverySetting = """
+        {
+          "excludeDirs": ["Assets/Plugins"],
+          "resolveNuget": true,
+          "targetFramework": "net8.0",
+          "includeGenerated": true,
+          "profile": "unity",
+          "somethingNewer": { "a": [1, 2] }
+        }
+        """;
+
+    [Fact]
+    public void EditingExcludeDirs_KeepsEveryOtherSetting()
+    {
+        var path = WriteTempFile(".unilyze.json", ConfigWithEverySetting);
+
+        Assert.True(UnilyzeConfig.AddExcludeDir(path, "foo"));
+        Assert.True(UnilyzeConfig.RemoveExcludeDir(path, "Assets/Plugins"));
+
+        var expected = JsonNode.Parse(ConfigWithEverySetting)!;
+        expected["excludeDirs"] = new JsonArray("foo");
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(File.ReadAllText(path))));
+    }
+
+    [Fact]
+    public void EditingExcludeDirs_InvalidJson_ThrowsAndLeavesFileAlone()
+    {
+        const string broken = """{ "excludeDirs": ["a"] "profile": "unity" }""";
+        var path = WriteTempFile(".unilyze.json", broken);
+
+        Assert.ThrowsAny<JsonException>(() => UnilyzeConfig.AddExcludeDir(path, "foo"));
+        Assert.ThrowsAny<JsonException>(() => UnilyzeConfig.RemoveExcludeDir(path, "a"));
+        Assert.Equal(broken, File.ReadAllText(path));
     }
 }

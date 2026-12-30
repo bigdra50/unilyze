@@ -4,6 +4,7 @@ using Unilyze.Output;
 using Unilyze.Detectors;
 using Unilyze.Pipeline;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Unilyze.Config;
@@ -304,63 +305,64 @@ internal sealed record UnilyzeConfig(
 
     static readonly JsonSerializerOptions WriteOptions = new()
     {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        WriteIndented = true
     };
-
-    internal static void SaveFile(string path, UnilyzeConfig config)
-    {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-
-        var json = JsonSerializer.Serialize(config, WriteOptions);
-        File.WriteAllText(path, json + Environment.NewLine);
-    }
 
     internal static bool AddExcludeDir(string configPath, string dir)
     {
-        var config = LoadFile(configPath);
-        var existing = config.ExcludeDirs?.ToList() ?? [];
-
-        if (existing.Any(e => e.Equals(dir, StringComparison.OrdinalIgnoreCase)))
+        var (root, excludeDirs) = LoadForEdit(configPath);
+        if (excludeDirs.Any(e => e.Equals(dir, StringComparison.OrdinalIgnoreCase)))
             return false;
 
-        existing.Add(dir);
-        SaveFile(configPath, config with { ExcludeDirs = existing });
+        SaveExcludeDirs(configPath, root, [.. excludeDirs, dir]);
         return true;
     }
 
     internal static bool RemoveExcludeDir(string configPath, string dir)
     {
-        var config = LoadFile(configPath);
-        if (config.ExcludeDirs is not { Count: > 0 })
+        var (root, excludeDirs) = LoadForEdit(configPath);
+        var remaining = excludeDirs
+            .Where(e => !e.Equals(dir, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (remaining.Count == excludeDirs.Count)
             return false;
 
-        if (!TryRemoveExcludeDir(config.ExcludeDirs, dir, out var updated))
-            return false;
-
-        SaveFile(configPath, config with { ExcludeDirs = updated });
+        SaveExcludeDirs(configPath, root, remaining);
         return true;
     }
 
-    static bool TryRemoveExcludeDir(
-        IReadOnlyList<string> excludeDirs,
-        string dir,
-        out IReadOnlyList<string>? updated)
+    // Edits the JSON itself: a round trip through this record would drop settings that belong to
+    // other readers of the file. Unlike LoadFile, throws on invalid JSON instead of starting empty,
+    // because saving would then erase the user's settings.
+    static (JsonObject Root, IReadOnlyList<string> ExcludeDirs) LoadForEdit(string path)
     {
-        var filtered = excludeDirs
-            .Where(e => !e.Equals(dir, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        if (!File.Exists(path))
+            return ([], []);
 
-        if (filtered.Count == excludeDirs.Count)
+        var json = File.ReadAllText(path);
+        var config = JsonSerializer.Deserialize<UnilyzeConfig>(json, JsonOptions);
+        var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
         {
-            updated = null;
-            return false;
-        }
+            CommentHandling = JsonOptions.ReadCommentHandling,
+            AllowTrailingCommas = JsonOptions.AllowTrailingCommas
+        }) as JsonObject;
+        return (root ?? [], config?.ExcludeDirs ?? []);
+    }
 
-        updated = filtered.Count > 0 ? filtered : null;
-        return true;
+    static void SaveExcludeDirs(string path, JsonObject root, IReadOnlyList<string> excludeDirs)
+    {
+        // Property names are read case-insensitively
+        var key = root.Select(p => p.Key)
+            .FirstOrDefault(k => k.Equals("excludeDirs", StringComparison.OrdinalIgnoreCase)) ?? "excludeDirs";
+        if (excludeDirs.Count > 0)
+            root[key] = new JsonArray(excludeDirs.Select(d => (JsonNode)d).ToArray());
+        else
+            root.Remove(key);
+
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+        File.WriteAllText(path, root.ToJsonString(WriteOptions) + Environment.NewLine);
     }
 
     internal static string GetGlobalConfigPath()

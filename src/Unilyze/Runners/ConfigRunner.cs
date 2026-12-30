@@ -1,6 +1,7 @@
 using Unilyze.Output;
 using Unilyze.Config;
 using Unilyze.Cli;
+using System.Text.Json;
 namespace Unilyze.Runners;
 
 internal static class ConfigRunner
@@ -23,14 +24,22 @@ internal static class ConfigRunner
             ? UnilyzeConfig.GetGlobalConfigPath()
             : UnilyzeConfig.GetProjectConfigPath(projectRoot);
 
-        return subcommand switch
+        try
         {
-            "list" => List(projectRoot),
-            "add-exclude-dir" => AddExcludeDir(configPath, positional),
-            "remove-exclude-dir" => RemoveExcludeDir(configPath, positional),
-            _ => CliArgValidationSupport.ReportUnknown(
-                "subcommand", subcommand, CliArgValidation.ConfigSubcommands),
-        };
+            return subcommand switch
+            {
+                "list" => List(projectRoot),
+                "add-exclude-dir" => AddExcludeDir(configPath, positional),
+                "remove-exclude-dir" => RemoveExcludeDir(configPath, positional),
+                _ => CliArgValidationSupport.ReportUnknown(
+                    "subcommand", subcommand, CliArgValidation.ConfigSubcommands),
+            };
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Error: {configPath} was not changed: {ex.Message}");
+            return 1;
+        }
     }
 
     static int AddExcludeDir(string configPath, IReadOnlyList<string> positional)
