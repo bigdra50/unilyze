@@ -211,7 +211,6 @@ public sealed class ServeChangeDetectionTests : TempDirectoryTest
             {
                 Interlocked.Increment(ref count);
                 changed.Set();
-                return count;
             },
             reconcileInterval: TimeSpan.FromMilliseconds(100));
 

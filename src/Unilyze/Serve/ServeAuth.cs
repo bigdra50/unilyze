@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Unilyze.Serve;
 
@@ -15,7 +16,7 @@ internal sealed class ServeAuth
 {
     public ServeAuth(int port)
     {
-        Token = GenerateToken();
+        Token = RandomNumberGenerator.GetHexString(64);
         ExpectedHost = $"127.0.0.1:{port}";
         ExpectedOrigin = $"http://127.0.0.1:{port}";
     }
@@ -25,15 +26,6 @@ internal sealed class ServeAuth
     public string ExpectedHost { get; }
 
     public string ExpectedOrigin { get; }
-
-    static string GenerateToken()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(32);
-        return Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
-    }
 
     /// <summary>
     /// True when the Host header is exactly the loopback host:port. Rejecting anything
@@ -60,13 +52,7 @@ internal sealed class ServeAuth
             return false;
 
         var presented = header["Bearer ".Length..];
-        return FixedTimeEquals(presented, Token);
-    }
-
-    static bool FixedTimeEquals(string a, string b)
-    {
-        var ba = System.Text.Encoding.UTF8.GetBytes(a);
-        var bb = System.Text.Encoding.UTF8.GetBytes(b);
-        return CryptographicOperations.FixedTimeEquals(ba, bb);
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(presented), Encoding.UTF8.GetBytes(Token));
     }
 }

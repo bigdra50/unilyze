@@ -21,7 +21,7 @@ public sealed class ServeAnalysisLoopTests
             var bytes = Encoding.UTF8.GetBytes($"{{\"n\":{n}}}");
             return new ServeSnapshotContent(
                 bytes, $"\"etag-{n}\"", DateTimeOffset.UtcNow,
-                new ServeAnalysisMetrics(1.0, bytes.Length),
+                new ServeAnalysisMetrics(1.0, bytes.Length, 0, 0),
                 new Dictionary<string, string>(), new Dictionary<string, string>(), []);
         }
 
@@ -53,7 +53,7 @@ public sealed class ServeAnalysisLoopTests
             var bytes = Encoding.UTF8.GetBytes($"{{\"n\":{n}}}");
             return new ServeSnapshotContent(
                 bytes, $"\"etag-{n}\"", DateTimeOffset.UtcNow,
-                new ServeAnalysisMetrics(1.0, bytes.Length),
+                new ServeAnalysisMetrics(1.0, bytes.Length, 0, 0),
                 new Dictionary<string, string>(), new Dictionary<string, string>(), []);
         }
     }

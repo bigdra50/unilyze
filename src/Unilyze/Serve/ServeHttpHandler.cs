@@ -1,3 +1,4 @@
+using Unilyze.Cli;
 using System.Net;
 using System.Text;
 
@@ -90,32 +91,15 @@ internal sealed class ServeHttpHandler
 
     void HandleIndex(HttpListenerContext context)
     {
-        var html = BuildIndexHtml();
-        var body = Encoding.UTF8.GetBytes(html);
-        var response = context.Response;
-        response.StatusCode = 200;
-        response.ContentType = "text/html; charset=utf-8";
-        response.Headers["Cache-Control"] = "no-store";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Content-Security-Policy"] = ContentSecurityPolicy;
-        response.Headers["Referrer-Policy"] = "no-referrer";
-        response.ContentLength64 = body.Length;
-        response.OutputStream.Write(body, 0, body.Length);
-        response.OutputStream.Close();
+        context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy;
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        WriteBody(context, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(BuildIndexHtml()));
     }
 
     string BuildIndexHtml() =>
-        LoadResource("Unilyze.Templates.serve.index.html")
+        EmbeddedCliText.LoadEmbedded("Unilyze.Templates.serve.index.html")
             .Replace("__TOKEN__", _auth.Token)
             .Replace("__TITLE__", WebUtility.HtmlEncode(_title));
-
-    static string LoadResource(string resourceName)
-    {
-        using var stream = typeof(ServeHttpHandler).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded resource not found: {resourceName}");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
 
     async Task HandleApiAsync(
         HttpListenerContext context,
@@ -246,11 +230,7 @@ internal sealed class ServeHttpHandler
         if (snapshot.Content.ChangedFileIds is { Count: > 0 } changedFileIds)
             response.Headers["X-Unilyze-Changed-FileIds"] = string.Join(',', changedFileIds);
 
-        response.StatusCode = 200;
-        response.ContentType = "application/json; charset=utf-8";
-        response.ContentLength64 = snapshot.JsonBytes.Length;
-        response.OutputStream.Write(snapshot.JsonBytes, 0, snapshot.JsonBytes.Length);
-        response.OutputStream.Close();
+        WriteBody(context, 200, "application/json; charset=utf-8", snapshot.JsonBytes);
     }
 
     void HandleSource(HttpListenerContext context)
@@ -292,24 +272,16 @@ internal sealed class ServeHttpHandler
         {
             text = File.ReadAllText(resolvedPath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             WriteStatus(context, 404, "Source unavailable");
             return;
         }
 
         var displayPath = snapshot.Content.FileIdToDisplayPath.GetValueOrDefault(fileId, fileId);
-        var body = Encoding.UTF8.GetBytes(text);
-        var response = context.Response;
-        response.StatusCode = 200;
-        response.ContentType = "text/plain; charset=utf-8";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Cache-Control"] = "no-store";
         // Relative display name only; the absolute path never reaches the client.
-        response.Headers["X-Unilyze-Source-Path"] = displayPath;
-        response.ContentLength64 = body.Length;
-        response.OutputStream.Write(body, 0, body.Length);
-        response.OutputStream.Close();
+        context.Response.Headers["X-Unilyze-Source-Path"] = displayPath;
+        WriteBody(context, 200, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(text));
     }
 
     void HandleDiff(HttpListenerContext context, CancellationToken cancellationToken)
@@ -344,27 +316,20 @@ internal sealed class ServeHttpHandler
     static long ParseAfter(string? raw) =>
         long.TryParse(raw, out var value) ? value : -1;
 
-    static void WriteJson(HttpListenerContext context, int status, string json)
-    {
-        var body = Encoding.UTF8.GetBytes(json);
-        var response = context.Response;
-        response.StatusCode = status;
-        response.ContentType = "application/json; charset=utf-8";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Cache-Control"] = "no-store";
-        response.ContentLength64 = body.Length;
-        response.OutputStream.Write(body, 0, body.Length);
-        response.OutputStream.Close();
-    }
+    static void WriteJson(HttpListenerContext context, int status, string json) =>
+        WriteBody(context, status, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
 
-    static void WriteStatus(HttpListenerContext context, int status, string message)
+    static void WriteStatus(HttpListenerContext context, int status, string message) =>
+        WriteBody(context, status, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(message + "\n"));
+
+    internal static void WriteBody(
+        HttpListenerContext context, int status, string contentType, byte[] body, string cacheControl = "no-store")
     {
-        var body = Encoding.UTF8.GetBytes(message + "\n");
         var response = context.Response;
         response.StatusCode = status;
-        response.ContentType = "text/plain; charset=utf-8";
+        response.ContentType = contentType;
         response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Cache-Control"] = "no-store";
+        response.Headers["Cache-Control"] = cacheControl;
         response.ContentLength64 = body.Length;
         response.OutputStream.Write(body, 0, body.Length);
         response.OutputStream.Close();

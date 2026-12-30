@@ -1,3 +1,4 @@
+using Unilyze.Cli;
 using System.Net;
 using System.Text;
 
@@ -29,7 +30,7 @@ internal static class ServeStaticAssets
         if (!Map.TryGetValue(path, out var asset))
             return false;
 
-        var text = LoadResource(asset.ResourceName);
+        var text = EmbeddedCliText.LoadEmbedded(asset.ResourceName);
         if (asset.ReplaceDataPlaceholders)
         {
             text = text
@@ -37,24 +38,9 @@ internal static class ServeStaticAssets
                 .Replace("__DIFF_DATA_PLACEHOLDER__", "null");
         }
 
-        var bytes = Encoding.UTF8.GetBytes(text);
-        var response = context.Response;
-        response.StatusCode = 200;
-        response.ContentType = asset.ContentType;
-        response.Headers["X-Content-Type-Options"] = "nosniff";
         // Per-start token rotation makes long-lived caching unsafe; keep assets fresh.
-        response.Headers["Cache-Control"] = "no-cache";
-        response.ContentLength64 = bytes.Length;
-        response.OutputStream.Write(bytes, 0, bytes.Length);
-        response.OutputStream.Close();
+        ServeHttpHandler.WriteBody(
+            context, 200, asset.ContentType, Encoding.UTF8.GetBytes(text), cacheControl: "no-cache");
         return true;
-    }
-
-    static string LoadResource(string resourceName)
-    {
-        using var stream = typeof(ServeStaticAssets).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded resource not found: {resourceName}");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
     }
 }

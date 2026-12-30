@@ -66,8 +66,6 @@ internal sealed class ServeApp
         return 0;
     }
 
-    // (request handling now lives in ServeHttpHandler)
-
     void RegisterShutdownSignals(CancellationTokenSource shutdown)
     {
         Console.CancelKeyPress += (_, e) =>
@@ -89,6 +87,4 @@ internal sealed class ServeApp
             }
         };
     }
-
-    // Request handling lives in ServeHttpHandler.
 }

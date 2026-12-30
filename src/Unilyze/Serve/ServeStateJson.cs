@@ -16,42 +16,25 @@ internal static class ServeStateJson
         {
             writer.WriteStartObject();
             writer.WriteNumber("generation", state.Generation);
-            writer.WriteString("phase", PhaseName(state.Phase));
+            writer.WriteString("phase", state.Phase.ToString().ToLowerInvariant());
 
             if (state.SnapshotGeneration is { } snapGen)
                 writer.WriteNumber("snapshotGeneration", snapGen);
             else
                 writer.WriteNull("snapshotGeneration");
 
-            if (state.SnapshotETag is { } etag)
-                writer.WriteString("snapshotEtag", etag);
-            else
-                writer.WriteNull("snapshotEtag");
-
-            if (state.LastSuccessUtc is { } success)
-                writer.WriteString("lastSuccessUtc", success.UtcDateTime.ToString("o"));
-            else
-                writer.WriteNull("lastSuccessUtc");
-
-            if (state.LastErrorCode is { } errorCode)
-                writer.WriteString("lastErrorCode", errorCode);
-            else
-                writer.WriteNull("lastErrorCode");
-
-            if (state.LastError is { } error)
-                writer.WriteString("lastError", error);
-            else
-                writer.WriteNull("lastError");
+            writer.WriteString("snapshotEtag", state.SnapshotETag);
+            writer.WriteString("lastSuccessUtc", state.LastSuccessUtc?.UtcDateTime.ToString("o"));
+            writer.WriteString("lastErrorCode", state.LastErrorCode);
+            writer.WriteString("lastError", state.LastError);
 
             if (state.LastMetrics is { } metrics)
             {
                 writer.WriteStartObject("metrics");
                 writer.WriteNumber("analysisMillis", metrics.AnalysisMillis);
                 writer.WriteNumber("jsonSizeBytes", metrics.JsonSizeBytes);
-                if (metrics.SanitizeMillis.HasValue)
-                    writer.WriteNumber("sanitizeMillis", metrics.SanitizeMillis.Value);
-                if (metrics.SerializeMillis.HasValue)
-                    writer.WriteNumber("serializeMillis", metrics.SerializeMillis.Value);
+                writer.WriteNumber("sanitizeMillis", metrics.SanitizeMillis);
+                writer.WriteNumber("serializeMillis", metrics.SerializeMillis);
                 writer.WriteEndObject();
             }
             else
@@ -77,12 +60,4 @@ internal static class ServeStateJson
 
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
-
-    static string PhaseName(ServePhase phase) => phase switch
-    {
-        ServePhase.Analyzing => "analyzing",
-        ServePhase.Ready => "ready",
-        ServePhase.Failed => "failed",
-        _ => "ready",
-    };
 }
