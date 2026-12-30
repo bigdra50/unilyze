@@ -115,6 +115,14 @@ public class Foo<T> { public int G(int x) { ${body} return x; } }
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(outDir, '08-hotspots.png') });
 
+    for (const [button, panel] of [['#bHot', '#hp'], ['#bCyc', '#cycp']]) {
+      // A closed panel slides out of the window, so its class tells the state.
+      const closed = () => page.locator(panel).evaluate((el) => el.classList.contains('hidden'));
+      if (await closed()) await page.click(button);
+      await page.keyboard.press('Escape');
+      if (!await closed()) fail('Escape does not close the panel ' + panel);
+    }
+
     await page.addInitScript(() => Object.defineProperty(window, 'cytoscape', { get: () => undefined, set() {} }));
     await page.reload();
     const rows = await page.locator('#offline-types tbody tr').count();
