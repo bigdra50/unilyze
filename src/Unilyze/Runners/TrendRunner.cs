@@ -70,28 +70,10 @@ internal static class TrendRunner
                 return 1;
             }
 
-            var results = entries.Select(e => e.Result).ToList();
-
-            var distinctMetricsVersions = results.Select(r => r.MetricsVersion).Distinct().ToList();
-            if (distinctMetricsVersions.Count > 1)
-            {
-                var formatted = string.Join(", ", distinctMetricsVersions.Select(ToolVersionInfo.FormatMetricsVersion));
-                Console.Error.WriteLine(
-                    $"Warning: metrics versions differ across snapshots ({formatted}). Trend deltas may be unreliable.");
-            }
-
-            var distinctProfiles = results
-                .Select(r => r.Profile ?? SmellThresholdProfiles.DefaultProfileName)
-                .Distinct()
-                .ToList();
-            if (distinctProfiles.Count > 1)
-            {
-                Console.Error.WriteLine(
-                    $"Warning: profiles differ across snapshots ({string.Join(", ", distinctProfiles)}). "
-                    + "Trend smell deltas may be unreliable.");
-            }
-
             var trend = TrendAnalyzer.AnalyzeSnapshots(entries);
+            foreach (var warning in TrendHtmlFormatter.BuildWarnings(trend.Snapshots))
+                Console.Error.WriteLine(warning);
+
             var trendJson = JsonSerializer.Serialize(trend, AnalysisJsonContext.Default.TrendResult);
 
             PrintSummary(trend);

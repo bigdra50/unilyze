@@ -6,16 +6,13 @@ namespace Unilyze.Runners;
 
 internal static class MultiProjectBadgeRunner
 {
-    public static int Run(string[] args, IReadOnlyDictionary<string, string> opts, IReadOnlyList<string> projectGlobs)
+    public static int Run(
+        BadgeSetup setup, IReadOnlyDictionary<string, string> opts, IReadOnlyList<string> projectGlobs)
     {
         var cli = new MultiProjectCliContext(opts, projectGlobs);
         var validation = MultiProjectRunnerSupport.ValidateCommon(cli.Opts);
         if (validation is not null)
             return MultiProjectRunnerSupport.Fail(validation, MultiProjectRunnerSupport.ExitUsageError);
-
-        var badgeSetup = TryParseSetup(args, opts, out var setup);
-        if (badgeSetup != 0)
-            return badgeSetup;
 
         var matches = MultiProjectRunnerSupport.ResolveProjects(cli.ProjectGlobs);
         var matchError = MultiProjectRunnerSupport.ValidateMatches(matches, cli.OutputDir);
@@ -62,9 +59,8 @@ internal static class MultiProjectBadgeRunner
     static ProjectWorkResult? BuildProject(MultiProjectCliContext cli, BadgeSetup setup, ProjectMatch match)
     {
         var (name, projectRoot) = match;
-        var config = UnilyzeConfig.LoadMerged(projectRoot);
-        var references = ProgramHelpers.LoadReferenceAnalysisSettings(projectRoot, cli.Opts);
-        var options = AnalysisBuildOptions.FromConfig(projectRoot, config, references) with
+        var config = UnilyzeConfig.LoadMerged(projectRoot).WithReferenceOptions(cli.Opts);
+        var options = AnalysisBuildOptions.FromConfig(projectRoot, config) with
         {
             RequestedLevel = setup.RequestedLevel
         };
@@ -112,48 +108,5 @@ internal static class MultiProjectBadgeRunner
         var extension = setup.Format == BadgeFormat.Svg ? ".svg" : ".json";
         MultiProjectRunnerSupport.WriteProjectOutput(
             outputDir, $"{name}-{setup.Metric.ToString().ToLowerInvariant()}", extension, content);
-    }
-
-    static int TryParseSetup(string[] args, IReadOnlyDictionary<string, string> opts, out BadgeSetup setup)
-    {
-        setup = default!;
-        foreach (var gateFlag in new[] { "--fail-under", "--fail-over" })
-        {
-            if (ProgramHelpers.HasFlagWithoutValue(args, gateFlag))
-                return MultiProjectRunnerSupport.Fail($"{gateFlag} requires a value.", MultiProjectRunnerSupport.ExitUsageError);
-        }
-
-        var metricStr = opts.GetValueOrDefault("--metric");
-        var formatStr = opts.GetValueOrDefault("--format");
-
-        if (!BadgeFormatter.TryParseMetric(metricStr, out var metric))
-        {
-            Console.Error.WriteLine($"Unknown metric: '{metricStr}'. Valid metrics: codehealth, mi, smells, energy, dup");
-            return MultiProjectRunnerSupport.ExitUsageError;
-        }
-
-        if (!BadgeFormatter.TryParseFormat(formatStr, out var format))
-        {
-            Console.Error.WriteLine($"Unknown format: '{formatStr}'. Valid formats: json, svg");
-            return MultiProjectRunnerSupport.ExitUsageError;
-        }
-
-        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
-            return MultiProjectRunnerSupport.ExitUsageError;
-
-        var optionCheck = BadgeGate.ValidateOptions(
-            metric, opts.GetValueOrDefault("--fail-under"), opts.GetValueOrDefault("--fail-over"));
-        if (optionCheck.Outcome == GateOutcome.UsageError)
-            return MultiProjectRunnerSupport.Fail(optionCheck.Message, MultiProjectRunnerSupport.ExitUsageError);
-
-        setup = new BadgeSetup(
-            metric,
-            format,
-            requestedLevel,
-            opts.GetValueOrDefault("--fail-under"),
-            opts.GetValueOrDefault("--fail-over"),
-            opts.GetValueOrDefault("--baseline"),
-            opts.ContainsKey("--codehealth-v1"));
-        return 0;
     }
 }

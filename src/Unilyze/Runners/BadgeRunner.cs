@@ -19,52 +19,15 @@ internal static class BadgeRunner
             return usageError;
 
         var opts = ProgramHelpers.ParseOptions(args);
+        if (TryParseSetup(args, opts) is not { } setup)
+            return ExitUsageError;
+
         var projectGlobs = ProgramHelpers.ParseMultiValueOption(args, "--projects");
         if (projectGlobs.Count > 0)
-            return MultiProjectBadgeRunner.Run(args, opts, projectGlobs);
+            return MultiProjectBadgeRunner.Run(setup, opts, projectGlobs);
 
         var path = opts.GetValueOrDefault("-p") ?? opts.GetValueOrDefault("--path") ?? ".";
         var output = opts.GetValueOrDefault("-o") ?? opts.GetValueOrDefault("--output");
-        var metricStr = opts.GetValueOrDefault("--metric");
-        var formatStr = opts.GetValueOrDefault("--format");
-        var failUnder = opts.GetValueOrDefault("--fail-under");
-        var failOver = opts.GetValueOrDefault("--fail-over");
-        var baselinePath = opts.GetValueOrDefault("--baseline");
-        var useCodeHealthV1 = opts.ContainsKey("--codehealth-v1");
-
-        if (ProgramHelpers.HasFlagWithoutValue(args, "--baseline"))
-        {
-            Console.Error.WriteLine("--baseline requires a file path.");
-            return ExitUsageError;
-        }
-
-        if (!BadgeFormatter.TryParseMetric(metricStr, out var metric))
-        {
-            Console.Error.WriteLine($"Unknown metric: '{metricStr}'. Valid metrics: codehealth, mi, smells, energy, dup");
-            return 1;
-        }
-
-        if (!BadgeFormatter.TryParseFormat(formatStr, out var format))
-        {
-            Console.Error.WriteLine($"Unknown format: '{formatStr}'. Valid formats: json, svg");
-            return 1;
-        }
-
-        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
-            return 1;
-
-        // ParseOptions drops a value-taking flag that has no value token, which
-        // would silently skip the gate (false green in CI). Reject it explicitly.
-        foreach (var gateFlag in new[] { "--fail-under", "--fail-over" })
-        {
-            if (ProgramHelpers.HasFlagWithoutValue(args, gateFlag))
-                return Fail($"{gateFlag} requires a value.", ExitUsageError);
-        }
-
-        // Fail fast on incompatible gate flags before running analysis.
-        var optionCheck = BadgeGate.ValidateOptions(metric, failUnder, failOver);
-        if (optionCheck.Outcome == GateOutcome.UsageError)
-            return Fail(optionCheck.Message, ExitUsageError);
 
         try
         {
@@ -74,7 +37,7 @@ internal static class BadgeRunner
             double? duplicationPercent = null;
             StatuslineFormatter.Summary summary;
 
-            if (metric == BadgeMetric.Dup)
+            if (setup.Metric == BadgeMetric.Dup)
             {
                 var dup = BadgeDupRunner.Analyze(fullPath, config);
                 badge = dup.Badge;
@@ -87,10 +50,10 @@ internal static class BadgeRunner
                     fullPath,
                     config,
                     opts,
-                    metric,
-                    requestedLevel,
-                    baselinePath,
-                    useCodeHealthV1,
+                    setup.Metric,
+                    setup.RequestedLevel,
+                    setup.BaselinePath,
+                    setup.UseCodeHealthV1,
                     out var standardExit);
                 if (standard is null)
                     return standardExit;
@@ -98,12 +61,13 @@ internal static class BadgeRunner
                 summary = standard.Summary;
             }
 
-            var content = format == BadgeFormat.Svg ? BadgeSvgRenderer.Render(badge) : BadgeFormatter.Serialize(badge);
+            var content = setup.Format == BadgeFormat.Svg ? BadgeSvgRenderer.Render(badge) : BadgeFormatter.Serialize(badge);
 
             // Emit the badge unchanged (backward compatible) before evaluating the gate.
             ProgramHelpers.WriteOutput(content, output);
 
-            var gate = BadgeGate.Evaluate(metric, summary, failUnder, failOver, duplicationPercent);
+            var gate = BadgeGate.Evaluate(
+                setup.Metric, summary, setup.FailUnder, setup.FailOver, duplicationPercent);
             return gate.Outcome switch
             {
                 GateOutcome.UsageError => Fail(gate.Message, ExitUsageError),
@@ -116,6 +80,50 @@ internal static class BadgeRunner
             Console.Error.WriteLine(ex.Message);
             return 1;
         }
+    }
+
+    static BadgeSetup? TryParseSetup(string[] args, IReadOnlyDictionary<string, string> opts)
+    {
+        // ParseOptions drops a value-taking flag that has no value token, which
+        // would silently skip the gate (false green in CI). Reject it explicitly.
+        foreach (var flag in new[] { "--baseline", "--fail-under", "--fail-over" })
+        {
+            if (ProgramHelpers.HasFlagWithoutValue(args, flag))
+                return Reject(flag == "--baseline" ? "--baseline requires a file path." : $"{flag} requires a value.");
+        }
+
+        var metricStr = opts.GetValueOrDefault("--metric");
+        if (!BadgeFormatter.TryParseMetric(metricStr, out var metric))
+            return Reject($"Unknown metric: '{metricStr}'. Valid metrics: codehealth, mi, smells, energy, dup");
+
+        var formatStr = opts.GetValueOrDefault("--format");
+        if (!BadgeFormatter.TryParseFormat(formatStr, out var format))
+            return Reject($"Unknown format: '{formatStr}'. Valid formats: json, svg");
+
+        if (!AnalysisLevelOption.TryParseRequested(opts.GetValueOrDefault("--level"), out var requestedLevel))
+            return null;
+
+        // Fail fast on incompatible gate flags before running analysis.
+        var failUnder = opts.GetValueOrDefault("--fail-under");
+        var failOver = opts.GetValueOrDefault("--fail-over");
+        var optionCheck = BadgeGate.ValidateOptions(metric, failUnder, failOver);
+        if (optionCheck.Outcome == GateOutcome.UsageError)
+            return Reject(optionCheck.Message);
+
+        return new BadgeSetup(
+            metric,
+            format,
+            requestedLevel,
+            failUnder,
+            failOver,
+            opts.GetValueOrDefault("--baseline"),
+            opts.ContainsKey("--codehealth-v1"));
+    }
+
+    static BadgeSetup? Reject(string? message)
+    {
+        Fail(message, ExitUsageError);
+        return null;
     }
 
     static int Fail(string? message, int exitCode)

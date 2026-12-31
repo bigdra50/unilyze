@@ -1,3 +1,4 @@
+using Unilyze.Runners;
 using Unilyze.Query;
 using Unilyze.Findings;
 using Unilyze.Diff;
@@ -200,10 +201,7 @@ internal sealed class McpToolHandlers
 
         var projectPath = args.GetString("path") ?? after.ProjectPath;
         using var session = GitWorktreeSession.Create(projectPath, baseRef);
-        var baseProjectPath = session.ResolveProjectPath(projectPath);
-        var projectRoot = ProgramHelpers.ResolveProjectRoot(baseProjectPath);
-        var config = UnilyzeConfig.LoadMerged(projectRoot, []);
-        return AnalysisPipeline.Build(AnalysisBuildOptions.FromConfig(baseProjectPath, config));
+        return DiffRunner.AnalyzeBaseRef(session.ResolveProjectPath(projectPath), requestedLevel: null);
     }
 
     static string FormatHotspots(HotspotResult hotspot)

@@ -5,9 +5,6 @@
 (function () {
   'use strict';
 
-  // serve runs ELK on the main thread (CSP-friendly, no cross-origin blob worker).
-  window.__UNILYZE_ELK_MAIN_THREAD__ = true;
-
   // Measurement point (#199): browser-side derived-state + layout apply time per generation.
   var lastApplyMs = null;
   window.__unilyzeOnApply = function (ms) {

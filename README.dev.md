@@ -293,11 +293,10 @@ Related files:
 
 ### HTML Viewer
 
-Normally outputs a Cytoscape-based interactive graph. Falls back to a built-in offline report when external assets cannot be loaded.
+Outputs a Cytoscape-based interactive graph.
 
 - `--no-open` suppresses automatic browser launch
-- The offline fallback still shows types, dependencies, hotspots, cycles, and assembly coupling
-- Graph assets are not yet fully self-contained. This limitation is documented in the README
+- Only ELK is loaded from a CDN. Without it the graph uses the bundled dagre layout
 
 Related files:
 

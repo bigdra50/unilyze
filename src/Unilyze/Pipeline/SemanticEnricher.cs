@@ -36,8 +36,7 @@ internal static class SemanticEnricher
             string profile,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>? smellOverrides,
             IReadOnlySet<CodeSmellKind>? informationalSmellKinds,
-            IReadOnlySet<CodeSmellKind>? disabledRuleKinds,
-            int? maxParallelism = null)
+            IReadOnlySet<CodeSmellKind>? disabledRuleKinds)
         {
             profile = SmellThresholdProfiles.NormalizeProfile(profile);
             informationalSmellKinds ??= new HashSet<CodeSmellKind>();
@@ -49,11 +48,9 @@ internal static class SemanticEnricher
                 typeInfoByKey.TryAdd(TypeIdentity.GetTypeId(t), t);
 
             var typeDeclLookup = SyntaxLookups.BuildTypeDeclLookup(allTypes, treeByPath);
-            var modelCache = new ConcurrentDictionary<SyntaxTree, SemanticModel>();
-            PrewarmModelCache(compilationResult, typeDeclLookup, modelCache, maxParallelism);
 
             return new EnrichmentContext(
-                typeDeclLookup, typeInfoByKey, compilationResult, modelCache,
+                typeDeclLookup, typeInfoByKey, compilationResult, new ConcurrentDictionary<SyntaxTree, SemanticModel>(),
                 profile, smellOverrides, informationalSmellKinds, disabledRuleKinds);
         }
 
@@ -61,26 +58,6 @@ internal static class SemanticEnricher
             CompilationResult.Compilation is { } compilation
                 ? ModelCache.GetOrAdd(tree, static (t, c) => c.GetSemanticModel(t), compilation)
                 : null;
-
-        static void PrewarmModelCache(
-            CompilationResult compilationResult,
-            Dictionary<string, IReadOnlyList<TypeDeclarationSyntax>> typeDeclLookup,
-            ConcurrentDictionary<SyntaxTree, SemanticModel> modelCache,
-            int? maxParallelism)
-        {
-            if (compilationResult.Compilation is null)
-                return;
-
-            var uniqueTrees = typeDeclLookup.Values.SelectMany(tds => tds).Select(td => td.SyntaxTree).Distinct().ToList();
-            var parallelOptions = new ParallelOptions
-            {
-                MaxDegreeOfParallelism = UnilyzeConfig.ResolveMaxParallelism(maxParallelism)
-            };
-            Parallel.ForEach(uniqueTrees, parallelOptions, tree =>
-            {
-                modelCache.GetOrAdd(tree, static (t, c) => c.GetSemanticModel(t), compilationResult.Compilation);
-            });
-        }
     }
 
     public static IReadOnlyList<TypeMetrics> Enrich(
@@ -96,10 +73,14 @@ internal static class SemanticEnricher
     {
         var context = EnrichmentContext.Create(
             allTypes, syntaxTrees, compilationResult, profile, smellOverrides,
-            informationalSmellKinds, disabledRuleKinds, maxParallelism);
+            informationalSmellKinds, disabledRuleKinds);
 
         var result = new TypeMetrics[typeMetrics.Count];
-        Parallel.For(0, typeMetrics.Count, i =>
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = UnilyzeConfig.ResolveMaxParallelism(maxParallelism)
+        };
+        Parallel.For(0, typeMetrics.Count, parallelOptions, i =>
         {
             result[i] = EnrichSingleType(typeMetrics[i], context);
         });

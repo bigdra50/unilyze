@@ -201,13 +201,12 @@ internal static class DiffRunner
             input, beforePath, AnalysisResult.Load(beforePath), afterPath, AnalysisResult.Load(afterPath));
     }
 
-    static AnalysisResult AnalyzeBaseRef(string baseProjectPath, AnalysisLevel? requestedLevel)
+    internal static AnalysisResult AnalyzeBaseRef(string baseProjectPath, AnalysisLevel? requestedLevel)
     {
         var projectRoot = ProgramHelpers.ResolveProjectRoot(baseProjectPath);
         var config = UnilyzeConfig.LoadMerged(projectRoot, []);
-        var references = ReferenceAnalysisSettings.LoadMerged(projectRoot);
         return AnalysisPipeline.Build(
-            AnalysisBuildOptions.FromConfig(baseProjectPath, config, references) with { RequestedLevel = requestedLevel });
+            AnalysisBuildOptions.FromConfig(baseProjectPath, config) with { RequestedLevel = requestedLevel });
     }
 
     static AnalysisResult ApplyWorkingTreeTriage(AnalysisResult result, string projectPath)

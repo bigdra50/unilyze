@@ -109,16 +109,6 @@ internal static class ProjectAssetsJsonReader
         foreach (var folder in foldersElement.EnumerateObject())
             folders.Add(folder.Name.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
-        if (folders.Count == 0
-            && root.TryGetProperty("project", out var project)
-            && project.TryGetProperty("restore", out var restore)
-            && restore.TryGetProperty("packagesPath", out var packagesPath))
-        {
-            var path = packagesPath.GetString();
-            if (!string.IsNullOrWhiteSpace(path))
-                folders.Add(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        }
-
         return folders;
     }
 

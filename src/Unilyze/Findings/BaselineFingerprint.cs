@@ -32,36 +32,18 @@ internal sealed record BaselineFile(
 
     public static BaselineFile FromAnalysis(AnalysisResult result)
     {
-        var groups = new Dictionary<string, (int Count, SmellSeverity MaxSeverity, string? MemberId)>(StringComparer.Ordinal);
-
-        if (result.TypeMetrics is not null)
-        {
-            foreach (var typeMetrics in result.TypeMetrics)
-            {
-                if (typeMetrics.CodeSmells is not { Count: > 0 })
-                    continue;
-
-                var typeId = TypeIdentity.GetTypeId(typeMetrics);
-                foreach (var smell in typeMetrics.CodeSmells)
-                {
-                    var key = BuildKey(typeId, smell.Kind, smell.MethodName);
-                    if (groups.TryGetValue(key, out var existing))
-                    {
-                        groups[key] = (
-                            existing.Count + 1,
-                            MaxSeverity(existing.MaxSeverity, smell.Severity),
-                            existing.MemberId ?? smell.MemberId);
-                    }
-                    else
-                    {
-                        groups[key] = (1, smell.Severity, smell.MemberId);
-                    }
-                }
-            }
-        }
-
-        var fingerprints = groups
-            .Select(pair => ParseKey(pair.Key, pair.Value.Count, pair.Value.MaxSeverity, pair.Value.MemberId))
+        var fingerprints = (result.TypeMetrics ?? [])
+            .SelectMany(type => type.CodeSmells ?? [], (type, smell) => (TypeId: TypeIdentity.GetTypeId(type), Smell: smell))
+            .GroupBy(item => (item.TypeId, item.Smell.Kind, MethodName: item.Smell.MethodName ?? ""))
+            .Select(group => new BaselineFingerprintEntry(
+                group.Key.TypeId,
+                group.Key.Kind,
+                group.Key.MethodName.Length > 0 ? group.Key.MethodName : null,
+                group.Count(),
+                group.Any(item => item.Smell.Severity == SmellSeverity.Critical)
+                    ? SmellSeverity.Critical
+                    : SmellSeverity.Warning,
+                group.Select(item => item.Smell.MemberId).FirstOrDefault(id => id is not null)))
             .OrderBy(entry => entry.TypeId, StringComparer.Ordinal)
             .ThenBy(entry => entry.Kind)
             .ThenBy(entry => entry.MethodName ?? "", StringComparer.Ordinal)
@@ -108,37 +90,6 @@ internal sealed record BaselineFile(
 
     internal static string SmellKey(CodeSmellKind kind, string? methodName)
         => $"{kind}:{methodName ?? ""}";
-
-    static BaselineFingerprintEntry ParseKey(string key, int count, SmellSeverity maxSeverity, string? memberId = null)
-    {
-        var separator = key.IndexOf('|');
-        if (separator <= 0 || separator >= key.Length - 1)
-            throw new InvalidOperationException($"Invalid baseline fingerprint key: '{key}'");
-
-        var typeId = key[..separator];
-        var smellKey = key[(separator + 1)..];
-        var colon = smellKey.IndexOf(':');
-        if (colon < 0)
-            throw new InvalidOperationException($"Invalid baseline smell key: '{smellKey}'");
-
-        var kindText = smellKey[..colon];
-        if (!Enum.TryParse<CodeSmellKind>(kindText, out var kind))
-            throw new InvalidOperationException($"Invalid baseline smell kind: '{kindText}'");
-
-        var methodName = smellKey[(colon + 1)..];
-        return new BaselineFingerprintEntry(
-            typeId,
-            kind,
-            string.IsNullOrEmpty(methodName) ? null : methodName,
-            count,
-            maxSeverity,
-            memberId);
-    }
-
-    static SmellSeverity MaxSeverity(SmellSeverity left, SmellSeverity right)
-        => left == SmellSeverity.Critical || right == SmellSeverity.Critical
-            ? SmellSeverity.Critical
-            : SmellSeverity.Warning;
 }
 
 static class FindingsFile

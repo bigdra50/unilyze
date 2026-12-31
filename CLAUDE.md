@@ -13,8 +13,9 @@ dependency graphs and code-quality metrics. The interactive viewer ships two way
   source change and pushes full snapshots to the browser via ETag long-polling, with
   same-origin assets under a strict CSP. See `src/Unilyze/Serve/`.
 
-The viewer source lives in `src/Unilyze/Templates/viewer/{index.html,styles.css,main.js}`
-(combined into the static output by `combine.py`) and `src/Unilyze/Templates/serve/`
+The viewer source lives in `src/Unilyze/Templates/viewer/`: `index.html`, `styles.css`,
+`main.js`, and the page parts that both modes share (`toolbar.html`, `panels.html`,
+`overlays.html`), combined by `combine.py`, and `src/Unilyze/Templates/serve/`
 (the serve-only page shell + long-poll client). `main.js` is shared by both modes:
 `buildDerivedState(data)` + `applySnapshot(data)` let the live viewer swap snapshots
 without a reload; the static path runs the same init with embedded data.
@@ -64,8 +65,7 @@ Screens to capture and eyeball (extend `capture.mjs` when you add a screen/state
 3. **Type → source** — type detail panel → "View source" → read-only source panel.
 4. **Stale state** — analysis failure keeps the prior snapshot + shows the stale banner.
 
-For static-viewer changes, also generate `analyze -f html` output and open it (it has the
-offline-report fallback path that serve does not exercise).
+For static-viewer changes, also generate `analyze -f html` output and open it.
 
 A screenshot test is **smoke + artifacts**, not a pixel diff: it must fail on render
 errors and missing elements, but does not compare pixels (font/OS differences make that

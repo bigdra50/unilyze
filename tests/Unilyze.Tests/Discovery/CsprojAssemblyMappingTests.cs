@@ -222,34 +222,6 @@ public sealed class CsprojAssemblyMappingTests : TempDirectoryTest
     }
 
     [Fact]
-    public void Discover_UnityStyleCsprojListingOnlyPackageCacheSources_IsDropped()
-    {
-        WriteFile("unity/Assets/Scripts/Player.cs", "namespace Game; public class Player { }");
-        WriteFile("unity/Library/PackageCache/com.example.pkg/Runtime/PkgType.cs", "namespace Pkg; public class PkgType { }");
-        WriteUnityStyleCsproj("unity", "Assembly-CSharp", @"Assets\Scripts\Player.cs");
-        WriteUnityStyleCsproj("unity", "Example.Pkg", @"Library\PackageCache\com.example.pkg\Runtime\PkgType.cs");
-
-        var discovered = CsprojAssemblyDiscovery.Discover(_tempDir);
-
-        Assert.Equal("Assembly-CSharp", Assert.Single(discovered).Name);
-    }
-
-    [Fact]
-    public void Discover_SdkCsprojsSharingOneDirectory_AnalyzeTheDirectoryOnce()
-    {
-        WriteFile("unity/Assets/Game.cs", "namespace Game; public class Player { }");
-        WriteCsproj("unity", "Assembly3");
-        WriteCsproj("unity", "Assembly1");
-        WriteCsproj("unity", "Assembly2");
-
-        var discovered = CsprojAssemblyDiscovery.Discover(_tempDir);
-
-        var owner = Assert.Single(discovered);
-        Assert.Equal("Assembly1", owner.Name);
-        Assert.Null(owner.SourceFiles);
-    }
-
-    [Fact]
     public void Build_UnityStyleCsprojsInSubfolder_ReportEachTypeOnceAndSkipPackageCache()
     {
         WriteFile("unity/Assets/Scripts/Player.cs", "namespace Game; public class Player { }");

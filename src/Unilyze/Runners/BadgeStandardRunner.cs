@@ -21,9 +21,8 @@ internal static class BadgeStandardRunner
         out int exitCode)
     {
         exitCode = 0;
-        var references = ProgramHelpers.LoadReferenceAnalysisSettings(fullPath, opts);
         var result = AnalysisPipeline.Build(
-            AnalysisBuildOptions.FromConfig(fullPath, config, references) with { RequestedLevel = requestedLevel });
+            AnalysisBuildOptions.FromConfig(fullPath, config.WithReferenceOptions(opts)) with { RequestedLevel = requestedLevel });
 
         var effectiveBaseline = baselinePath ?? config.Baseline;
         var baselineError = ProgramHelpers.TryApplyBaseline(result, fullPath, effectiveBaseline, out result);

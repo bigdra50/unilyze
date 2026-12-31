@@ -89,15 +89,11 @@ internal static class MarkdownDiffFormatter
     static void AppendWorstDegraded(StringBuilder sb, DiffResult diff)
     {
         var entries = diff.Degraded
-            .Select(t =>
-            {
-                var worst = FindWorstMetric(t);
-                return worst is null
-                    ? ((TypeDiff Type, string Metric, double Severity, string Delta)?)null
-                    : (Type: t, worst.Value.Metric, worst.Value.Severity, worst.Value.Delta);
-            })
-            .Where(x => x is not null)
-            .Select(x => x!.Value)
+            .SelectMany(t => OffendingDeltas(t)
+                .OrderByDescending(d => d.Severity)
+                .ThenBy(d => d.Metric, StringComparer.Ordinal)
+                .Take(1)
+                .Select(d => (Type: t, d.Metric, d.Severity, d.Delta)))
             .OrderByDescending(x => x.Severity)
             .ThenBy(x => x.Metric, StringComparer.Ordinal)
             .ThenBy(x => x.Type.TypeName, StringComparer.Ordinal)
@@ -116,38 +112,13 @@ internal static class MarkdownDiffFormatter
             sb.AppendLine($"| {e.Type.TypeName} | {e.Metric} | {e.Delta} |");
     }
 
-    static (string Metric, double Severity, string Delta)? FindWorstMetric(TypeDiff type)
-    {
-        (string Metric, double Severity, string Delta)? worst = null;
-
-        foreach (var d in type.DoubleDeltas)
-        {
-            if (!IsOffending(d.Name, d.Delta))
-                continue;
-            var severity = Math.Abs(HigherIsBetter.Contains(d.Name) ? -d.Delta : d.Delta);
-            var candidate = (d.Name, severity, FormatDoubleDelta(d.Delta));
-            if (worst is null || IsWorse(candidate, worst.Value))
-                worst = candidate;
-        }
-
-        foreach (var d in type.IntDeltas)
-        {
-            if (!IsOffending(d.Name, d.Delta))
-                continue;
-            var severity = Math.Abs((double)d.Delta);
-            var candidate = (d.Name, severity, FormatIntDelta(d.Delta));
-            if (worst is null || IsWorse(candidate, worst.Value))
-                worst = candidate;
-        }
-
-        return worst;
-    }
-
-    static bool IsWorse(
-        (string Metric, double Severity, string Delta) candidate,
-        (string Metric, double Severity, string Delta) current) =>
-        candidate.Severity > current.Severity
-        || (candidate.Severity == current.Severity && string.CompareOrdinal(candidate.Metric, current.Metric) < 0);
+    static IEnumerable<(string Metric, double Severity, string Delta)> OffendingDeltas(TypeDiff type) =>
+        type.DoubleDeltas
+            .Where(d => IsOffending(d.Name, d.Delta))
+            .Select(d => (d.Name, Math.Abs(d.Delta), FormatDoubleDelta(d.Delta)))
+            .Concat(type.IntDeltas
+                .Where(d => IsOffending(d.Name, d.Delta))
+                .Select(d => (d.Name, Math.Abs((double)d.Delta), FormatIntDelta(d.Delta))));
 
     static bool IsOffending(string name, double delta) =>
         Math.Abs(delta) > Epsilon && (HigherIsBetter.Contains(name) ? delta < 0 : delta > 0);

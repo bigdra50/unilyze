@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+
 namespace Unilyze.Discovery;
 
 /// <summary>
@@ -93,57 +95,12 @@ internal static class DirectoryGlobMatcher
         foreach (var child in Directory.EnumerateDirectories(currentDir))
         {
             var name = Path.GetFileName(child);
-            if (!SegmentMatches(name, segment))
+            if (!FileSystemName.MatchesSimpleExpression(segment, name, ignoreCase: false))
                 continue;
 
             foreach (var match in MatchSegments(child, segments, index + 1))
                 yield return match;
         }
-    }
-
-    static bool SegmentMatches(string name, string pattern)
-    {
-        if (!pattern.Contains('*'))
-            return name.Equals(pattern, StringComparison.Ordinal);
-
-        if (pattern == "*")
-            return true;
-
-        return MatchWildcardSegment(name, pattern);
-    }
-
-    static bool MatchWildcardSegment(string name, string pattern)
-    {
-        var parts = pattern.Split('*', StringSplitOptions.None);
-        if (parts.Length == 2 && parts[0].Length == 0 && parts[1].Length == 0)
-            return true;
-
-        var pos = 0;
-        for (var i = 0; i < parts.Length; i++)
-        {
-            var part = parts[i];
-            if (part.Length == 0)
-                continue;
-
-            if (!TryAdvanceMatch(name, part, i == 0, ref pos))
-                return false;
-        }
-
-        var lastPart = parts[^1];
-        return lastPart.Length == 0 || name.EndsWith(lastPart, StringComparison.Ordinal);
-    }
-
-    static bool TryAdvanceMatch(string name, string part, bool mustStartAtPos, ref int pos)
-    {
-        var idx = name.IndexOf(part, pos, StringComparison.Ordinal);
-        if (idx < 0)
-            return false;
-
-        if (mustStartAtPos && idx != 0)
-            return false;
-
-        pos = idx + part.Length;
-        return true;
     }
 
     public static string DeriveProjectName(string pattern, string matchPath)

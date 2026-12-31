@@ -59,7 +59,7 @@ internal sealed class ServeApp
         if (!_options.NoOpen)
             ProgramHelpers.TryOpenInBrowser(url);
 
-        using var acceptLoop = server.RunAcceptLoop(handler.HandleAsync, shutdown.Token);
+        server.RunAcceptLoop(handler.HandleAsync, shutdown.Token);
 
         shutdown.Token.WaitHandle.WaitOne();
         Console.Error.WriteLine("Shutting down...");

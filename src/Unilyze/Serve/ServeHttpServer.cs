@@ -80,15 +80,14 @@ internal sealed class ServeHttpServer : IDisposable
         return listener;
     }
 
-    public IDisposable RunAcceptLoop(
+    public void RunAcceptLoop(
         Func<HttpListenerContext, CancellationToken, Task> handler,
         CancellationToken token)
     {
         var listener = _listener ?? throw new InvalidOperationException("Server not started.");
         _requestShutdown = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var registration = token.Register(Stop);
+        token.Register(Stop);
         _acceptTask = AcceptLoopAsync(listener, handler, _requestShutdown.Token);
-        return new AcceptLoopLifetime(this, registration);
     }
 
     static async Task AcceptLoopAsync(
@@ -172,37 +171,5 @@ internal sealed class ServeHttpServer : IDisposable
         {
         }
         _requestShutdown?.Dispose();
-    }
-
-    sealed class AcceptLoopLifetime : IDisposable
-    {
-        readonly ServeHttpServer _server;
-        readonly CancellationTokenRegistration _registration;
-        int _disposed;
-
-        public AcceptLoopLifetime(
-            ServeHttpServer server,
-            CancellationTokenRegistration registration)
-        {
-            _server = server;
-            _registration = registration;
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-                return;
-
-            _registration.Dispose();
-            _server._requestShutdown?.Cancel();
-            _server.Stop();
-            try
-            {
-                _server._acceptTask?.Wait(TimeSpan.FromSeconds(5));
-            }
-            catch
-            {
-            }
-        }
     }
 }

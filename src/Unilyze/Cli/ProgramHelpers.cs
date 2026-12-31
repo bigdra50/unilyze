@@ -17,21 +17,13 @@ internal static class ProgramHelpers
             if (!args[i].StartsWith('-'))
                 continue;
 
-            if (IsBooleanOption(args[i]))
+            if (CliArgValidation.BooleanOptions.Contains(args[i]))
                 opts[args[i]] = "true";
             else if (i + 1 < args.Length)
                 opts[args[i]] = args[++i];
         }
         return opts;
     }
-
-    static bool IsBooleanOption(string option) =>
-        option is "-h" or "--help" or "-v" or "--version" or "--no-open" or "--no-triage"
-            or "--fail-on-regression" or "--fail-on-version-mismatch" or "--changed-only"
-            or "--verbose" or "--quiet" or "--background-refresh" or "--refresh-now" or "--no-bot-filter"
-            or "--include-api-surface" or "--include-third-party"
-            or "--incremental" or "--resolve-nuget" or "--include-generated"
-            or "--codehealth-v1" or "--show-mi";
 
     /// <summary>
     /// True when <paramref name="flag"/> appears in <paramref name="args"/> but
@@ -256,16 +248,5 @@ internal static class ProgramHelpers
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             return pathOrUrl;
         return "file://" + Path.GetFullPath(pathOrUrl);
-    }
-
-    public static ReferenceAnalysisSettings LoadReferenceAnalysisSettings(
-        string projectRoot,
-        IReadOnlyDictionary<string, string> opts)
-    {
-        return ReferenceAnalysisSettings.LoadMerged(
-            projectRoot,
-            opts.ContainsKey("--resolve-nuget"),
-            opts.ContainsKey("--include-generated"),
-            opts.GetValueOrDefault("--tfm"));
     }
 }

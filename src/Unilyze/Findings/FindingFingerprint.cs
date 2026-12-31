@@ -58,7 +58,7 @@ internal static class FindingFingerprint
         return result with { TypeMetrics = updatedMetrics };
     }
 
-    static string GetRelativePath(string projectPath, string? filePath)
+    internal static string GetRelativePath(string projectPath, string? filePath)
     {
         if (string.IsNullOrEmpty(filePath))
             return "";

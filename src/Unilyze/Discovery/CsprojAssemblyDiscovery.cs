@@ -58,7 +58,8 @@ internal static class CsprojAssemblyDiscovery
         results = DropDirectorySharers(results, log);
         results = AssemblyDirectoryExcludes.ApplyNested(results);
 
-        if (HasLooseFiles(projectRoot, results, excludeDirectories, applyAnyDepthExcludes))
+        if (AsmdefInfo.HasLooseFiles(
+                projectRoot, results, excludeDirectories, excludeGeneratedCode: true, applyAnyDepthExcludes))
         {
             var csprojDirs = results.Select(a => Path.GetFullPath(a.Directory)).ToList();
             var refs = results.Select(a => a.Name).ToList();
@@ -136,36 +137,5 @@ internal static class CsprojAssemblyDiscovery
         }
 
         return kept;
-    }
-
-    static bool HasLooseFiles(
-        string projectRoot,
-        IReadOnlyList<AsmdefInfo> assemblies,
-        IReadOnlyList<string>? excludeDirectories,
-        bool applyAnyDepthExcludes)
-    {
-        var csprojDirs = assemblies
-            .Select(a => Path.GetFullPath(a.Directory) + Path.DirectorySeparatorChar)
-            .ToList();
-
-        try
-        {
-            foreach (var csFile in Directory.EnumerateFiles(projectRoot, "*.cs", SearchOption.AllDirectories))
-            {
-                if (DefaultExcludes.ShouldExcludeSourceFile(
-                        csFile, excludeDirectories, excludeGeneratedCode: true, projectRoot, applyAnyDepthExcludes))
-                    continue;
-
-                var fullPath = Path.GetFullPath(csFile);
-                if (!csprojDirs.Any(dir => fullPath.StartsWith(dir, StringComparison.OrdinalIgnoreCase)))
-                    return true;
-            }
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-
-        return false;
     }
 }

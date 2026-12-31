@@ -6,15 +6,6 @@ namespace Unilyze.Tests.Output;
 public sealed class HtmlFormatterTests
 {
     [Fact]
-    public void Generate_EmbedsOfflineFallbackReport()
-    {
-        var html = GenerateEmptyHtml();
-
-        Assert.Contains("renderOfflineReport()", html);
-        Assert.Contains("Offline report view", html);
-    }
-
-    [Fact]
     public void Generate_LeavesDiffPlaceholderAsNull()
     {
         var html = GenerateEmptyHtml();
@@ -38,7 +29,6 @@ public sealed class HtmlFormatterTests
         Assert.DoesNotContain("unpkg.com/cytoscape-dagre@", html);
         Assert.Contains("unpkg.com/elkjs@", html);
         Assert.DoesNotContain("unpkg.com/cytoscape-elk@", html);
-        Assert.Contains("elk-worker.min.js", html);
         Assert.Contains("name:'preset',positions:elkPositions(result)", html);
         Assert.Contains("layoutDagre(vis)", html);
     }

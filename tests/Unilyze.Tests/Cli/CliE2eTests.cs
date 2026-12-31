@@ -210,6 +210,9 @@ public sealed class CliE2eTests : TempDirectoryTest
 
         Assert.Equal(0, exitCode);
         Assert.Equal(staleContent, stdout);
+        // Run returns once stdout reaches EOF. If the refresh child held that pipe, it would
+        // only return after the child had rewritten the cache and exited.
+        Assert.Equal(staleContent, File.ReadAllText(cachePath));
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected immediate return, took {sw.Elapsed.TotalSeconds:F1}s");
 
         var deadline = DateTime.UtcNow.AddSeconds(30);

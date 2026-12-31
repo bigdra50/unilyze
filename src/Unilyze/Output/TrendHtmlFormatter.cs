@@ -20,7 +20,7 @@ internal static class TrendHtmlFormatter
         var trend = JsonSerializer.Deserialize(trendJson, AnalysisJsonContext.Default.TrendResult)
             ?? throw new InvalidOperationException("Failed to parse trend JSON.");
         var charts = TrendChartRenderer.RenderAll(trend.Snapshots);
-        var warnings = BuildWarnings(trend.Snapshots);
+        var warnings = string.Join(" ", BuildWarnings(trend.Snapshots));
         var safeJson = trendJson.Replace("</script", "<\\/script", StringComparison.Ordinal);
 
         return Template
@@ -34,7 +34,7 @@ internal static class TrendHtmlFormatter
             .Replace("__WARNINGS_PLACEHOLDER__", WebUtility.HtmlEncode(warnings));
     }
 
-    static string BuildWarnings(IReadOnlyList<TrendSnapshot> snapshots)
+    internal static IReadOnlyList<string> BuildWarnings(IReadOnlyList<TrendSnapshot> snapshots)
     {
         var msgs = new List<string>();
         var versions = snapshots.Select(s => s.MetricsVersion).Distinct().ToList();
@@ -53,6 +53,6 @@ internal static class TrendHtmlFormatter
                 + "Trend smell deltas may be unreliable.");
         }
 
-        return string.Join(" ", msgs);
+        return msgs;
     }
 }

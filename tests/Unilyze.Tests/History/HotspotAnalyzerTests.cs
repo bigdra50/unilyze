@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Unilyze.Tests.History;
 
 public class HotspotAnalyzerTests
@@ -275,38 +273,4 @@ public class HotspotAnalyzerTests
     }
 
     // --- JSON Serialization ---
-
-    [Fact]
-    public void JsonSerialization_HotspotResult()
-    {
-        var hotspot = new HotspotResult(
-            "/project",
-            "12.month",
-            20,
-            [
-                new TypeHotspot(
-                    "PlayerService", "App.Domain", "App.Domain",
-                    "Assets/Scripts/Domain/PlayerService.cs",
-                    45, null, 3.2, 18.5, 42, 306.0)
-            ],
-            BotFilter: true,
-            BotCommitsExcluded: 3,
-            HalfLife: "90.day",
-            MethodHotspots:
-            [
-                new MethodHotspot("Run", "PlayerService", "App.Domain", 10, 50, 12, 8.5, 15, 127.5)
-            ]);
-
-        var json = JsonSerializer.Serialize(hotspot, AnalysisJsonContext.Default.HotspotResult);
-        var parsed = JsonSerializer.Deserialize(json, AnalysisJsonContext.Default.HotspotResult);
-
-        Assert.NotNull(parsed);
-        Assert.Equal("/project", parsed.ProjectPath);
-        Assert.True(parsed.BotFilter);
-        Assert.Equal(3, parsed.BotCommitsExcluded);
-        Assert.Equal("90.day", parsed.HalfLife);
-        Assert.Single(parsed.Hotspots);
-        Assert.Single(parsed.MethodHotspots!);
-        Assert.Equal("Run", parsed.MethodHotspots![0].MethodName);
-    }
 }

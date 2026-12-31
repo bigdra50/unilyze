@@ -37,7 +37,13 @@ internal sealed record UnilyzeConfig(
     [property: JsonPropertyName("maxParallelism")]
     int? MaxParallelism = null,
     [property: JsonPropertyName("dup")]
-    DupConfigSection? Dup = null)
+    DupConfigSection? Dup = null,
+    [property: JsonPropertyName("resolveNuget")]
+    bool ResolveNuget = false,
+    [property: JsonPropertyName("includeGenerated")]
+    bool IncludeGenerated = false,
+    [property: JsonPropertyName("targetFramework")]
+    string? TargetFramework = null)
 {
     public static UnilyzeConfig Empty { get; } = new();
 
@@ -72,6 +78,21 @@ internal sealed record UnilyzeConfig(
         var resolved = BuildEffectiveExcludeDirs(merged, projectRoot);
         return merged with { ExcludeDirs = resolved };
     }
+
+    /// <summary>Applies the reference options of the command line on top of the config files.</summary>
+    internal UnilyzeConfig WithReferenceOptions(bool resolveNuget, bool includeGenerated, string? targetFramework) =>
+        this with
+        {
+            ResolveNuget = ResolveNuget || resolveNuget,
+            IncludeGenerated = IncludeGenerated || includeGenerated,
+            TargetFramework = targetFramework ?? TargetFramework,
+        };
+
+    internal UnilyzeConfig WithReferenceOptions(IReadOnlyDictionary<string, string> opts) =>
+        WithReferenceOptions(
+            opts.ContainsKey("--resolve-nuget"),
+            opts.ContainsKey("--include-generated"),
+            opts.GetValueOrDefault("--tfm"));
 
     internal static IReadOnlyList<string>? BuildEffectiveExcludeDirs(UnilyzeConfig config, string projectRoot)
     {
@@ -130,7 +151,10 @@ internal sealed record UnilyzeConfig(
             higher.Baseline ?? lower.Baseline,
             higher.Triage ?? lower.Triage,
             higher.MaxParallelism ?? lower.MaxParallelism,
-            MergeDup(lower.Dup, higher.Dup));
+            MergeDup(lower.Dup, higher.Dup),
+            lower.ResolveNuget || higher.ResolveNuget,
+            lower.IncludeGenerated || higher.IncludeGenerated,
+            higher.TargetFramework ?? lower.TargetFramework);
     }
 
     static IReadOnlyList<string>? MergeDirs(

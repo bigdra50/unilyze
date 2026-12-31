@@ -14,20 +14,7 @@ internal static class DitCalculator
 
     static int CalculateSemantic(TypeDeclarationSyntax typeDecl, SemanticModel model)
     {
-        if (typeDecl is InterfaceDeclarationSyntax)
-            return 0;
-
-        var symbol = model.GetDeclaredSymbol(typeDecl) as INamedTypeSymbol;
-        if (symbol is null)
-        {
-            // GetDeclaredSymbol failed: try resolving base type's TypeKind directly
-            if (typeDecl.BaseList is { Types.Count: > 0 } baseList
-                && model.GetTypeInfo(baseList.Types[0].Type).Type is INamedTypeSymbol baseSymbol)
-                return baseSymbol.TypeKind == TypeKind.Interface ? 0 : 1;
-
-            return CalculateSyntactic(typeDecl);
-        }
-
+        var symbol = (INamedTypeSymbol)model.GetDeclaredSymbol(typeDecl)!;
         if (symbol.TypeKind is TypeKind.Struct)
             return 0;
 

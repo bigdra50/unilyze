@@ -194,6 +194,10 @@ public class AssemblyMetricsTests
 
     // --- T6: RelationalCohesion ---
 
+    static AssemblyMetrics ComputeWithDependencies(TypeNodeInfo[] types, TypeDependency[] deps) =>
+        AssemblyMetrics.Compute("TestAsm", types, internalRelationCount: AssemblyAggregationIndex
+            .Build(types, deps).InternalRelationCounts.GetValueOrDefault(types[0].Assembly));
+
     [Fact]
     public void RelationalCohesion_NoDependencies_ReturnsNull()
     {
@@ -207,7 +211,7 @@ public class AssemblyMetricsTests
     {
         var types = new[] { MakeType("C1", "class") };
         var deps = Array.Empty<TypeDependency>();
-        var result = AssemblyMetrics.Compute("TestAsm", types, dependencies: deps);
+        var result = ComputeWithDependencies(types, deps);
         Assert.Null(result.RelationalCohesion);
     }
 
@@ -221,7 +225,7 @@ public class AssemblyMetricsTests
             MakeType("C2", "class"),
         };
         var deps = Array.Empty<TypeDependency>();
-        var result = AssemblyMetrics.Compute("TestAsm", types, dependencies: deps);
+        var result = ComputeWithDependencies(types, deps);
         Assert.Equal(0.5, result.RelationalCohesion);
     }
 
@@ -243,7 +247,7 @@ public class AssemblyMetricsTests
             new("C1", "C2", DependencyKind.FieldType, id1, id2),
             new("C2", "C3", DependencyKind.FieldType, id2, id3),
         };
-        var result = AssemblyMetrics.Compute("TestAsm", types, dependencies: deps);
+        var result = ComputeWithDependencies(types, deps);
         Assert.Equal(1.0, result.RelationalCohesion);
     }
 
@@ -263,7 +267,7 @@ public class AssemblyMetricsTests
             new("C1", "C2", DependencyKind.FieldType, id1, id2),
             new("C1", "C2", DependencyKind.PropertyType, id1, id2),
         };
-        var result = AssemblyMetrics.Compute("TestAsm", types, dependencies: deps);
+        var result = ComputeWithDependencies(types, deps);
         Assert.Equal(1.0, result.RelationalCohesion);
     }
 
@@ -281,7 +285,7 @@ public class AssemblyMetricsTests
         {
             new("C1", "X1", DependencyKind.FieldType, id1, "OtherAsm::X1"),
         };
-        var result = AssemblyMetrics.Compute("TestAsm", types, dependencies: deps);
+        var result = ComputeWithDependencies(types, deps);
         Assert.Equal(0.5, result.RelationalCohesion);
     }
 
